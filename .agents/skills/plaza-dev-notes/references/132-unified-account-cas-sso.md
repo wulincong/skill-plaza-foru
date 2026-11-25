@@ -1,6 +1,6 @@
 # 132 · 优才知路与技能广场的统一账户和双向单点登录
 
-**状态**　设计建议，待接入。2026-11-25 已只读核对认证库结构、索引和汇总值，并在干净浏览器中从优才知路首页点开统一登录页。真实账号验票、业务会话建立、退出通知及两站互免登录都待联调。
+**状态**　设计建议，待接入。已只读核对认证库和官网实际登录入口，并用上传的前端源码和本地模拟数据验证门户的跳转与回调。用广场自己的应用换票、建立真实会话、两站互免登录及退出通知仍待联调。
 
 ## 目标与现状
 
@@ -12,7 +12,24 @@
 | 应用登记 | `app_info` 有 `app_id`、`protocol_type`、`callback_url`、`logout_url`、`notify_url`。8 条正式登记、2 条测试登记均标为 CAS，均未标记删除。“产教融合平台”有正式及测试登记，正式记录有退出和通知地址 | 广场按现有流程申请自己的测试和正式应用。正式门户的回调登记以裸域 `https://foru-ai.com` 开头，首页实际使用 `www.foru-ai.com`。联调时核对规范域名、回调路径与匹配规则 |
 | 官网页面 | 从“登录/注册”实际到达 `https://login.tringai.cn/login`，携带 `app_id`、`redirect_url`。统一页展示微信扫码、手机、账号密码、邮箱及院校入口 | 广场沿用中心提供的登录方式，按其实际协议接入。[优才知路](https://www.foru-ai.com/) · [统一登录入口](https://login.tringai.cn/login) |
 | 官网回调 | 公开客户端按当前站点构造 `/redirect`。回调代码读取 `st`，以 `code` 交给门户的 `authLogin`，其相对接口定义为 `POST /oauth/anno/unionLogin`。这是公开代码的观察，本次只访问了无票据页面 | 向认证方取得**广场可用的服务端验票或换票契约**，包括地址、应用身份、票据约束、用户属性和错误响应。门户的业务换票接口能否复用，要由平台方确认。[门户回调代码](https://www.foru-ai.com/_nuxt/c1a9a36.js) · [门户接口定义](https://www.foru-ai.com/_nuxt/486fd50.js) |
-| 技能广场 | 普通用户手机号保存在浏览器本地。历史会话沿用共享测试规则。管理员已有独立的服务端会话 | 新入口必须同时接入服务端身份和资源归属。现有证据见 `web/src/composables/session.ts:22`、`web/src/components/LoginModal.vue:35`、`web/server/index.ts:340`、`web/server/lib/adminApi.ts:20`。[104 管理后台与共享测试会话](104-admin-console.md) |
+| 技能广场 | 普通用户手机号保存在浏览器本地。历史会话沿用共享测试规则。管理员已有独立的服务端会话 | 新入口必须同时接入服务端身份和资源归属。现有证据见 `web/src/composables/session.ts:22`、`web/src/components/LoginModal.vue:35`、`web/server/index.ts:342`、`web/server/lib/adminApi.ts:20`。[104 管理后台与共享测试会话](104-admin-console.md) |
+
+## 上传的门户源码与对接范围
+
+核对目录为 `/home/wlc/project/cjrh-platform`。下表路径相对其中的 `apps/portal-main/`，对应上传工作树，子模块当前位于 `test` 分支，HEAD 为 `3b9cf0fddcc3`。官网浏览器观察和本地源码分别留证。
+
+| 问题 | 源码接入点 | 对广场的意义 |
+| --- | --- | --- |
+| 登录从哪里发起 | `components/header/index.vue:799` 调用 `utils/business.js:181`，用当前环境的 `APP_ID` 和本站 `/redirect` 构造登录地址 | 广场使用自己的应用登记和固定 HTTPS 回调。上传源码含历史 HTTP 地址，上次浏览器观察到达 HTTPS，广场直接配置 HTTPS |
+| 官网怎样添加广场入口 | `store/index.js:63` 从 `homeSubWeb` 加载应用目录。`components/home/business/index.vue:74` 按环境和启用状态筛选，`:85` 构造链接。对于普通链接卡片，`platform=2` 直接使用 `toUrl`，`platform=1` 则带该行的 `appId` 跳中心，并在目标地址追加 `?path=` | 首选把普通外链指向广场 `/auth/login`，让广场先记下本浏览器的登录事务再跳中心。若沿用目录直接跳中心的模式，需另行确认回调匹配及登录事务绑定。门户应用目录和认证中心的应用登记各有用途 |
+| 门户怎样换票 | `pages/redirect.vue:53` 读取 `st` 并调用 `authLogin`。`api/api/main/login.js:9` 定义接口，`api/main.js:83` 将 `code` 放入 POST 请求体，`api/axios_main.js:130` 与 `config.js:69` 确定浏览器路径为 `/api/oauth/anno/unionLogin` | 已得到门户侧的调用样例。还须由认证方确认对广场签发的票据应交给哪个服务端接口，以及该服务如何校验应用和回调 |
+| 统一用户用哪个字段 | `store/login.js:24` 保存门户令牌，`:51` 使用业务 `userId`。`utils/business.js:292` 切换组织身份时会更新令牌和用户缓存。另见 `components/login/loginModule.vue:373` 使用微信绑定的 `unionId` | 客户端消费的字段不足以确认认证库 `auth_user.union_id` 的映射。联调需取服务端确认的跨应用主体，并分别核对同一人切换组织时的身份和权限 |
+| 从广场返回官网会怎样 | `components/header/index.vue:691` 在挂载时调用 `checkLogin()`，`utils/business.js:37` 在没有门户 Cookie 时返回访客状态。`components/header/index.vue:925` 在重新显示标签页时也检查本站 Cookie。首页“工作台”在 `components/header/index.vue:248` 指向 `/user/` | 广场先登录后，官网首页要直接显示头像，需要一次中心支持的免交互检查。若只要求直接进入工作台，核对并联调该工作台入口的自动跳转即可 |
+| 退出能否同步 | `pages/logout.vue:8` 先调用 `store/login.js:34` 清除本站状态，再跳中心退出 | 广场已有会话何时失效，还需确认中心的退出通知、校验和会话关联规则 |
+
+本地用模拟票据与模拟换票响应执行了实际客户端函数，验证了登录地址和回跳参数、两种目录链接、首页无本地会话的行为、POST 的地址和请求体，以及模拟成功后的登录状态写入和回到原页面。没有向正式认证服务提交票据。
+
+**还需要什么材料**　有广场测试 `app_id`、回调登记、服务端换票接口契约和脱敏响应样例，即可独立开发和联调。样例要说明稳定用户字段、账号状态和组织角色含义。若缺接口文档，优先提供门户后端 `unionLogin` 的路由处理、它调用的验票服务或 SDK，以及组装登录响应和映射统一用户的代码。若该接口只服务门户，再向统一认证方取得独立应用验票接口。若还要联动登出，另补退出通知的接口说明或对应处理代码。门户已有的客户端凭据不作为广场应用凭据。
 
 ## 两个方向怎样打通
 
@@ -31,7 +48,7 @@
 
 广场只需本地用户映射 `principal(id, issuer, union_id)`，其中 `(issuer, union_id)` 唯一，生产和测试使用不同身份命名空间。如果验票响应只返回门户内部 ID，由认证方提供服务端映射取得统一标识。会话保存随机令牌摘要、`principal_id`、有效期和可供退出关联的标识。浏览器只持有广场域自己的 `HttpOnly; Secure; SameSite=Lax` Cookie。与认证方确定登录事务绑定方式，例如原样回传由广场生成并与浏览器绑定的随机标记。认证中心专用应用凭据只配置给广场后端。日志省略票据、Cookie 和令牌，Pi 与 gVisor 任务只接收本地任务身份。
 
-新任务、会话、附件和交付物由后端从当前会话写入 `ownerId = principal.id`。对列表、详情、SSE、上传、暂停、续跑、下载均检查归属。组织协作由显式授权控制，外部 API 调用使用独立服务身份和授权范围。个人下载与主动发布的分享链接走各自权限。上线新入口前一并核对早于普通路由处理的交付入口 `web/server/index.ts:287`。旧演示手机号与共享记录缺少可信归属，保存在内部历史区，有可靠归属证据才迁入个人空间。后台运营权限单独授予。[129 多用户任务验收](129-sandbox-v2-greenfield-migration.md)
+新任务、会话、附件和交付物由后端从当前会话写入 `ownerId = principal.id`。对列表、详情、SSE、上传、暂停、续跑、下载均检查归属。组织协作由显式授权控制，外部 API 调用使用独立服务身份和授权范围。个人下载与主动发布的分享链接走各自权限。上线新入口前一并核对早于普通路由处理的交付入口 `web/server/index.ts:289`。旧演示手机号与共享记录缺少可信归属，保存在内部历史区，有可靠归属证据才迁入个人空间。后台运营权限单独授予。[129 多用户任务验收](129-sandbox-v2-greenfield-migration.md)
 
 ## 接入顺序与放行条件
 
