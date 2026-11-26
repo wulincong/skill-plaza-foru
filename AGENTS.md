@@ -52,6 +52,8 @@
 
 遵守 $zero4-ui skill的设计原则，其位置在/home/wlc/.codex/skills/zero4-ui
 
+为智能体广场撰写或审核涉及产教融合的页面文字、技能卡片和智能体描述时，使用仓库内部的 [产教融合政策与文案参考](.agents/skills/industry-education-policy/SKILL.md) 核对读者语境、术语与政策出处，再按功能真实交付写入界面。
+
 ## 行为准则
 
 - **版本管理用 git，不要用 `.bak` 之类的文件备份**：每轮文件改动完成并验证后，先用 `git commit` 保存，再用 `git tag` 标记当前分支上的提交；最终回复列出提交和标签名。不要只创建脱离当前分支的工作区快照。需要回退时用 `git checkout <tag>`。

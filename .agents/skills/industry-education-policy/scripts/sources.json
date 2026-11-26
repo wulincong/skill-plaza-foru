@@ -1,0 +1,716 @@
+[
+  {
+    "id": "01-integration",
+    "group": "顶层法律与纲领",
+    "title": "国务院办公厅关于深化产教融合的若干意见",
+    "number": "国办发〔2017〕95号",
+    "issuer": "国务院办公厅",
+    "date": "2017-12-05 成文",
+    "focus": "四链衔接、引企入教、重点任务分工",
+    "parts": [
+      {
+        "label": "意见与重点任务分工",
+        "url": "https://www.gov.cn/zhengce/content/2017-12/19/content_5248564.htm",
+        "format": "html",
+        "selector": "#UCAP-CONTENT",
+        "min_chars": 6000,
+        "anchors": [
+          "国办发〔2017〕95号",
+          "引企入教",
+          "加强国际交流合作",
+          "国家发展改革委、教育部会同有关部门"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "02-vocational-reform",
+    "group": "顶层法律与纲领",
+    "title": "国家职业教育改革实施方案",
+    "number": "国发〔2019〕4号",
+    "issuer": "国务院",
+    "date": "2019-01-24 成文",
+    "focus": "教育类型、1+X证书制度试点、双师型教师",
+    "parts": [
+      {
+        "label": "印发通知与方案",
+        "url": "https://www.gov.cn/zhengce/content/2019-02/13/content_5365341.htm",
+        "format": "html",
+        "selector": "#UCAP-CONTENT",
+        "min_chars": 7300,
+        "anchors": [
+          "国发〔2019〕4号",
+          "类型",
+          "提供重要的制度保障"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "03-vocational-law",
+    "group": "顶层法律与纲领",
+    "title": "中华人民共和国职业教育法",
+    "number": "中华人民共和国主席令第一一二号公布",
+    "issuer": "全国人民代表大会常务委员会修订",
+    "date": "2022-04-20 修订通过，2022-05-01 起施行",
+    "focus": "校企合作、职业教育体系、中国特色学徒制",
+    "related": {
+      "云南省教育厅公布的主席令及法律正文": "https://jyt.yn.gov.cn/zfxxgk/zcwj/gjflfg/202307/t20230720_3698178.html"
+    },
+    "parts": [
+      {
+        "label": "修订文本（新华社受权发布，共产党员网刊载）",
+        "url": "https://www.12371.cn/2022/04/21/ARTI1650498785167252.shtml",
+        "format": "html",
+        "selector": "#font_area .word",
+        "min_chars": 9000,
+        "anchors": [
+          "第十三届全国人民代表大会常务委员会第三十四次会议修订",
+          "中国特色学徒制",
+          "第六十九条"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "04a-education-power",
+    "group": "顶层法律与纲领",
+    "title": "教育强国建设规划纲要（2024—2035年）",
+    "number": "公开文本未列文号",
+    "issuer": "中共中央、国务院",
+    "date": "2025-01-19 公开",
+    "focus": "教育科技人才、现代职业教育体系、职普融通",
+    "parts": [
+      {
+        "label": "公开文本",
+        "url": "https://www.gov.cn/zhengce/202501/content_6999913.htm",
+        "format": "html",
+        "selector": "#UCAP-CONTENT",
+        "min_chars": 8000,
+        "anchors": [
+          "教育强国建设规划纲要",
+          "塑造多元办学",
+          "形成建设教育强国强大合力"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "04b-education-plan",
+    "group": "顶层法律与纲领",
+    "title": "教育发展“十五五”规划",
+    "number": "国发〔2026〕19号",
+    "issuer": "国务院",
+    "date": "2026-06-22 成文",
+    "focus": "一体推进教育科技人才发展、职业教育办学能力",
+    "edition": "国务院公开版本注明“本文有删减”。",
+    "parts": [
+      {
+        "label": "印发通知与公开规划",
+        "url": "https://www.moe.gov.cn/jyb_xxgk/moe_1777/moe_1778/202606/t20260629_1442045.html",
+        "format": "html",
+        "selector": ".TRS_Editor",
+        "min_chars": 6700,
+        "anchors": [
+          "本文有删减",
+          "教育发展“十五五”规划",
+          "按程序向党中央、国务院请示报告"
+        ],
+        "mirror": {
+          "url": "https://www.jh.gov.cn/jh/ghjh/202606/385126847c8d48878aaec2c3f0976594.shtml",
+          "selector": "#zoomcon ucapcontent",
+          "credit": "采集来源 · 江华县政府转载国务院通知"
+        }
+      }
+    ]
+  },
+  {
+    "id": "05-pilots",
+    "group": "政企与激励机制",
+    "title": "国家产教融合建设试点实施方案",
+    "number": "发改社会〔2019〕1558号",
+    "issuer": "国家发展改革委、教育部、工业和信息化部、财政部、人力资源社会保障部、国务院国资委",
+    "date": "2019-09-25 成文",
+    "focus": "试点城市、行业与企业，首批试点申报范围",
+    "parts": [
+      {
+        "label": "印发通知",
+        "url": "https://www.ndrc.gov.cn/fzggw/jgsj/shs/sjdt/201910/t20191009_1195536_ext.html",
+        "format": "html",
+        "selector": ".TRS_Editor",
+        "min_chars": 640,
+        "anchors": [
+          "发改社会〔2019〕1558号",
+          "2019年9月25日"
+        ]
+      },
+      {
+        "label": "附件1　国家产教融合建设试点实施方案",
+        "url": "https://www.ndrc.gov.cn/fzggw/jgsj/shs/sjdt/201910/W020191104529731816980.pdf",
+        "format": "pdf",
+        "min_chars": 3700,
+        "anchors": [
+          "国家产教融合建设试点实施方案",
+          "制度性交易成本",
+          "在全国复制推广"
+        ]
+      },
+      {
+        "label": "附件2　试点建设首批国家产教融合型城市的地区范围",
+        "url": "https://www.ndrc.gov.cn/fzggw/jgsj/shs/sjdt/201910/W020191104529732248217.pdf",
+        "format": "pdf",
+        "min_chars": 110,
+        "anchors": [
+          "天津市",
+          "宁波市、青岛市、深圳市"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "06-enterprises",
+    "group": "政企与激励机制",
+    "title": "建设产教融合型企业实施办法（试行）",
+    "number": "发改社会〔2019〕590号",
+    "issuer": "国家发展改革委、教育部",
+    "date": "2019-03-28 成文",
+    "focus": "先建后认、认证目录、组合式激励与工作年报",
+    "parts": [
+      {
+        "label": "印发通知",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/tz/201904/t20190403_962417.html",
+        "format": "html",
+        "selector": ".TRS_Editor",
+        "min_chars": 145,
+        "anchors": [
+          "发改社会〔2019〕590号",
+          "2019年3月28日"
+        ]
+      },
+      {
+        "label": "附件　建设产教融合型企业实施办法（试行）",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/tz/201904/W020190905514348741731.pdf",
+        "format": "pdf",
+        "min_chars": 2500,
+        "anchors": [
+          "先建后认",
+          "认证目录",
+          "第十七条"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "07-investment",
+    "group": "政企与激励机制",
+    "title": "职业教育产教融合赋能提升行动实施方案（2023—2025年）",
+    "number": "发改社会〔2023〕699号",
+    "issuer": "国家发展改革委、教育部、工业和信息化部、财政部、人力资源社会保障部、自然资源部、中国人民银行、国务院国资委",
+    "date": "2023-06-08 成文",
+    "focus": "以教促产、以产助教、中央预算内投资、地方政府专项债券",
+    "edition": "行动期为2023—2025年。用于追溯这一周期的工具和口径。",
+    "parts": [
+      {
+        "label": "印发通知",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/tz/202306/t20230613_1357505.html",
+        "format": "html",
+        "selector": ".TRS_Editor",
+        "min_chars": 320,
+        "anchors": [
+          "发改社会〔2023〕699号",
+          "2023年6月8日"
+        ]
+      },
+      {
+        "label": "附件　行动实施方案",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/tz/202306/P020230613309060086035.pdf",
+        "format": "pdf",
+        "min_chars": 2900,
+        "anchors": [
+          "以教促产、以产助教",
+          "中央预算内投资",
+          "符合条件的在全国复制推广"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "08-system-reform",
+    "group": "职教载体与教学改革",
+    "title": "关于深化现代职业教育体系建设改革的意见",
+    "number": "公开文本未列文号",
+    "issuer": "中共中央办公厅、国务院办公厅",
+    "date": "2022-12-21 公开",
+    "focus": "省域改革、市域产教联合体、行业产教融合共同体、实践中心",
+    "parts": [
+      {
+        "label": "国务院公报文本",
+        "url": "https://www.gov.cn/gongbao/content/2023/content_5736711.htm",
+        "format": "html",
+        "selector": "#UCAP-CONTENT",
+        "min_chars": 3650,
+        "anchors": [
+          "市域产教联合体",
+          "行业产教融合共同体",
+          "开放型区域产教融合实践中心",
+          "技术技能人才按照国家有关规定给予表彰奖励"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "09-city-consortia",
+    "group": "职教载体与教学改革",
+    "title": "教育部办公厅关于加强市域产教联合体建设的通知",
+    "number": "教职成厅函〔2024〕20号",
+    "issuer": "教育部办公厅",
+    "date": "2024-10-21 成文",
+    "focus": "四个合作、建设标准、指标与观测点",
+    "parts": [
+      {
+        "label": "通知正文",
+        "url": "https://app.www.gov.cn/govdata/gov/202411/14/521683/article.html",
+        "format": "html",
+        "selector": "#articleins",
+        "omit": "h1,.artlabel",
+        "min_chars": 2400,
+        "anchors": [
+          "教职成厅函〔2024〕20号",
+          "深化四个合作",
+          "2024年10月21日"
+        ]
+      },
+      {
+        "label": "附件1　市域产教联合体建设标准（试行）",
+        "url": "https://www.gov.cn/zhengce/zhengceku/202411/P020241113423269600297.doc",
+        "format": "doc",
+        "min_chars": 4600,
+        "anchors": [
+          "基础性指标",
+          "实质性指标",
+          "16.6企业没有落实"
+        ]
+      },
+      {
+        "label": "附件2　2024年新设国家市域产教联合体名单",
+        "url": "https://www.gov.cn/zhengce/zhengceku/202411/P020241113423269795682.doc",
+        "format": "doc",
+        "min_chars": 270,
+        "anchors": [
+          "市域产教联合体名单",
+          "新疆泰昆集团有限责任公司"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "10-double-high-ii",
+    "group": "职教载体与教学改革",
+    "title": "关于实施中国特色高水平高职学校和专业建设计划（2025—2029年）的通知",
+    "number": "教职成〔2025〕1号",
+    "issuer": "教育部、财政部",
+    "date": "2025-01-23 成文",
+    "focus": "第二期“双高计划”、高水平专业群、标准框架与观测点",
+    "edition": "附件2原件注明框架用于项目遴选推荐、建设管理和绩效评价。附件3《各地名额及布局重点说明》标注“分送”，本库收录通知及公开附件1、2。",
+    "related": {
+      "附件2标准框架影印件": "https://www.uta.edu.cn/_upload/article/files/2e/35/5ac918e143678188e272b29621ba/683eea32-235c-4ea6-9c2f-26c4846acf57.pdf",
+      "教育部第二期建设推进会": "https://www.moe.gov.cn/jyb_zzjg/huodong/202512/t20251217_1423666.html"
+    },
+    "parts": [
+      {
+        "label": "通知与附件1工作方案（高校公开的两部文件影印件）",
+        "url": "https://www.uta.edu.cn/_upload/article/files/2e/35/5ac918e143678188e272b29621ba/53385a8c-9085-4e51-98b7-dc87c11ae7f4.pdf",
+        "format": "pdf",
+        "min_chars": 5100,
+        "anchors": [
+          "第二期“双高计划”",
+          "各地名额及布局重点说明",
+          "实施期结束后绩效评价",
+          "2025年1月26日印发"
+        ],
+        "body_from": "各省、自治区",
+        "before_body": "教职成〔2025〕1号"
+      },
+      {
+        "label": "附件2标准框架（高校公开表格）",
+        "url": "https://www.zzvcae.edu.cn/2025/0320/c720a2062/page.htm",
+        "format": "html",
+        "selector": ".wp_articlecontent table",
+        "min_chars": 2500,
+        "anchors": [
+          "一级指标",
+          "观测点1",
+          "观测点33",
+          "建立常态化的在校生"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "11-teaching-elements",
+    "group": "职教载体与教学改革",
+    "title": "教育部关于深化职业教育教学关键要素改革的意见",
+    "number": "教职成〔2026〕1号",
+    "issuer": "教育部",
+    "date": "2026-02-04 成文",
+    "focus": "五项教学关键要素、高技能人才集群培养计划、三组长、教师能力清单",
+    "parts": [
+      {
+        "label": "意见正文",
+        "url": "https://www.gov.cn/zhengce/zhengceku/202602/content_7057852.htm",
+        "format": "html",
+        "selector": "#UCAP-CONTENT",
+        "min_chars": 3950,
+        "anchors": [
+          "教职成〔2026〕1号",
+          "高技能人才集群培养计划",
+          "教师能力清单",
+          "2026年2月4日"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "12-field-engineers",
+    "group": "职教载体与教学改革",
+    "title": "关于实施职业教育现场工程师专项培养计划的通知",
+    "number": "教职成厅〔2022〕2号",
+    "issuer": "教育部办公厅、工业和信息化部办公厅、国务院国资委办公厅、中国工程院办公厅、全国工商联办公厅",
+    "date": "2022-09-15 成文",
+    "focus": "现场工程师、学徒岗位、专项培养计划工作流程",
+    "related": {
+      "教育部发文页": "https://www.moe.gov.cn/srcsite/A07/s7055/202211/t20221104_932353.html"
+    },
+    "parts": [
+      {
+        "label": "通知与工作流程（教育部中国大学生在线转载）",
+        "url": "https://dxs.moe.gov.cn/zx/a/jj/221107/1820539.shtml",
+        "format": "html",
+        "selector": ".txt.box",
+        "min_chars": 2650,
+        "anchors": [
+          "教职成厅〔2022〕2号",
+          "中国特色学徒制",
+          "项目结束时组织绩效评价"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "13-industry-colleges",
+    "group": "本科与研究生教育",
+    "title": "现代产业学院建设指南（试行）",
+    "number": "教高厅函〔2020〕16号",
+    "issuer": "教育部办公厅、工业和信息化部办公厅",
+    "date": "2020-07-30 成文",
+    "focus": "现代产业学院、应用型高校、多主体共建共管共享",
+    "parts": [
+      {
+        "label": "印发通知与建设指南",
+        "url": "https://hudong.moe.gov.cn/srcsite/A08/s7056/202008/t20200820_479133.html",
+        "format": "html",
+        "selector": "#downloadContent",
+        "min_chars": 3300,
+        "anchors": [
+          "教高厅函〔2020〕16号",
+          "多主体共建共管共享",
+          "推动稳定发展"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "14-graduate-tracks",
+    "group": "本科与研究生教育",
+    "title": "教育部关于深入推进学术学位与专业学位研究生教育分类发展的意见",
+    "number": "教研〔2023〕2号",
+    "issuer": "教育部",
+    "date": "2023-11-24 成文",
+    "focus": "学术学位、专业学位、分类培养与评价",
+    "parts": [
+      {
+        "label": "意见正文",
+        "url": "https://www.moe.gov.cn/srcsite/A22/moe_826/202312/t20231218_1095043.html",
+        "format": "html",
+        "selector": "#downloadContent",
+        "min_chars": 4300,
+        "anchors": [
+          "教研〔2023〕2号",
+          "科教融汇",
+          "产教融合",
+          "2023年11月24日"
+        ],
+        "mirror": {
+          "url": "https://hudong.moe.gov.cn/srcsite/A22/moe_826/202312/t20231218_1095043.html",
+          "selector": "#downloadContent",
+          "credit": "采集来源 · 教育部政府门户网站互动版"
+        }
+      }
+    ]
+  },
+  {
+    "id": "15-practice-degrees",
+    "group": "本科与研究生教育",
+    "title": "关于做好专业学位研究生以实践成果申请学位工作的意见",
+    "number": "学位办〔2026〕26号",
+    "issuer": "国务院学位委员会办公室",
+    "date": "2026-09-14 成文",
+    "focus": "专业学位类别基本要求、培养单位实施细则、实践成果评阅答辩",
+    "parts": [
+      {
+        "label": "意见正文",
+        "url": "https://www.moe.gov.cn/srcsite/A22/moe_826/202610/t20261019_1455041.html",
+        "format": "html",
+        "selector": "#downloadContent",
+        "min_chars": 2400,
+        "anchors": [
+          "学位办〔2026〕26号",
+          "以实践成果申请学位",
+          "国务院学位委员会办公室",
+          "2026年9月14日"
+        ],
+        "mirror": {
+          "url": "https://yz.chsi.com.cn/kyzx/zcdh/202610/20261019/2293981260.html",
+          "selector": "#article_dnull",
+          "credit": "采集来源 · 中国研究生招生信息网转载"
+        }
+      }
+    ]
+  },
+  {
+    "id": "s1-double-high-i",
+    "group": "部门与法律补充",
+    "title": "关于实施中国特色高水平高职学校和专业建设计划的意见",
+    "number": "教职成〔2019〕5号",
+    "issuer": "教育部、财政部",
+    "date": "2019-03-29 成文",
+    "focus": "第一轮“双高计划”的建设目标与任务",
+    "related": {
+      "教育部发文页": "https://www.moe.gov.cn/srcsite/A07/moe_737/s3876_qt/201904/t20190402_376471.html"
+    },
+    "parts": [
+      {
+        "label": "意见正文（高校公开PDF）",
+        "url": "https://www.zycest.edu.cn/__local/5/A2/FB/1238DD3B72AF0645229590F73E3_0016D3C9_28394.pdf?e=.pdf",
+        "format": "pdf",
+        "min_chars": 4200,
+        "anchors": [
+          "教职成〔2019〕5号",
+          "高水平专业群",
+          "2019年3月29日"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "s2-engineering",
+    "group": "部门与法律补充",
+    "title": "关于加快建设发展新工科实施卓越工程师教育培养计划2.0的意见",
+    "number": "教高〔2018〕3号",
+    "issuer": "教育部、工业和信息化部、中国工程院",
+    "date": "2018-09-17 成文",
+    "focus": "新工科、本科工程教育、卓越工程师教育培养计划2.0",
+    "parts": [
+      {
+        "label": "意见正文",
+        "url": "https://www.moe.gov.cn/srcsite/A08/moe_742/s3860/201810/t20181017_351890.html",
+        "format": "html",
+        "selector": "#downloadContent",
+        "min_chars": 2850,
+        "anchors": [
+          "教高〔2018〕3号",
+          "新工科",
+          "2018年9月17日"
+        ],
+        "mirror": {
+          "url": "https://eee.tju.edu.cn/info/1021/1228.htm",
+          "selector": ".v_news_content",
+          "credit": "采集来源 · 天津大学转载"
+        }
+      }
+    ]
+  },
+  {
+    "id": "s3-sme-tiers",
+    "group": "部门与法律补充",
+    "title": "优质中小企业梯度培育管理办法",
+    "number": "工信部企业〔2026〕2号",
+    "issuer": "工业和信息化部",
+    "date": "2026-01-04 成文，2026-04-01 起实施",
+    "focus": "专精特新中小企业、专精特新“小巨人”企业、产业链配套",
+    "related": {
+      "工业和信息化部发文页": "https://www.miit.gov.cn/zwgk/zcwj/wjfb/tz/art/2026/art_5546b1a622ea4d73bd2ca395b73bd4eb.html"
+    },
+    "parts": [
+      {
+        "label": "印发通知（鄂州市经济和信息化局转载）",
+        "url": "https://jxj.ezhou.gov.cn/xwzx/tzgg/202601/t20260119_747030.html",
+        "format": "html",
+        "selector": ".TRS_Editor",
+        "min_chars": 110,
+        "anchors": [
+          "优质中小企业梯度培育管理办法",
+          "2026年1月4日"
+        ]
+      },
+      {
+        "label": "办法与认定标准、指标说明",
+        "url": "https://jxj.ezhou.gov.cn/xwzx/tzgg/202601/P020260119630750076617.pdf",
+        "format": "pdf",
+        "min_chars": 5500,
+        "anchors": [
+          "优质中小企业梯度培育管理办法",
+          "专精特新中小企业认定标准",
+          "可按照原标准实施"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "s4-skilled-enterprises",
+    "group": "部门与法律补充",
+    "title": "关于推动技能强企工作的指导意见",
+    "number": "人社部发〔2025〕3号",
+    "issuer": "人力资源社会保障部、国家发展改革委、教育部、工业和信息化部、财政部、国务院国资委、市场监管总局、全国总工会",
+    "date": "2025-01-03 成文",
+    "focus": "产教评技能生态链、以企业为主体的技能人才培养",
+    "parts": [
+      {
+        "label": "意见正文（教育部公报）",
+        "url": "https://hudong.moe.gov.cn/jyb_xxgk/gk_gbgg/moe_0/2025/gb02/gb02_zh/202505/t20250530_1192471.html",
+        "format": "html",
+        "selector": ".TRS_Editor",
+        "min_chars": 1900,
+        "anchors": [
+          "打造产教评技能生态链",
+          "企业出岗位",
+          "2025年1月3日"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "s5-sme-colleges",
+    "group": "部门与法律补充",
+    "title": "专精特新产业学院建设指南（试行）",
+    "number": "通知附件1，指南未单列文号",
+    "issuer": "工业和信息化部中小企业发展促进中心",
+    "date": "2022-09-21 通知发布",
+    "focus": "专精特新产业学院、联合申报、建设与验收",
+    "edition": "中心组织的建设项目，正文由项目建设办公室起草并解释。",
+    "related": {
+      "促进中心发布通知": "https://www.chinasme.org.cn/html/mcms/daohang/zhongxingailan/neishejigou/hyfzyfwb/rlzy/gongzuodongtai1643864461401411585/14650.html"
+    },
+    "parts": [
+      {
+        "label": "中心建设指南（附件1）",
+        "url": "https://www.chinasme.org.cn/upload/cujinzhongxin/file/20220921/1663724668605264.pdf",
+        "format": "pdf",
+        "min_chars": 5250,
+        "anchors": [
+          "专精特新产业学院建设指南",
+          "关键产业链",
+          "本指南自发布之日起实施"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "s6-degree-law",
+    "group": "部门与法律补充",
+    "title": "中华人民共和国学位法",
+    "number": "中华人民共和国主席令第二十二号公布",
+    "issuer": "全国人民代表大会常务委员会",
+    "date": "2024-04-26 通过，2025-01-01 起施行",
+    "focus": "硕士、博士学位授予条件与规定的实践成果答辩",
+    "parts": [
+      {
+        "label": "法律正文",
+        "url": "https://www.gov.cn/yaowen/liebiao/202404/content_6947841.htm",
+        "format": "html",
+        "selector": "#UCAP-CONTENT",
+        "min_chars": 4100,
+        "anchors": [
+          "第十四届全国人民代表大会常务委员会第九次会议通过",
+          "规定的实践成果答辩",
+          "第四十五条"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "s7-vocational-quality",
+    "group": "部门与法律补充",
+    "title": "关于推动现代职业教育高质量发展的意见",
+    "number": "公开文本未列文号",
+    "issuer": "中共中央办公厅、国务院办公厅",
+    "date": "2021-10-12 公开",
+    "focus": "岗课赛证综合育人、企业依法参与举办职业教育",
+    "parts": [
+      {
+        "label": "意见正文",
+        "url": "https://app.www.gov.cn/govdata/gov/202110/12/476782/article.html",
+        "format": "html",
+        "selector": "#articleins",
+        "omit": "h1,.artlabel",
+        "min_chars": 4700,
+        "anchors": [
+          "岗课赛证",
+          "高质量发展",
+          "提高技术技能人才社会地位"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "l1-jiangsu",
+    "group": "地方实施",
+    "title": "江苏省职业教育校企合作促进条例",
+    "number": "地方性法规",
+    "issuer": "江苏省人民代表大会常务委员会",
+    "date": "2019-03-29 通过，2019-05-01 起施行",
+    "focus": "江苏省内校企合作协议、企业参与、扶持和监督",
+    "parts": [
+      {
+        "label": "江苏人大公布文本",
+        "url": "https://www.jsrd.gov.cn/qwfb/sjfg/201904/t20190404_1221142.shtml",
+        "format": "html",
+        "selector": "#mainText .TRS_Editor",
+        "min_chars": 4000,
+        "anchors": [
+          "江苏省职业教育校企合作促进条例",
+          "平等协商、签订合作协议",
+          "第四十七条"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "l2-guangdong",
+    "group": "地方实施",
+    "title": "广东省深化产教评技能生态链建设实施办法（试行）",
+    "number": "粤人社规〔2025〕25号",
+    "issuer": "广东省人力资源和社会保障厅、省发展改革委、省工业和信息化厅、省国资委",
+    "date": "2025-07-05 印发，自印发之日起实施，有效期3年",
+    "focus": "广东链主与链员、学徒培养、技能评价和监管",
+    "edition": "本文与广州市越秀区政府公开文本对读，四项办事附件保留原下载入口。",
+    "related": {
+      "广州市越秀区政府公布文本": "https://www.yuexiu.gov.cn/ggfw/ztfw/jy2/wjybjyxx/content/post_10715740.html"
+    },
+    "parts": [
+      {
+        "label": "办法正文（珠海市中小企业服务中心转载）",
+        "url": "https://www.zhsme.org.cn/policy/getAllPolicyInfoByPolicyId?id=86084976M6517M4249M976aMf0d481cdbd01",
+        "format": "html",
+        "selector": ".inside-box",
+        "min_chars": 5800,
+        "anchors": [
+          "广东省深化产教评技能生态链建设实施办法",
+          "链主企业",
+          "第二十九条",
+          "国家另有规定的"
+        ]
+      }
+    ]
+  }
+]
