@@ -133,10 +133,10 @@
 ## resourceGaps（缺口清单）
 
 ```json
-{"type": "generated", "item": "模块一实训指导书", "consumer": "courseware-studio", "note": "以本包实训任务书为输入"}
+{"type": "generated", "item": "模块一实训指导书", "consumer": "课程组", "note": "以本包实训任务书为输入"}
 ```
 
-type 为 generated（注明下游技能与所需输入，课件类交 [courseware-studio](../../courseware-studio/SKILL.md)，其材料范围是教案与实训指导书）或 manual（人工准备）。不编造已有资源。
+type 为 generated（需制作，注明负责方与输入材料）或 manual（人工准备）。已有资源以用户提供的清单为准。
 
 ## complianceChecks（标准合规逐条核对）
 

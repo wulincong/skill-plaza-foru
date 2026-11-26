@@ -57,7 +57,7 @@ const DEMOS: Demo[] = [
   {
     slug: 'industry-education-report',
     question: '为广州高职院校分析机器人产业的岗位门槛，并提出实训建议',
-    reply: `【演示输出 · 产教决策报告】\n\n■ 研究范围\n· 按广州机器人产业的在招岗位观察学历和经验要求，在图注保留样本范围、分母与读取时间。\n\n■ 课程建议\n· 对照岗位任务与现有实训项目，请合作企业核实学生能独立完成的操作。\n\n■ 待补证据\n· 毕业去向和实训容量由学校补充，再判断是否调整培养规模。`,
+    reply: `【产业报告示例】\n\n■ 岗位需求\n· 按平台岗位库中广州机器人产业的招聘记录分析学历、经验和岗位分布，注明数据范围与时间。\n\n■ 实训建议\n· 对照招聘说明与现有实训项目，请合作企业核实适合学生练习的典型工作任务。\n\n■ 需要补充的资料\n· 结合学校的毕业去向与实训容量，判断培养规模是否需要调整。`,
   },
   {
     slug: 'classroom-assistant',
@@ -186,7 +186,7 @@ const skillMatches = computed(() => {
 })
 const skillEmptyText = computed(() => {
   const group = SKILL_FILTERS.find(f => f.id === skillFilter.value)
-  return group && group.id !== 'all' ? `「${group.name}」下没有匹配的 SKILL，换个关键词或类别` : '没有匹配的 SKILL，试试其他关键词'
+  return group && group.id !== 'all' ? '本类别暂无匹配的智能体，请更换关键词或类别。' : '没有匹配的智能体，请试试其他关键词。'
 })
 /* 光标前的未完成 $token（$ 起、空白止）命中时呼出选择器 */
 const MENTION_RE = /(?:^|\s)\$([^\s$]*)$/
@@ -555,7 +555,7 @@ function consumePendingFormTask() {
   if (!task) return false
   clearRecovery()
   const skill = publishedSkill(task.slug)
-  if (!skill) { toast('该技能当前未上架，请选择其他技能。'); return true }
+  if (!skill) { toast('该智能体当前不可用，请选择其他智能体。'); return true }
   activeSkill.value = skill
   stopTyping()
   clearHistorySelection()
@@ -962,7 +962,7 @@ async function refreshHistoryAfterRun() {
 
 /* 无表单技能的广场入口：只挂载技能，任务仍由用户在对话中输入。 */
 const route = useRoute()
-watch(() => route.query.skill, (slug) => {
+watch(() => route.query.agent, (slug) => {
   if (typeof slug !== 'string') return
   const skill = publishedSkill(slug)
   if (skill) pickSkill(skill)
@@ -1079,7 +1079,7 @@ onBeforeUnmount(() => {
       <div class="exp-shell">
         <div class="exp-top" :class="{ 'is-compact': messages.length > 0 || loadingConversation }">
           <h1 class="exp-title">智能体广场 · 在线对话</h1>
-          <p class="exp-sub">默认由通用智能体直接回答，输入 $ 可挂载专业技能</p>
+          <p class="exp-sub">可直接提问，也可输入 $ 选择专业智能体。</p>
         </div>
 
         <div v-if="loadingConversation" class="exp-history-loading">正在读取对话…</div>
@@ -1136,7 +1136,7 @@ onBeforeUnmount(() => {
         <div class="exp-input">
           <div class="exp-input-box">
             <div v-if="skillMenu" class="exp-skill-menu">
-              <div ref="skillListEl" class="exp-skill-list" role="listbox" aria-label="挂载 SKILL">
+              <div ref="skillListEl" class="exp-skill-list" role="listbox" aria-label="选择智能体">
                 <div
                   v-for="(s, i) in skillMatches"
                   :key="s.slug"
@@ -1187,7 +1187,7 @@ onBeforeUnmount(() => {
               v-model="textarea"
               class="exp-textarea"
               rows="2"
-              placeholder="输入你的问题；输入 $ 挂载专业技能（如 $career-guidance）"
+              placeholder="输入问题，或输入 $ 选择智能体"
               @input="syncSkillMenu"
               @keydown="onTextareaKeydown"
             ></textarea>
@@ -1196,7 +1196,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="exp-skill-trigger"
                 :class="{ 'is-on': skillMenu || activeSkill }"
-                :title="activeSkill ? `已挂载 ${activeSkill.name}，点击更换` : '挂载 SKILL'"
+                :title="activeSkill ? `切换智能体（当前为${activeSkill.name}）` : '选择智能体'"
                 @click.stop="toggleSkillMenu"
               >$</button>
               <span v-if="activeSkill" class="exp-skill-chip" :style="{ background: `var(--cat-${activeSkill.categoryId}-soft)`, color: `var(--cat-${activeSkill.categoryId})` }">

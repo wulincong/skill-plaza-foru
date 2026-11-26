@@ -1,28 +1,35 @@
 <script setup lang="ts">
-import { publishedSkills as SKILLS } from '../composables/catalog'
+import { computed } from 'vue'
+import { publishedSkill, publishedSkills } from '../composables/catalog'
 import HeroSection from '../components/HeroSection.vue'
 import FeatureStack from '../components/FeatureStack.vue'
 import SkillCard from '../components/SkillCard.vue'
 import HowItWorks from '../components/HowItWorks.vue'
+
+const featured = ['industry-education-report', 'training-program-design', 'course-development']
+const agents = computed(() => [
+  ...featured.map(publishedSkill).filter(agent => agent !== undefined),
+  ...publishedSkills.value.filter(agent => !featured.includes(agent.slug)),
+])
 </script>
 
 <template>
   <section class="page page-catalog">
-    <HeroSection />
+    <HeroSection :agents="agents" />
     <FeatureStack />
 
     <div class="wrap">
       <div class="section-head" v-reveal>
-        <h2>SKILL 推荐</h2>
-        <p>查看智能体的任务示例和所需材料，选择在线运行或 API 接入。</p>
+        <h2>智能体推荐</h2>
+        <p>查看各智能体适用的任务、所需材料和交付内容。</p>
       </div>
 
       <div class="grid" id="home-recs">
-        <SkillCard v-for="(skill, i) in SKILLS" :key="skill.slug" v-reveal="i * 60" :skill="skill" />
+        <SkillCard v-for="(skill, i) in agents" :key="skill.slug" v-reveal="i * 60" :skill="skill" />
       </div>
 
       <p class="rec-more" v-reveal="240">
-        <RouterLink class="text-btn" to="/skills">查看全部 SKILL，按角色和业务分类筛选 →</RouterLink>
+        <RouterLink class="text-btn" to="/agents">按角色和业务分类浏览 →</RouterLink>
       </p>
     </div>
 

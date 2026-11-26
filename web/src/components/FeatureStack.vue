@@ -113,8 +113,6 @@ onBeforeUnmount(() => {
   media?.removeEventListener('change', updateRelease)
 })
 
-const pad2 = (i: number) => String(i + 1).padStart(2, '0')
-
 /* 被叠卡片的灰色分层：越靠上层（深度越大）越深，形成类似渐变的层次。
    depth 1（刚被盖住）≈7%、2≈12%、3≈16%，最深也就 16% 保证可读。 */
 function coveredTone(i: number): { bg: string } | null {
@@ -145,12 +143,12 @@ const copyStyle = computed(() =>
 </script>
 
 <template>
-  <section v-show="FEATURES.length" class="feature-sec" id="features" aria-label="产物效果预览">
+  <section v-show="FEATURES.length" class="feature-sec" id="features" aria-label="典型应用">
     <div class="wrap">
       <div class="feature-area" id="feature-area">
         <div ref="copyEl" class="feature-copy" :style="copyStyle">
-          <h2>先看效果，<br>再决定使用</h2>
-          <p class="fc-sub">报告、课堂、面试和数据，按业务任务了解能力。</p>
+          <h2>典型应用</h2>
+          <p class="fc-sub">从产业人才需求分析到课程开发、面试练习和训练数据质检。</p>
           <div class="feature-tabs" id="feature-tabs" role="tablist" aria-label="按业务任务切换预览" aria-orientation="vertical">
             <button
               v-for="(feature, i) in FEATURES"
@@ -167,8 +165,8 @@ const copyStyle = computed(() =>
               @keydown="onKeydown"
             >{{ feature.title }}</button>
           </div>
-          <button type="button" class="fc-cta" id="feature-cta" @click="$router.push('/skills')">
-            浏览全部 SKILL<svg class="ic" width="14" height="14" aria-hidden="true"><use href="#i-chev" /></svg>
+          <button type="button" class="fc-cta" id="feature-cta" @click="$router.push('/agents')">
+            浏览全部智能体<svg class="ic" width="14" height="14" aria-hidden="true"><use href="#i-chev" /></svg>
           </button>
         </div>
         <div ref="stackEl" class="feature-stack" id="feature-stack">
@@ -183,7 +181,6 @@ const copyStyle = computed(() =>
             :aria-labelledby="`feature-tab-${feature.id}`"
           >
             <div class="fx-info">
-              <span class="fx-num">{{ pad2(i) }}</span>
               <span class="fx-label">{{ feature.title }}</span>
               <p class="fx-desc">{{ feature.description }}</p>
             </div>

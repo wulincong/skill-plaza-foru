@@ -13,11 +13,12 @@ export const adminRoutes: RouteRecordRaw[] = [
         meta: { title: '工作台 · 管理后台' },
       },
       {
-        path: 'skills',
+        path: 'agents',
         name: 'publishing',
         component: () => import('./Publishing.vue'),
-        meta: { title: '技能管理 · 管理后台' },
+        meta: { title: '智能体管理 · 管理后台' },
       },
+      { path: 'skills', redirect: { name: 'publishing' } },
       {
         path: 'models',
         name: 'models',

@@ -3,8 +3,8 @@ import { ref } from 'vue'
 import { busy, save, state } from './state'
 const settings = state.value!.config.settings
 const fields = [
-  { key: 'timeoutMs', title: '通用对话与提示词技能时限' },
-  { key: 'installedTimeoutMs', title: '已安装技能单次运行时限' },
+  { key: 'timeoutMs', title: '通用对话与提示词型智能体时限' },
+  { key: 'installedTimeoutMs', title: '已安装智能体单次运行时限' },
   { key: 'idleMs', title: '空闲会话回收时限' },
 ] as const
 const seconds = ref({
@@ -22,7 +22,7 @@ function submit() {
   <section v-if="state">
     <p class="adm-kicker">05 / RUNTIME</p>
     <h1>运行设置</h1>
-    <p class="adm-sub">为通用任务和专业技能分别设置执行时间。</p>
+    <p class="adm-sub">为不同类型的智能体设置单次运行时限。</p>
     <form class="adm-panel adm-form" @submit.prevent="submit">
       <h2>任务与会话</h2>
       <label v-for="field in fields" :key="field.key"

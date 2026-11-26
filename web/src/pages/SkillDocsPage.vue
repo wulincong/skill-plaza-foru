@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
-import catalog, { guide } from 'virtual:skill-docs'
+import documentedSkills, { guide } from 'virtual:skill-docs'
 import docAvailability from 'virtual:skill-doc-availability'
+import { catalogUnavailable, publishedSkill } from '../composables/catalog'
 import Icon from '../components/Icon.vue'
 import Codebox from '../components/Codebox.vue'
 
@@ -12,27 +13,31 @@ const menuOpen = ref(false)
 const menuButton = ref<HTMLButtonElement>()
 const outlineOpen = ref(false)
 const outlineButton = ref<HTMLButtonElement>()
-const skill = computed(() => catalog.find(s => s.id === route.params.slug))
+const catalog = computed(() => documentedSkills.filter(s => publishedSkill(s.id)))
+const skill = computed(() => catalog.value.find(s => s.id === route.params.slug))
 const guidePath = '/docs/guide'
-const articles = [
+const articles = computed(() => [
   { path: guidePath, page: guide },
-  ...catalog.flatMap(s => s.pages.map(p => ({ path: docPath(s.id, p.key), page: p }))),
-]
-const currentIndex = computed(() => articles.findIndex(a =>
+  ...catalog.value.flatMap(s => s.pages.map(p => ({ path: docPath(s.id, p.key), page: p }))),
+])
+const currentIndex = computed(() => articles.value.findIndex(a =>
   a.path === docPath(String(route.params.slug), String(route.params.topic || 'index')),
 ))
-const page = computed(() => articles[currentIndex.value]?.page)
-const guideUnpublished = computed(() => docAvailability[String(route.params.slug)] === false)
-const missingTitle = computed(() => guideUnpublished.value ? '暂无技能文档' : '未找到文档')
+const page = computed(() => articles.value[currentIndex.value]?.page)
+const guideUnpublished = computed(() => {
+  const id = String(route.params.slug)
+  return publishedSkill(id) && docAvailability[id] === false
+})
+const missingTitle = computed(() => catalogUnavailable.value ? '智能体文档暂不可用' : guideUnpublished.value ? '暂无智能体文档' : '未找到文档')
 const nextArticle = computed(() => {
-  if (!route.params.slug) return articles[0]
-  if (page.value) return articles[currentIndex.value + 1]
+  if (!route.params.slug) return articles.value[0]
+  if (page.value) return articles.value[currentIndex.value + 1]
 })
 const guideMatches = computed(() => [guide.title, ...guide.outline.map(h => h.title)].join(' ')
   .toLowerCase().includes(query.value.trim().toLowerCase()))
 const matches = computed(() => {
   const term = query.value.trim().toLowerCase()
-  return catalog.filter(s => [s.id, s.summary, ...s.pages.map(p => p.title)].join(' ').toLowerCase().includes(term))
+  return catalog.value.filter(s => [s.id, s.summary, ...s.pages.map(p => p.title)].join(' ').toLowerCase().includes(term))
 })
 
 function docPath(id: string, key = 'index') {
@@ -55,7 +60,7 @@ watch(() => route.fullPath, () => {
 })
 watchEffect(() => {
   if (route.name !== 'skillDocs') return
-  document.title = `${route.params.slug ? page.value?.title ?? missingTitle.value : '技能文档中心'} · 智能体广场`
+  document.title = `${route.params.slug ? page.value?.title ?? missingTitle.value : '智能体文档中心'} · 智能体广场`
 })
 // A direct link may mount after the router's scroll hook during the page transition.
 onMounted(() => {
@@ -74,11 +79,11 @@ onMounted(() => {
         <h2 class="sidebar-title">文档目录</h2>
         <label class="search-box">
           <Icon name="search" /><span class="vh">搜索文档</span>
-          <input id="doc-search" v-model="query" type="search" placeholder="搜索指南、技能或专题" />
+          <input id="doc-search" v-model="query" type="search" placeholder="搜索智能体或文档主题" />
         </label>
         <RouterLink class="nav-link" to="/docs" @click="closeMenu">文档首页</RouterLink>
         <RouterLink v-if="guideMatches" class="nav-link" :to="guidePath" @click="closeMenu">{{ guide.title }}</RouterLink>
-        <h3 class="nav-label">技能指南</h3>
+        <h3 class="nav-label">智能体指南</h3>
         <ul class="nav-tree">
           <li v-for="item in matches" :key="item.id">
             <RouterLink class="nav-link" :to="docPath(item.id)" @click="closeMenu">
@@ -91,18 +96,18 @@ onMounted(() => {
             </ul>
           </li>
         </ul>
-        <p v-if="!matches.length" class="empty-search" role="status">{{ catalog.length ? '没有匹配的技能或专题。' : '暂无技能指南。' }}</p>
+        <p v-if="catalog.length && !matches.length" class="empty-search" role="status">没有匹配的智能体或专题。</p>
       </nav>
     </aside>
 
     <div class="docs-reader" :class="{ 'with-outline': page?.outline.length }">
       <template v-if="!route.params.slug">
         <header class="reader-head">
-          <h1>技能文档中心</h1>
-          <p>选择与你的任务相符的指南，准备所需材料，复制示例提示词，再用自己的要求开始对话。</p>
+          <h1>智能体文档中心</h1>
+          <p>查看各智能体需要的材料、任务示例与交付结果。</p>
           <RouterLink v-if="guideMatches" class="guide-link" :to="guidePath">{{ guide.title }}<Icon name="arrow" :size="15" /></RouterLink>
         </header>
-        <div class="index-heading"><h2>按技能浏览</h2><span role="status">{{ matches.length }} 个技能</span></div>
+        <div v-if="catalog.length" class="index-heading"><h2>按智能体浏览</h2><span role="status">{{ matches.length }} 个智能体</span></div>
         <ul class="doc-index">
           <li v-for="item in matches" :key="item.id">
             <RouterLink :to="docPath(item.id)">
@@ -112,7 +117,8 @@ onMounted(() => {
             </RouterLink>
           </li>
         </ul>
-        <p v-if="!catalog.length">暂无技能指南。</p>
+        <p v-if="catalogUnavailable" role="alert">智能体文档暂不可用，请刷新重试。</p>
+        <p v-else-if="!catalog.length">暂无智能体指南。</p>
         <p v-else-if="!matches.length">没有匹配的指南。<button class="text-btn" @click="query = ''">清除搜索</button></p>
       </template>
 
@@ -156,8 +162,7 @@ onMounted(() => {
         <h1>{{ missingTitle }}</h1>
         <RouterLink v-if="guideUnpublished" class="btn btn-primary" :to="guidePath">{{ guide.title }}</RouterLink>
         <template v-else>
-          <p>这个技能或章节的地址可能已经变更。</p>
-          <RouterLink class="btn btn-primary" to="/docs">回到技能文档中心</RouterLink>
+          <RouterLink class="btn btn-primary" to="/docs">返回文档中心</RouterLink>
         </template>
       </div>
       <nav v-if="nextArticle" class="doc-next" aria-label="阅读导航">

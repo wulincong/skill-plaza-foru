@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { publishedSkills as SKILLS } from '../composables/catalog'
-import { catOf } from '../data/skills'
+import { catOf, type Skill } from '../data/skills'
 import Icon from './Icon.vue'
 
 /* 3 列 marquee 轮播恢复 + 入场：卡片先叠成一叠（带微旋转），随后依次散开成一排 */
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 const viewport = ref<HTMLElement | null>(null)
-const HERO_SET = SKILLS.value.length
+const props = defineProps<{ agents: Skill[] }>()
 const trackCards = ref(1) // 1 组（静态回退）或 3 组（轮播）
 let heroTimer: ReturnType<typeof setInterval> | null = null
 let heroPos = 0
@@ -33,8 +32,9 @@ function apply(animate: boolean) {
 function heroTick() {
   heroPos += 1
   apply(true)
-  if (heroPos >= HERO_SET) {
-    setTimeout(() => { heroPos -= HERO_SET; apply(false) }, 720)
+  const count = props.agents.length
+  if (heroPos >= count) {
+    setTimeout(() => { heroPos -= count; apply(false) }, 720)
   }
 }
 
@@ -44,7 +44,7 @@ function setup() {
   if (heroTimer) { clearInterval(heroTimer); heroTimer = null }
   heroPos = 0
   apply(false)
-  if (marquee && HERO_SET > 1) heroTimer = setInterval(heroTick, 5000)
+  if (marquee && props.agents.length > 1) heroTimer = setInterval(heroTick, 5000)
 }
 
 let media: MediaQueryList | undefined
@@ -75,16 +75,14 @@ function cardVars(idx: number) {
     '--gather-jx': g.jx,
     '--gather-jy': g.jy,
     '--spread-delay': `${0.35 + idx * 0.18}s`,
-    zIndex: String(SKILLS.value.length - idx),
+    zIndex: String(props.agents.length - idx),
   }
 }
-/* 标题逐字动画：从模糊到清晰，从左到右；🧩 作为最后一个"字符"压轴弹出 */
-const LINE1 = '备课、练习和求职，'
-const LINE2 = '来智能体广场'
+const LINE1 = '面向产教融合的'
+const LINE2 = '智能体广场'
 const chars1 = LINE1.split('')
 const chars2 = LINE2.split('')
 const line2Start = 60 + chars1.length * 26 + 150
-const emojiDelay = line2Start + chars2.length * 26 + 60
 const nb = (ch: string) => (ch === ' ' ? '\u00A0' : ch)
 
 function catName(id: string) { return catOf(id).name }
@@ -96,24 +94,24 @@ function catName(id: string) { return catOf(id).name }
       <h1 class="hero-title" :aria-label="LINE1 + LINE2">
         <span aria-hidden="true"><span v-for="(ch, i) in chars1" :key="'a' + i" class="hero-char" :style="{ animationDelay: `${60 + i * 26}ms` }">{{ nb(ch) }}</span></span>
         <br aria-hidden="true">
-        <span aria-hidden="true"><span v-for="(ch, i) in chars2" :key="'b' + i" class="hero-char" :style="{ animationDelay: `${line2Start + i * 26}ms` }">{{ nb(ch) }}</span></span><span class="hero-emoji" :style="{ animationDelay: `${emojiDelay}ms` }" aria-hidden="true">🧩</span>
+        <span aria-hidden="true"><span v-for="(ch, i) in chars2" :key="'b' + i" class="hero-char" :style="{ animationDelay: `${line2Start + i * 26}ms` }">{{ nb(ch) }}</span></span>
       </h1>
-      <p class="hero-sub">{{ SKILLS.length }} 个智能体，支持课程答疑、课堂练习、模拟面试、就业指导和数据实践。</p>
+      <p class="hero-sub">依托平台岗位库分析产业人才需求，按岗位能力要求编制培养方案、开发课程。面向学生提供教材匹配与就业指导。</p>
       <div class="hero-actions">
         <RouterLink class="btn btn-primary" to="/experience">在线对话<Icon name="arrow" :size="15" /></RouterLink>
-        <RouterLink class="btn btn-quiet" to="/skills">浏览全部 SKILL</RouterLink>
+        <RouterLink class="btn btn-quiet" to="/agents">浏览全部智能体</RouterLink>
       </div>
-      <p class="hero-hint">要在自己的应用里使用？<RouterLink class="text-btn" to="/docs/guide">查看 API 接入指南 →</RouterLink></p>
+      <p class="hero-hint"><RouterLink class="text-btn" to="/docs/guide">API 接入指南 →</RouterLink></p>
     </div>
     <div class="hero-strip">
-      <div ref="viewport" class="hero-cards" id="hero-cards" aria-label="SKILL 速览">
+      <div ref="viewport" class="hero-cards" id="hero-cards" aria-label="智能体速览">
         <div class="hero-track" :class="{ 'no-anim': noAnim }" :style="{ transform: `translateX(${-offset}px)` }">
           <template v-for="copy in trackCards" :key="copy">
-            <a
-              v-for="(skill, idx) in SKILLS"
+            <RouterLink
+              v-for="(skill, idx) in agents"
               :key="`${copy}-${skill.slug}`"
               class="hero-card"
-              :href="`#/skill/${skill.slug}`"
+              :to="{ name: 'detail', params: { slug: skill.slug } }"
               :tabindex="copy > 1 ? -1 : undefined"
               :aria-hidden="copy > 1 ? 'true' : undefined"
               :style="cardVars(idx)"
@@ -123,11 +121,11 @@ function catName(id: string) { return catOf(id).name }
               <span class="hc-divider" aria-hidden="true"></span>
               <span class="hc-foot">
                 <span class="hc-num">{{ skill.outputs.length }}</span>
-                <span class="hc-unit">项产物</span>
+                <span class="hc-unit">项交付</span>
                 <span class="hc-note"><i class="hc-dot" :style="{ background: `var(--cat-${skill.categoryId})` }" aria-hidden="true"></i>{{ catName(skill.categoryId) }}</span>
                 <span class="hc-link" aria-label="查看详情"><Icon name="arrow" :size="17" /></span>
               </span>
-            </a>
+            </RouterLink>
           </template>
         </div>
       </div>

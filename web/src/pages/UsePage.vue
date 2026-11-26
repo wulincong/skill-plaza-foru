@@ -12,9 +12,7 @@ import { isTestEnv } from '../plazaEnv'
 import { toast } from '../composables/toast'
 import Icon from '../components/Icon.vue'
 
-/* 「任务配置」表单页（智能体广场二级页）：结构化任务表单 + Mock 知识库选择。
-   页面只负责把任务边界写清楚；提交后把提示词、标题、附件与上传沙箱会话
-   交给在线对话页（/experience）挂载技能并运行。 */
+/* 任务配置页将表单、附件和上传会话交给在线对话页。 */
 const router = useRouter()
 
 const props = defineProps<{ slug: string }>()
@@ -25,8 +23,6 @@ const catName = computed(() => catOf(skill.value.categoryId).name)
 
 type FormValues = Record<string, string | string[]>
 const form = reactive<FormValues>({})
-const knowledge = ref<string[]>([])
-const keyword = ref('')
 const apiState = ref<ApiState>('checking')
 const modelName = ref('')
 
@@ -49,8 +45,6 @@ function resetForm() {
       form[field.id] = field.type === 'multi' ? [] : ''
     }
   }
-  knowledge.value = config.value.knowledge.filter(item => item.default).map(item => item.id)
-  keyword.value = ''
   uploads.value = []
   uploadRevision++
   testTemplateId.value = 'java'
@@ -88,12 +82,6 @@ function valueLabel(field: TaskField) {
 }
 
 const canRun = computed(() => apiState.value === 'ready' && !uploading.value)
-const filteredKnowledge = computed(() => {
-  const needle = keyword.value.trim().toLowerCase()
-  if (!needle) return config.value.knowledge
-  return config.value.knowledge.filter(item =>
-    `${item.title} ${item.meta} ${item.tag}`.toLowerCase().includes(needle))
-})
 
 /* ---------- 交互 ---------- */
 function applyExample() {
@@ -114,12 +102,6 @@ function fillExample() {
 function clearForm() {
   resetForm()
   toast('表单已恢复为初始状态')
-}
-
-function toggleKnowledge(id: string) {
-  knowledge.value = knowledge.value.includes(id)
-    ? knowledge.value.filter(item => item !== id)
-    : [...knowledge.value, id]
 }
 
 function toggleOption(fieldId: string, option: string) {
@@ -149,9 +131,6 @@ function buildPrompt(): string {
   const lines = config.value.sections.flatMap(s => s.fields)
     .map(field => (valueLabel(field) ? `- ${field.label}：${valueLabel(field)}` : ''))
     .filter(Boolean)
-  const picked = config.value.knowledge
-    .filter(item => knowledge.value.includes(item.id))
-    .map(item => item.title)
   const fileList = uploads.value.map(item => item.name).join('、')
   return [
     `使用 $${skill.value.identifier} 完成以下任务：`,
@@ -159,9 +138,8 @@ function buildPrompt(): string {
     ...(skill.value.slug === 'competency-assessment' ? competencyContext(form) : []),
     ...(skill.value.slug === 'job-matching' ? ['【岗位接口筛选】', JSON.stringify(jobFilters(form))] : []),
     ...(fileList ? [`- 已上传附件（随任务提供）：${fileList}`] : []),
-    ...(config.value.knowledge.length ? [`- 参考知识库（前端 Mock 演示，本次运行未实际接入）：${picked.length ? picked.join('、') : '未选择'}`] : []),
     '',
-    config.value.promptInstruction ?? '请先复述任务边界与缺失信息，再按该 SKILL 的方法推进。',
+    config.value.promptInstruction ?? '请先核对任务要求，必要时请我补充材料。',
   ].join('\n')
 }
 
@@ -295,7 +273,6 @@ const statusText = computed(() => {
   return '需要启动本地服务'
 })
 
-const engineHint = '确认 Pi 所选模型的凭据已配置（如 DEEPSEEK_API_KEY），或将其写入 web/.env 后重启服务。'
 
 </script>
 
@@ -321,36 +298,33 @@ const engineHint = '确认 Pi 所选模型的凭据已配置（如 DEEPSEEK_API_
         </div>
       </header>
 
-      <aside v-if="showTestTemplates" class="use-test-templates" aria-label="开发侧测试模板">
+      <aside v-if="showTestTemplates" class="use-test-templates" aria-label="任务示例">
         <div>
-          <strong>开发侧 · 测试模板</strong>
-          <p>合成示例。应用后替换表单和全部附件；已有运行记录保留。</p>
+          <strong>任务示例</strong>
+          <p>应用示例会替换表单内容和已选附件。</p>
         </div>
         <label class="use-select">
-          <select v-model="testTemplateId" aria-label="选择测试模板" :disabled="uploading">
+          <select v-model="testTemplateId" aria-label="选择任务示例" :disabled="uploading">
             <option v-for="item in CAREER_TEST_TEMPLATES" :key="item.id" :value="item.id">{{ item.label }}</option>
           </select>
           <Icon name="chev-down" :size="14" />
         </label>
         <button type="button" class="btn btn-quiet" :disabled="!canRun" @click="applyTestTemplate">
-          {{ uploading ? '上传中…' : '应用模板' }}
+          {{ uploading ? '上传中…' : '应用示例' }}
         </button>
       </aside>
 
       <ol class="use-steps">
         <li :class="{ 'is-on': completed > 0 }"><b>1</b>配置任务</li>
-        <li v-if="config.knowledge.length" :class="{ 'is-on': knowledge.length > 0 }"><b>2</b>选择知识库</li>
-        <li :class="{ 'is-on': !missingField }"><b>{{ config.knowledge.length ? 3 : 2 }}</b>提交任务</li>
+        <li :class="{ 'is-on': !missingField }"><b>2</b>提交任务</li>
       </ol>
 
       <p v-if="apiState === 'offline'" class="use-setup">
-        <strong>在线运行需要本地后端。</strong>
-        在 <code>web/</code> 目录执行 <code>npm run server</code> 后刷新页面；表单与 Mock 知识库仍可正常预览。
+        <strong>运行服务暂不可用。</strong>
         <button type="button" class="text-btn" @click="probe">重新检查</button>
       </p>
       <p v-else-if="apiState === 'nokey'" class="use-setup">
-        <strong>本地服务已启动，但没有读到模型配置。</strong>
-        {{ engineHint }}
+        <strong>模型暂不可用，请联系管理员。</strong>
         <button type="button" class="text-btn" @click="probe">重新检查</button>
       </p>
 
@@ -454,39 +428,9 @@ const engineHint = '确认 Pi 所选模型的凭据已配置（如 DEEPSEEK_API_
         </main>
 
         <aside class="use-side">
-          <section v-if="config.knowledge.length" class="use-side-card use-knowledge">
-            <header class="use-side-head">
-              <div>
-                <span>知识库</span>
-                <h2>选择参考资料</h2>
-              </div>
-              <b>Mock</b>
-            </header>
-            <p class="use-side-note">选择本次允许 SKILL 使用的资料范围。当前仅演示前端状态，不会上传或读取真实文档。</p>
-            <label class="use-kb-search">
-              <Icon name="search" :size="15" />
-              <input v-model="keyword" type="search" placeholder="搜索知识库" aria-label="搜索知识库" />
-            </label>
-            <div class="use-kb-list">
-              <label v-for="item in filteredKnowledge" :key="item.id" class="use-kb-item"
-                :class="{ 'is-on': knowledge.includes(item.id) }">
-                <input type="checkbox" :checked="knowledge.includes(item.id)" @change="toggleKnowledge(item.id)" />
-                <span class="use-kb-check"><Icon name="check" :size="11" /></span>
-                <span class="use-kb-copy">
-                  <strong>{{ item.title }}</strong>
-                  <small>{{ item.meta }}</small>
-                </span>
-                <em>{{ item.tag }}</em>
-              </label>
-              <p v-if="!filteredKnowledge.length" class="use-kb-empty">没有匹配的知识库</p>
-            </div>
-            <button type="button" class="use-kb-add" @click="toast('当前为前端 Mock，真实知识库接入将在下一阶段完成')">添加知识库</button>
-          </section>
-
           <section class="use-side-card use-run">
             <div class="use-run-progress">
               <span>已完成 {{ completed }} / {{ requiredFields.length }} 项必填信息</span>
-              <b v-if="config.knowledge.length">已选 {{ knowledge.length }} 个知识库</b>
             </div>
             <div class="use-track" role="progressbar" aria-label="任务信息完成度"
               aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent"><i :style="{ width: percent + '%' }"></i></div>

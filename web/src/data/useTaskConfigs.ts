@@ -2,9 +2,7 @@ import { JOB_DICTIONARIES } from './jobDictionaries.ts'
 /* ============================================================
    「在线运行」工作台 · 任务配置
    ------------------------------------------------------------
-   每个 SKILL 一份结构化任务表单：分节 + 字段（单选/多选/下拉/输入/文本域）
-   + 填表示例 + 可选知识库（当前为 Mock，仅演示前端状态）。
-   字段只描述"要让 SKILL 知道什么"，不在前端推断模型行为。
+   每个工作台的任务字段、示例和可上传材料。
    ============================================================ */
 
 export type FieldType = 'choice' | 'multi' | 'select' | 'text' | 'textarea'
@@ -28,14 +26,6 @@ export interface TaskSection {
   fields: TaskField[]
 }
 
-export interface KnowledgeItem {
-  id: string
-  title: string
-  meta: string
-  tag: string
-  default?: boolean
-}
-
 /** 附件上传位：声明后工作台/对话输入栏出现上传入口（后端 /api/upload） */
 export interface UploadField {
   id: string
@@ -56,7 +46,6 @@ export interface UseTaskConfig {
   example: Record<string, string | string[]>
   /** 进入页面时自动带入 example 作为默认值（方便直接运行测试） */
   autoFillExample?: boolean
-  knowledge: KnowledgeItem[]
   /** 附件上传位；requiredUpload 声明运行前必须上传的文件类型。 */
   uploads?: UploadField[]
   requiredUpload?: { accept: string; label: string }
@@ -84,12 +73,12 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       {id:'notes',label:'补充说明',type:'textarea',span:'full',placeholder:'希望重点评估的方向、已有成果链接或其他信息'},
     ]}],
     example:{role:'前端开发',positionType:'实习',projects:'独立完成Vue校园二手交易网站的列表、详情页面与接口联调。',skills:'掌握HTML、CSS、JavaScript、Vue；尚未使用自动化测试。'},
-    uploads:[{id:'resumeFile',label:'上传简历',accept:'.pdf,.docx,.txt,.md',help:'支持文字PDF、DOCX、TXT、Markdown；只提取与能力有关的材料。'}],knowledge:[],
+    uploads:[{id:'resumeFile',label:'上传简历',accept:'.pdf,.docx,.txt,.md',help:'支持文字 PDF、DOCX、TXT 和 Markdown，只提取与能力有关的材料。'}],
   },
   {
     slug: 'job-matching', eyebrow: '岗位智能匹配',
-    lead: '填写求职条件，结合简历和岗位要求找到适合优先投递的岗位。',
-    output: '最多20个推荐岗位、JD匹配依据、能力差距与求职建议',
+    lead: '填写求职条件，从平台招聘接口查找岗位，并结合简历判断投递优先级。',
+    output: '最多 20 个推荐岗位、招聘要求与个人经历对照、投递建议',
     promptInstruction: '按岗位接口筛选JSON原样查询最多100个候选，对照我的真实简历和全部候选JD，按规则推荐最多20个并交付岗位匹配报告。不足时如实说明，不自动放宽条件。',
     sections: [{number:'01',title:'填写求职需求',description:'目标岗位必填，城市留空表示不限城市。',fields:[
       {id:'role',label:'目标岗位',type:'text',required:true,placeholder:'例如：前端开发'},
@@ -97,20 +86,19 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       jobSelect('salary','期望薪资（K/月）','SALARY'),
       jobSelect('positionType','工作性质','POSITION_TYPE'),
       jobSelect('industry','行业偏好','INDUSTRY'),
-      {...jobSelect('education','学历','EDUCATION'),help:'按岗位要求筛选；不选时在JD匹配中结合简历判断。'},
-      {id:'graduation',label:'毕业状态',type:'select',options:['不限','在校生','应届毕业生','已毕业'],help:'未选择工作经验时，在校或应届映射对应经验Key。'},
+      {...jobSelect('education','学历','EDUCATION'),help:'可按岗位学历要求筛选。'},
+      {id:'graduation',label:'毕业状态',type:'select',options:['不限','在校生','应届毕业生','已毕业'],help:'工作经验留空时，在校或应届将用于筛选相应岗位。'},
       jobSelect('experience','工作／实习经验','EXPERIENCE'),
       {id:'resume',label:'简历摘要',type:'textarea',span:'full',placeholder:'可粘贴技能、项目和实习经历，或上传简历。请删除电话、邮箱等联系方式。'},
       {id:'notes',label:'补充说明',type:'textarea',span:'full',placeholder:'例如：排除外包、优先某类项目、通勤或其他要求'},
     ]}],
     example:{role:'前端开发',city:'广州市',positionType:'实习',graduation:'在校生',industry:'不限',salary:'不限',education:'不限',experience:'不限',resume:'计算机专业大三，掌握JavaScript、HTML、CSS和Vue，做过校园二手交易网站，负责页面组件和接口联调。',notes:''},
     uploads:[{id:'resumeFile',label:'上传简历',accept:'.pdf,.docx,.txt,.md',help:'支持文字PDF、DOCX、TXT、Markdown；最多6MB。没有简历时仅做条件推荐。'}],
-    knowledge:[],
   },
   {
     slug: 'student-learning',
     eyebrow: '个性化学习规划',
-    lead: '告诉我们你想从事的岗位，找到适合自己的课程和学习节奏。',
+    lead: '说明目标岗位、当前基础和可投入时间。平台课程知识库提供匹配的课程包和教材。',
     output: '学习路线、每日任务、阶段成果与对应教材入口',
     promptInstruction: '请优先查询知识库课程包与教材，结合我的基础和时间安排学习顺序，生成带教材入口的个性化学习计划网页。缺少必要信息时先补问。',
     sections: [{
@@ -124,7 +112,6 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       ],
     }],
     example: { role: '人工智能模型训练助理', goal: '实习', foundation: '计算机专业二年级，掌握 Python 基础，尚未训练过模型。', availability: '每周5天，每天1小时，希望8周完成', notes: '' },
-    knowledge: [],
   },
   {
     slug: 'doc-translate',
@@ -147,14 +134,13 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
     example: { targetLanguage: '简体中文', scope: '全文', terms: '' },
     uploads: [{ id: 'sourcePdf', label: '上传原文 PDF（必填）', accept: '.pdf', help: '单个文件 ≤6MB；保留原图并翻译图注，图内文字保持原样。' }],
     requiredUpload: { accept: '.pdf', label: '原文 PDF' },
-    knowledge: [],
   },
   {
     slug: 'industry-education-report',
-    eyebrow: '产业研究工作台',
-    lead: '写明谁要做什么决定。可附岗位调研、培养方案或排课表，生成决策简报。',
-    output: '决策简报、结构化报告与证据复核',
-    promptInstruction: '围绕决策问题生成简报。若核心判断仍缺证据，先说明影响，请我选择如何继续。',
+    eyebrow: '产业分析工作台',
+    lead: '填写报告读者和需要研判的问题。提供地区与产业后，可结合平台岗位库分析人才需求。',
+    output: '产业报告网页、岗位需求分析、建设建议与数据口径',
+    promptInstruction: '围绕决策问题生成完整报告网页。关键材料不足时，请说明影响并让我选择如何继续。',
     sections: [
       {
         number: '01',
@@ -163,8 +149,8 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
         fields: [
           { id: 'region', label: '目标地区', type: 'text', placeholder: '例如：广东省广州市' },
           { id: 'industry', label: '产业或岗位范围', type: 'text', placeholder: '例如：机器人产业' },
-          { id: 'baseline', label: '观察时期', type: 'text', placeholder: '留空使用当前在招记录；历史分析请注明时间与材料' },
-          { id: 'audience', label: '服务对象', type: 'choice', required: true, options: ['院校管理者', '政府部门', '产业园区'] },
+          { id: 'baseline', label: '观察时期', type: 'text', placeholder: '留空使用当前招聘数据。分析历史变化时，请附对应时期的资料。' },
+          { id: 'audience', label: '报告读者', type: 'choice', required: true, options: ['院校管理者', '政府部门', '产业园区'] },
         ],
       },
       {
@@ -182,12 +168,11 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       purpose: '分析岗位的学历门槛，帮助专业负责人决定实训项目应优先面向哪些岗位。',
     },
     uploads: [{ id: 'materials', label: '补充研究材料', accept: '.md,.txt,.pdf,.docx', help: '可提供培养方案、访谈纪要或统计表。' }],
-    knowledge: [],
   },
   {
     slug: 'teaching-diagnosis',
     eyebrow: '教学诊断工作台',
-    lead: '上传周期内考勤与成绩数据，补充评教、课堂行为或教学进度，完成三层诊断、证据链归因与改进建议。',
+    lead: '上传诊断周期内的考勤与成绩。可补充评教、课堂行为或教学进度，帮助排查原因并制定改进措施。',
     output: '三层诊断报告网页、授权风险名单文件与改进措施留档',
     promptInstruction: '先核对数据口径并如实报告数据质量问题；口径不明或核心数据缺项先询问。统计结论逐条标注范围与样本量，改进建议成稿后用决策卡让我逐项确认。',
     sections: [
@@ -224,7 +209,6 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       { id: 'history', label: '上一周期报告或干预记录', accept: '.csv,.xlsx,.md,.txt,.pdf,.docx', help: '用于复诊对比与成长档案。' },
     ],
     requiredUpload: { accept: '.csv,.xlsx', label: '考勤与成绩数据' },
-    knowledge: [],
   },
   {
     slug: 'courseware-studio',
@@ -269,7 +253,6 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       { id: 'images', label: '图片素材（可选）', accept: '.png,.jpg,.jpeg,.webp', help: '设备照片、企业案例图等自备素材，引用时标注提供方。' },
     ],
     requiredUpload: { accept: '.pdf,.docx,.doc,.md,.txt', label: '教学材料' },
-    knowledge: [],
   },
   {
     slug: 'class-placement',
@@ -314,7 +297,6 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       { id: 'lastResult', label: '上次分班结果（可选）', accept: '.csv,.xlsx', help: '用于对照说明，不直接决定本次分班。' },
     ],
     requiredUpload: { accept: '.csv,.xlsx', label: '学生名单' },
-    knowledge: [],
   },
   {
     slug: 'course-scheduling',
@@ -360,18 +342,17 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       { id: 'blocks', label: '占用约束与权重（可选）', accept: '.csv,.xlsx', demoFile: 'schedBlocks', help: '每周不可用时段（例会、检修）；软约束权重。' },
     ],
     requiredUpload: { accept: '.csv,.xlsx', label: '教学任务表' },
-    knowledge: [],
   },
   {
     slug: 'tech-forecast',
     eyebrow: '技术预判工作台',
-    lead: '说明地区、技术方向与预判窗口，SKILL 会结合岗位库佐证与内置证据快照，生成证据分级的前瞻报告。',
-    output: '新兴技术成熟度与培训方向 HTML 报告',
+    lead: '填写目标地区、技术方向和时间范围，结合平台岗位库与公开产业资料研判岗位能力变化。',
+    output: '技术与岗位研判网页、技能变化及人才培养建议',
     sections: [
       {
         number: '01',
         title: '确定预判范围',
-        description: '地区用于岗位库查询口径；技术方向决定报告的快照与图表范围。',
+        description: '地区用于筛选平台岗位数据，技术方向用于选择比较对象。',
         fields: [
           { id: 'region', label: '目标地区', type: 'text', required: true, placeholder: '例如：广东省（用于岗位库查询与报告口径）' },
           { id: 'domains', label: '技术领域方向', type: 'multi', required: true, span: 'full', options: ['人工智能与大模型应用', '具身智能与机器人', '低空经济（无人机）', '新能源汽车与储能', '集成电路', '数据要素与数据治理'] },
@@ -382,7 +363,7 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       {
         number: '02',
         title: '聚焦专业与输出重点',
-        description: '专业群用于匹配建议；约束越具体，培训方向越可落地。',
+        description: '补充关注的专业群或培训对象，便于提出适用的培养建议。',
         fields: [
           { id: 'majors', label: '关注专业群', type: 'text', placeholder: '例如：软件技术、工业机器人技术（可留空）' },
           { id: 'context', label: '已有材料或特别要求', type: 'textarea', span: 'full', placeholder: '例如：用于新专业申报与培训立项，希望聚焦智能制造方向，并区分库内实测与推断结论……' },
@@ -403,20 +384,15 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
         id: 'materials',
         label: '上传行业资料（可选）',
         accept: '.pdf,.docx,.doc,.md,.txt',
-        help: '可作为内置文档层证据，报告引用时保留来源与日期。',
+        help: '提交可供引用的行业资料，尽量注明来源和日期。',
       },
-    ],
-    knowledge: [
-      { id: 'tech-snapshots', title: '新兴技术与专业对照快照', meta: '技术清单 · 演进对照 · 专业映射 · 内置', tag: '快照', default: true },
-      { id: 'job-market', title: '岗位库白名单查询', meta: '岗位名排序与薪资区间 · 实时', tag: '岗位', default: true },
-      { id: 'chart-specs', title: '共享图表规范', meta: '雷达图 · 桑基图 · 内联 SVG', tag: '图表' },
     ],
   },
   {
     slug: 'classroom-assistant',
     eyebrow: '课程教学工作台',
-    lead: '用结构化选项说明课程、对象和教学任务，再限定本次允许引用的知识范围。',
-    output: '课堂材料与带引用教学内容',
+    lead: '填写课程和授课对象，提供本次允许引用的资料。可生成课堂答疑、教学要点或练习。',
+    output: '带资料出处的课堂答疑、教学要点或练习与答案',
     sections: [
       {
         number: '01',
@@ -447,13 +423,10 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       amount: '3 项',
       difficulty: '基础',
       focus: ['概念理解', '案例分析'],
-      context: '基于第 1 章生成课堂练习，附参考答案和资料定位引用。',
+      context: '根据我上传的第 1 章讲义编写课堂练习，附参考答案和资料出处。',
     },
-    knowledge: [
-      { id: 'course-textbook', title: '《人工智能导论》课程资料', meta: '讲义、课件与章节索引 · 24 份', tag: '课程', default: true },
-      { id: 'teaching-plan', title: '课程标准与授课计划', meta: '教学目标与周次安排 · 6 份', tag: '标准', default: true },
-      { id: 'exercise-bank', title: '课堂练习样例库', meta: '已审核练习 · 186 题', tag: '题库' },
-      { id: 'faq-records', title: '历史课堂答疑记录', meta: '匿名问答 · 92 条', tag: '答疑' },
+    uploads: [
+      { id: 'materials', label: '课程资料', accept: '.pdf,.docx,.doc,.md,.txt', help: '可上传讲义、教材章节或课程标准，也可在补充说明中粘贴原文。' },
     ],
   },
   {
@@ -497,13 +470,12 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       resume: '计算机相关专业，完成过 Spring Boot 校园二手交易平台项目，负责接口设计与 MySQL 数据建模。',
     },
     uploads: [{ id: 'materials', label: '匿名简历或岗位说明', accept: '.pdf,.docx,.doc,.md,.txt', help: '请先删除姓名、电话、客户名称等信息。每个文件最多 6 MB。' }],
-    knowledge: [],
   },
   {
     slug: 'career-guidance',
     eyebrow: '就业指导工作台',
-    lead: '说明求职目标、自身条件和现实约束，SKILL 会先建立证据表，再给出有优先级的求职动作。',
-    output: '岗位匹配证据表、简历改进建议与求职行动计划',
+    lead: '填写求职目标与个人经历。需要了解地区或行业需求时，会查询平台岗位库。',
+    output: '岗位匹配分析、简历修改建议与求职行动计划',
     sections: [
       {
         number: '01',
@@ -540,22 +512,16 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
         id: 'resume',
         label: '上传简历',
         accept: '.pdf,.docx,.doc,.md,.txt',
-        help: 'PDF / Word / Markdown / 纯文本，单个 ≤6MB；请先删除身份证号、住址等敏感信息。已为你附带测试简历，可移除后换自己的。',
+        help: '支持 PDF、Word、Markdown 和纯文本，单个文件最多 6 MB。请先删除身份证号、住址等信息。',
         demoFile: 'resume',
       },
-    ],
-    knowledge: [
-      { id: 'industry-data', title: '产业与就业数据文档', meta: '就业大盘、薪酬行情、职教政策 · 内置快照', tag: '产业', default: true },
-      { id: 'job-snapshot', title: '高职岗位库切片文档', meta: '岗位量级与分布口径 · 内置快照', tag: '岗位', default: true },
-      { id: 'output-schemas', title: '匹配表与行动计划模板', meta: '输出结构模板 · 3 份', tag: '模板' },
-      { id: 'evidence-writing', title: '经历成果化改写指南', meta: '证据表达规则 · 1 份', tag: '写作' },
     ],
   },
   {
     slug: 'training-data-qa',
     eyebrow: '数据治理工作台',
-    lead: '描述数据任务、规模与验收重点，再选择标注规范和业务规则知识库。',
-    output: '训练样本、质检报告与抽检任务',
+    lead: '提供已有数据和标注规则，说明用途、样本量和需要检查的质量问题。',
+    output: '候选训练样本、质量检查说明与人工抽检清单',
     sections: [
       {
         number: '01',
@@ -570,11 +536,11 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       {
         number: '02',
         title: '配置质量检查',
-        description: '选择数据划分和本轮必须通过的质量门禁。',
+        description: '选择数据集划分方式与需要检查的问题。',
         fields: [
           { id: 'split', label: '数据集划分', type: 'select', required: true, options: ['80 / 10 / 10', '70 / 15 / 15', '自定义划分', '仅独立评测集'] },
           { id: 'format', label: '交付格式', type: 'choice', required: true, options: ['JSONL', 'JSON', 'CSV'] },
-          { id: 'checks', label: '质检项目', type: 'multi', required: true, span: 'full', options: ['Schema', '事实证据', '业务规则', '重复样本', '数据泄漏', '分布偏差'] },
+          { id: 'checks', label: '质检项目', type: 'multi', required: true, span: 'full', options: ['字段结构', '事实证据', '业务规则', '重复样本', '数据泄漏', '分布偏差'] },
           { id: 'schema', label: '字段与标注说明', type: 'textarea', required: true, span: 'full', placeholder: '例如：input 为用户问题，output 为标准答复，category 为一级意图标签……' },
         ],
       },
@@ -585,14 +551,11 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
       stage: '黄金种子',
       split: '80 / 10 / 10',
       format: 'JSONL',
-      checks: ['Schema', '事实证据', '重复样本', '数据泄漏', '分布偏差'],
+      checks: ['字段结构', '事实证据', '重复样本', '数据泄漏', '分布偏差'],
       schema: '基于客服问答数据构造候选黄金种子；input 为问题，output 为答复，category 为业务意图。',
     },
-    knowledge: [
-      { id: 'annotation-schema', title: '标注 Schema 与字段字典', meta: '字段定义与示例 · 16 份', tag: 'Schema', default: true },
-      { id: 'business-rules', title: '业务规则与禁答边界', meta: '规则条目 · 286 条', tag: '规则', default: true },
-      { id: 'golden-examples', title: '已验收黄金样本库', meta: '专家确认样本 · 1,240 条', tag: '样本' },
-      { id: 'qa-rubric', title: '数据质检验收标准', meta: '门禁与抽检规范 · 9 份', tag: '质检' },
+    uploads: [
+      { id: 'source', label: '数据与标注资料', accept: '.csv,.xlsx,.md,.txt', help: '可上传数据表、规则说明或已标注的样例。' },
     ],
   },
 ]

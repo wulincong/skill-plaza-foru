@@ -56,7 +56,7 @@ function defaults(): Configuration {
   return {
     revision: 0,
     runtimeRevision: 0,
-    disabledSkills: [],
+    disabledSkills: ['courseware-studio'],
     activeKey: 'environment',
     keys: [],
     settings: {
@@ -171,7 +171,7 @@ export class AdminStore {
         body.id === GENERAL_SKILL_ID ||
         typeof body.enabled !== 'boolean'
       )
-        throw new InputError('无效的技能或发布状态')
+        throw new InputError('无效的智能体标识或上架状态')
       c.disabledSkills = c.disabledSkills.filter((id) => id !== body.id)
       if (!body.enabled) c.disabledSkills.push(body.id)
     } else if (section === 'settings') {

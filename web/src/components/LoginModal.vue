@@ -65,7 +65,6 @@ function onKeydown(e: KeyboardEvent) {
 
         <BrandMark class="login-brand" aria-hidden="true" />
         <h2 class="login-title" id="login-title">登录</h2>
-        <p class="login-sub">同步你的 SKILL 收藏与使用记录</p>
 
         <div class="login-tabs" role="tablist" aria-label="登录方式">
           <button type="button" class="chip" :class="{ 'is-on': tab === 'phone' }" role="tab" :aria-selected="tab === 'phone'" @click="tab = 'phone'">验证码登录</button>

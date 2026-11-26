@@ -14,11 +14,11 @@ const filtered = computed(() =>
 <template>
   <section>
     <p class="adm-kicker">02 / CATALOG</p>
-    <h1>技能管理</h1>
-    <p class="adm-sub">上架后即可在广场和 API 中使用。下架会停止接受该技能的新任务。</p>
+    <h1>智能体管理</h1>
+    <p class="adm-sub">管理智能体在广场和 API 的上架状态。</p>
     <div class="adm-panel">
       <div class="adm-toolbar">
-        <input v-model="query" type="search" aria-label="搜索技能" placeholder="搜索技能名称或标识" />
+        <input v-model="query" type="search" aria-label="搜索智能体" placeholder="搜索名称或标识" />
         <select v-model="filter" aria-label="发布状态">
           <option value="all">全部状态</option>
           <option value="on">已上架</option>
@@ -40,13 +40,13 @@ const filtered = computed(() =>
           :aria-label="skill.title + '上架状态'"
           :disabled="busy"
           @click="
-            save('skills', { id: skill.id, enabled: !skill.enabled }, skill.enabled ? '技能已下架' : '技能已上架')
+            save('skills', { id: skill.id, enabled: !skill.enabled }, skill.enabled ? '智能体已下架' : '智能体已上架')
           "
         >
           <i />
         </button>
       </div>
-      <p v-if="!filtered.length" class="adm-empty">没有符合条件的技能。</p>
+      <p v-if="!filtered.length" class="adm-empty">没有符合条件的智能体。</p>
     </div>
   </section>
 </template>

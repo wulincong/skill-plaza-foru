@@ -12,7 +12,7 @@ const password = ref('')
 const dark = ref(document.documentElement.dataset.mode === 'dark')
 const tabs = [
   { name: 'overview', title: '工作台', icon: 'brand' },
-  { name: 'publishing', title: '技能管理', icon: 'industry' },
+  { name: 'publishing', title: '智能体管理', icon: 'industry' },
   { name: 'models', title: '模型与密钥', icon: 'terminal' },
   { name: 'runs', title: '运行记录', icon: 'note' },
   { name: 'settings', title: '运行设置', icon: 'wrench' },
@@ -61,7 +61,7 @@ watch(
           ><Icon name="logo" :size="29" /><strong>智能体广场</strong><span>管理后台</span></a
         >
         <div class="adm-tools">
-          <a href="/#/skills">返回广场 <Icon name="ext" :size="12" /></a
+          <a href="/#/agents">返回广场 <Icon name="ext" :size="12" /></a
           ><button class="adm-icon" :aria-label="dark ? '浅色模式' : '深色模式'" @click="toggleTheme">
             <Icon :name="dark ? 'sun' : 'moon'" :size="17" />
           </button>
@@ -74,7 +74,7 @@ watch(
         <span class="adm-emblem"><Icon name="logo" :size="48" /></span>
         <p class="adm-kicker">PLAZA CONSOLE</p>
         <h1>管理员登录</h1>
-        <p class="adm-sub">登录以管理广场技能、模型与运行记录。</p>
+        <p class="adm-sub">登录以管理智能体、模型与运行记录。</p>
         <label
           >管理员账号<input
             v-model.trim="username"

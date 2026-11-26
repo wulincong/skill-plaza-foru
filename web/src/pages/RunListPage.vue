@@ -97,8 +97,8 @@ async function remove(id: string) {
           ><button :aria-pressed="archived" @click="archived = true">已归档</button>
         </div>
         <input v-model="search" type="search" aria-label="搜索运行" placeholder="搜索任务或运行 ID" />
-        <select v-model="skill" aria-label="技能筛选">
-          <option value="">全部技能</option>
+        <select v-model="skill" aria-label="按智能体筛选">
+          <option value="">全部智能体</option>
           <option value="general">{{ GENERAL_SKILL_NAME }}</option>
           <option v-for="s in catalog" :key="s.id" :value="s.id">{{ s.title }}</option>
         </select>
@@ -116,7 +116,7 @@ async function remove(id: string) {
         <table class="adm-table">
           <thead>
             <tr>
-              <th>任务 / SKILL</th>
+              <th>任务与智能体</th>
               <th>时间</th>
               <th>结果</th>
               <th>耗时</th>

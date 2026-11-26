@@ -116,6 +116,35 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     body:JSON.stringify({username:'admin', password})})
   assert.equal(login.status,200)
   cookie = login.headers.get('set-cookie').split(';')[0]
+  await t.test('courseware is unpublished by default and can be republished by an administrator', async () => {
+    const id = 'courseware-studio'
+    const visible = async () => (await fetch(base + '/api/skills').then(r => r.json())).skills.some(s => s.id === id)
+    const state = await adminRequest('state').then(r => r.json())
+    assert(state.config.disabledSkills.includes(id))
+    assert(state.skills.some(s => s.id === id))
+    assert.equal(await visible(), false)
+    for (const path of ['/api/chat', '/v1/chat/completions']) {
+      const res = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ skill: id, messages: [{ role: 'user', content: '发布状态核对' }] }),
+      })
+      assert.equal(res.status, 400)
+    }
+    const enabled = await adminRequest('skills', {
+      method: 'PUT',
+      body: JSON.stringify({ id, enabled: true, revision: state.config.revision }),
+    })
+    assert.equal(enabled.status, 200)
+    assert.equal(await visible(), true)
+    const { revision } = await enabled.json()
+    const disabled = await adminRequest('skills', {
+      method: 'PUT',
+      body: JSON.stringify({ id, enabled: false, revision }),
+    })
+    assert.equal(disabled.status, 200)
+    assert.equal(await visible(), false)
+  })
   await t.test('learning skill mounts scoped retrieval and publishes through the existing delivery protocol',async t=>{
     const sessionId='learning-'+randomBytes(10).toString('hex')
     t.after(()=>rmSync(join(serverDir,'workspace',sessionId),{recursive:true,force:true}))

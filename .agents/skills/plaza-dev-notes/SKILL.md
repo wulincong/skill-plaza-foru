@@ -31,7 +31,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 - **运行观察不入册**：单次会话的运行过程、产物细节（字节/图表清单/耗时分布）不作为独立记录；观察中发现的持久事实（工具坑、口径结论、schema 影响）以补注并入所属约定记录。运行产物以 traces/events 与报告文件为准（2026-10-19 重组确立，见 076）。
 - 设计定稿但未实现时标"设计定稿，待实现"；实现落地后**回填**实际 file:line 与实测数据，状态改"已实现"。
 - 状态变化优先更新原记录；被推翻的决策标"已废弃"并注明替代者。
-- 编号只增不改且**禁止重号**（下一号为 134；093/094 已被 2026-11-03 回退的两条记录占用过，勿复用）；同主题小记录可并入更早编号的记录并更新 slug，被并文件删除并在 076 的映射表登记。
+- 编号只增不改且**禁止重号**（下一号为 135；093/094 已被 2026-11-03 回退的两条记录占用过，勿复用）；同主题小记录可并入更早编号的记录并更新 slug，被并文件删除并在 076 的映射表登记。
 
 ## 记录索引
 
@@ -70,7 +70,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 122 | teaching-diagnosis：学勤教学诊断技能、csv/xlsx 附件通道与伴生挂载表 | 已实现（单测/构建/接口冒烟通过；Pi 端到端探针见记录） | [122-teaching-diagnosis-skill.md](references/122-teaching-diagnosis-skill.md) |
 | 123 | class-placement：智能分班技能、确定性求解器与审计留痕 | 已实现（脚本回归/全量测试通过；真实 Pi 端到端见记录） | [123-class-placement-skill.md](references/123-class-placement-skill.md) |
 | 124 | training-program-design：产教培养方案技能、红线校验与 T05 任务包 | 已实现（22 项单测/接口/文档收录通过；真实 Pi 端到端样例与两轮修订交付验收完成） | [124-training-program-design-skill.md](references/124-training-program-design-skill.md) |
-| 125 | courseware-studio：智能课件生成技能、stdlib OOXML 写入器与两阶段安全确认 | 已实现（12 项单测/python-pptx 回读/真实 Pi 两轮 E2E 通过；教师机 Office 打开效果待验收） | [125-courseware-studio-skill.md](references/125-courseware-studio-skill.md) |
+| 125 | courseware-studio：智能课件生成技能、stdlib OOXML 写入器与两阶段安全确认 | 已实现，11-26 已下架，历史仍可查 | [125-courseware-studio-skill.md](references/125-courseware-studio-skill.md) |
 | 126 | course-scheduling：排课智能体、零冲突求解器、产教占用块模型与增量重排 | 已实现（14 项单测/服务端 78 项/构建/接口通过；真实 Pi 端到端见记录） | [126-course-scheduling-skill.md](references/126-course-scheduling-skill.md) |
 | 127 | talent-data-query 1.4：受控 JD 原文抽样 description.samples 与单点脱敏 | 已实现（单测/真库 live/inspect/缓存/脱敏扫描通过；城市口径超时为既有现状） | [127-talent-jd-sampling.md](references/127-talent-jd-sampling.md) |
 | 128 | course-development：产教课程开发技能、T05 任务包消费与课程包硬校验 | 已实现（17 项单测/docs/vue-tsc/接口验证通过；真实 Pi 端到端待运行） | [128-course-development-skill.md](references/128-course-development-skill.md) |
@@ -155,6 +155,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 
 | # | 主题 | 状态 | 文件 |
 |---|---|---|---|
+| 134 | 广场文案统一为智能体，真实平台数据表述与文档可见性 | 已实现，本机 Chrome 与 API 验收通过 | [134-plaza-agent-copy-and-publishing.md](references/134-plaza-agent-copy-and-publishing.md) |
 | 095 | 在线对话人工决策卡：双向确认、单选、多选、自由输入与原会话续答 | 已实现（优才四种类型、Flash/Pro 单选、窄屏 Chrome、历史与并发提交通过） | [095-chat-human-decisions.md](references/095-chat-human-decisions.md) |
 | 090 | 在线对话悬浮资源管理器：Zero4-UI、紧凑文件行、分类折叠及行内操作 | 已实现（21项回归/构建/公网明暗及窄屏交互通过） | [090-conversation-resource-sidebar.md](references/090-conversation-resource-sidebar.md) |
 | 080 | 原始用户输入快照、历史提示词剥离、每轮最终回答与默认折叠执行过程 | 已实现（28 项回归/构建/真实 Pi 与 OpenAI/浏览器通过） | [080-conversation-source-and-process.md](references/080-conversation-source-and-process.md) |

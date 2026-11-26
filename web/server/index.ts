@@ -751,7 +751,7 @@ async function handleOpenAiChat(req: any, res: any) {
   const skill = typeof skillRaw === 'string' ? skillRaw.trim() : ''
   if (!skillEnabled(config, skill)) {
     sendJson(res, 400, openAiErrorBody(
-      `缺少或未知的 skill：${JSON.stringify(skillRaw ?? null)}。可用值：${Object.keys(SKILL_PROMPTS).filter(id => skillEnabled(config, id)).join('、')}。`,
+      `智能体标识缺失或当前不可用。可用标识：${Object.keys(SKILL_PROMPTS).filter(id => skillEnabled(config, id)).join('、')}。`,
       'invalid_request_error',
       'unknown_skill',
     ))
@@ -829,7 +829,7 @@ async function handleChat(req: any, res: any) {
     ? body.taskTitle.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
     : ''
   if (!skillEnabled(config, skill)) {
-    sendJson(res, 400, { error: '请选择有效的 SKILL。' })
+    sendJson(res, 400, { error: '请选择已上架的智能体。' })
     return
   }
   /* 兼容省略 engine 的旧客户端；显式请求已移除的引擎必须拒绝，不静默换模型。 */

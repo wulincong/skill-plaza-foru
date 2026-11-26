@@ -313,7 +313,7 @@ def validate(d):
         check(g.get('type') in ('generated', 'manual'), f'资源缺口 {g.get("item")} type 必须为 generated/manual')
         check(TEXT(g.get('item')), '资源缺口需要条目')
         if g.get('type') == 'generated':
-            warn(TEXT(g.get('consumer')), f'生成类缺口 {g.get("item")} 建议注明下游技能（如 courseware-studio）')
+            warn(TEXT(g.get('consumer')), f'资源 {g.get("item")} 待制作，请注明负责方')
 
     # 标准合规逐条核对
     checks = d.get('complianceChecks', [])

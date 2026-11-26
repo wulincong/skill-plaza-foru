@@ -59,7 +59,7 @@ function commit() {
   if (q.value.trim()) query.q = q.value
   if (role.value !== 'all') query.role = role.value
   if (category.value !== 'all') query.category = category.value
-  router.replace({ path: '/skills', query })
+  router.replace({ name: 'skills', query })
 }
 
 function setRole(id: string) { role.value = id; commit() }
@@ -83,11 +83,11 @@ function clearFilters(focusSearch: boolean) {
   <section class="page page-skills" id="page-skills">
     <div class="wrap">
       <div class="section-head" v-reveal>
-        <h2>发现值得使用的 SKILL</h2>
+        <h2>浏览智能体</h2>
         <p>按角色或业务分类筛选，选择智能体在线运行，或用详情页的标识调用 API。</p>
       </div>
 
-      <p v-if="catalogUnavailable" role="alert">技能目录暂时无法连接，请刷新重试。</p>
+      <p v-if="catalogUnavailable" role="alert">智能体目录暂时无法连接，请刷新重试。</p>
       <div class="filters" v-reveal="70">
         <div class="facet" id="facet-role">
           <span class="facet-label" id="lbl-role">适用角色</span>
@@ -129,7 +129,7 @@ function clearFilters(focusSearch: boolean) {
       <div class="list-status" role="status" aria-live="polite" v-reveal="140">
         <span id="list-status">
           <template v-if="isFiltered">筛选出 <strong>{{ visible.length }}</strong> 个 · 全部 <strong>{{ entries.length }}</strong> 个</template>
-          <template v-else>共 <strong>{{ entries.length }}</strong> 个 SKILL</template>
+          <template v-else>共 <strong>{{ entries.length }}</strong> 个智能体</template>
         </span>
         <button type="button" class="text-btn" :hidden="!isFiltered" @click="clearFilters(true)">清除筛选</button>
       </div>

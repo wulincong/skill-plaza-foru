@@ -50,7 +50,7 @@ const markdown = new MarkdownIt({ html: false })
 markdown.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   const token = tokens[idx]
   const href = token.attrGet('href')
-  if (['#/experience', '#/skills', '#/docs'].includes(href)) return self.renderToken(tokens, idx, options)
+  if (['#/experience', '#/agents', '#/skills', '#/docs'].includes(href)) return self.renderToken(tokens, idx, options)
   if (!/^https?:\/\//i.test(href)) {
     const key = href.replace(/^\.\//, '').replace(/\.md$/, '')
     if (!href.endsWith('.md') || !env.skill?.pages.some(page => page.key === key)) {

@@ -20,8 +20,8 @@ onMounted(() => {
       </button>
     </div>
     <div class="adm-metrics">
-      <RouterLink to="/skills"
-        ><span>已上架技能</span
+      <RouterLink :to="{ name: 'publishing' }"
+        ><span>已上架智能体</span
         ><strong
           >{{ published }}<small>/ {{ catalog.length }}</small></strong
         ><em>公开可运行</em></RouterLink
@@ -62,8 +62,8 @@ onMounted(() => {
     </div>
     <h2 class="adm-section-title">管理入口</h2>
     <div class="adm-gridlinks">
-      <RouterLink to="/skills"
-        ><Icon name="industry" :size="21" /><b>技能管理</b><small>调整公开目录和运行权限</small><Icon name="arrow"
+      <RouterLink :to="{ name: 'publishing' }"
+        ><Icon name="industry" :size="21" /><b>智能体管理</b><small>调整公开目录和运行权限</small><Icon name="arrow"
       /></RouterLink>
       <RouterLink to="/runs"
         ><Icon name="note" :size="21" /><b>运行记录</b><small>查找任务、用量和执行过程</small><Icon name="arrow"

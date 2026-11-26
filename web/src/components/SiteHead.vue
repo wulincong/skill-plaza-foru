@@ -88,12 +88,12 @@ watch(() => route.fullPath, () => { closeNav(); closeMenu() })
       <div class="head-panel" id="head-panel">
         <nav class="site-nav" id="site-nav" aria-label="主导航">
           <RouterLink to="/" :aria-current="route.name === 'home' ? 'page' : undefined">首页</RouterLink>
-          <RouterLink to="/skills" :aria-current="route.name === 'skills' || route.name === 'detail' ? 'page' : undefined">智能体广场</RouterLink>
+          <RouterLink to="/agents" :aria-current="route.name === 'skills' || route.name === 'detail' ? 'page' : undefined">智能体广场</RouterLink>
           <RouterLink to="/experience" :aria-current="route.name === 'experience' ? 'page' : undefined">在线对话</RouterLink>
           <RouterLink to="/docs" :aria-current="route.name === 'skillDocs' ? 'page' : undefined">文档中心</RouterLink>
         </nav>
         <div class="head-tools">
-          <RouterLink class="text-btn" to="/docs/guide">怎么用？</RouterLink>
+          <RouterLink class="text-btn" to="/docs/guide">使用指南</RouterLink>
           <button type="button" class="icon-btn" id="mode-toggle" :aria-pressed="isDark" @click="toggleMode">
             <svg class="ic" width="18" height="18" aria-hidden="true"><use :href="isDark ? '#i-sun' : '#i-moon'" /></svg>
             <span class="vh">{{ isDark ? '切换浅色模式' : '切换深色模式' }}</span>
