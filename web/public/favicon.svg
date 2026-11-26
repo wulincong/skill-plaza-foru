@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <!-- Skill搭子 favicon：简化两块拼图（小尺寸下去掉表情） -->
+  <!-- 智能体广场图标 -->
   <rect x="0" y="0" width="120" height="120" rx="27" fill="#FCF3DC"/>
   <g transform="rotate(-4 43 51)">
     <circle cx="43" cy="22" r="11" fill="#2E7CF6"/>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useSession } from '../composables/session'
+import BrandMark from './BrandMark.vue'
 
 /* 登录弹窗：手机号验证码（演示环境任意验证码可登录）+ 微信扫码占位 */
 const { loginOpen, closeLogin, loginWithPhone } = useSession()
@@ -62,7 +63,7 @@ function onKeydown(e: KeyboardEvent) {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
 
-        <div class="login-brand" aria-hidden="true"><img src="/logo.png" alt=""></div>
+        <BrandMark class="login-brand" aria-hidden="true" />
         <h2 class="login-title" id="login-title">登录</h2>
         <p class="login-sub">同步你的 SKILL 收藏与使用记录</p>
 

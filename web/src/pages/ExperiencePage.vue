@@ -1078,7 +1078,7 @@ onBeforeUnmount(() => {
     <div class="wrap-exp" :class="{ 'is-empty': messages.length === 0 && !loadingConversation }">
       <div class="exp-shell">
         <div class="exp-top" :class="{ 'is-compact': messages.length > 0 || loadingConversation }">
-          <h1 class="exp-title">智能体搭子 · 在线对话</h1>
+          <h1 class="exp-title">智能体广场 · 在线对话</h1>
           <p class="exp-sub">默认由通用智能体直接回答，输入 $ 可挂载专业技能</p>
         </div>
 

@@ -135,7 +135,7 @@ const hideFoot = computed(() => admin.value || route.name === 'experience' || ro
       <path d="M20 2v4" /><path d="M22 4h-4" />
     </symbol>
     <symbol id="i-logo" viewBox="0 0 24 24">
-      <!-- 智能体搭子：两块拼图（页头品牌标） -->
+      <!-- 智能体广场品牌图标 -->
       <g transform="rotate(-4 7.5 9)">
         <circle cx="7.5" cy="4.4" r="2.1" fill="#2E7CF6" />
         <rect x="2.6" y="4.8" width="10" height="10" rx="2.6" fill="#2E7CF6" />

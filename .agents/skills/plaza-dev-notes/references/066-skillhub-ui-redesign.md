@@ -39,6 +39,8 @@
 
 ## 后续扩展路线
 
+- 2026-11-26 全站品牌统一为「智能体广场」。页头与登录弹窗共用 `web/src/components/BrandMark.vue:1`，沿用双气泡图标，品牌名用可选中的网页文字和 `--ink-strong` 配色，深色模式随主题令牌切换。比起维护浅色、深色两套含字图片，共用组件可让两个入口的字样同步。公开路由标题见 `web/src/router/index.ts:15`，文档中心在页面内随文章更新标题。前端构建通过，Chrome 已在本机验证首页、广场、对话、文档、404 和后台入口，另核对深色页头、登录弹窗及 390px 页头间距。公网部署待验。
+
 - 全局导航/页脚玻璃化（glass-nav）与其它页面（runs/首页/广场）套用 `--sk-*` 令牌，可按本次模式分页推进。
 - 若后端增加 `request_hitl` SSE 事件，按 skill chat-page.md 的 HITL 卡规范接入（choice/confirm/input 三型、pending→done 状态机）。
 - 体验页可接入与 UsePage 同源的工具调用组（当前体验页仅状态行；后端 `/api/chat` status 事件已含 phase/state，前端未消费）。

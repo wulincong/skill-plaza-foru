@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSession } from '../composables/session'
+import BrandMark from './BrandMark.vue'
 
 const route = useRoute()
 const open = ref(false)
@@ -79,7 +80,7 @@ watch(() => route.fullPath, () => { closeNav(); closeMenu() })
   <header class="site-head" id="site-head" :class="{ 'is-open': open, 'is-scrolled': scrolled || open }">
     <div class="wrap head-inner">
       <RouterLink class="brand" to="/">
-        <span class="brand-mark"><img src="/logo.png" alt="智能体搭子"></span>
+        <BrandMark />
       </RouterLink>
       <button ref="navToggle" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="head-panel" @click="toggleNav">
         {{ open ? '关闭' : '菜单' }}

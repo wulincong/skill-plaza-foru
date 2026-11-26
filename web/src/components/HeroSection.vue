@@ -80,7 +80,7 @@ function cardVars(idx: number) {
 }
 /* 标题逐字动画：从模糊到清晰，从左到右；🧩 作为最后一个"字符"压轴弹出 */
 const LINE1 = '备课、练习和求职，'
-const LINE2 = '找智能体搭子'
+const LINE2 = '来智能体广场'
 const chars1 = LINE1.split('')
 const chars2 = LINE2.split('')
 const line2Start = 60 + chars1.length * 26 + 150
@@ -93,7 +93,7 @@ function catName(id: string) { return catOf(id).name }
 <template>
   <div class="hero" id="hero">
     <div class="hero-inner">
-      <h1 class="hero-title" aria-label="备课、练习和求职，找智能体搭子">
+      <h1 class="hero-title" :aria-label="LINE1 + LINE2">
         <span aria-hidden="true"><span v-for="(ch, i) in chars1" :key="'a' + i" class="hero-char" :style="{ animationDelay: `${60 + i * 26}ms` }">{{ nb(ch) }}</span></span>
         <br aria-hidden="true">
         <span aria-hidden="true"><span v-for="(ch, i) in chars2" :key="'b' + i" class="hero-char" :style="{ animationDelay: `${line2Start + i * 26}ms` }">{{ nb(ch) }}</span></span><span class="hero-emoji" :style="{ animationDelay: `${emojiDelay}ms` }" aria-hidden="true">🧩</span>

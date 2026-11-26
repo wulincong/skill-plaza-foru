@@ -115,15 +115,11 @@ code, pre, .mono { font-family: var(--font-mono); }
 
 .brand { display: flex; align-items: center; gap: var(--sp-3); margin-right: auto; color: inherit; }
 .brand-mark {
-  flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  white-space: nowrap;
 }
-.brand-mark img { height: 44px; width: auto; display: block; }
-/* 深色模式：logo 换成反白版（白字透明底） */
-[data-mode='dark'] .brand-mark img { content: url('/logo-reverse.png'); }
-.brand-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.brand-name { font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--ink-strong); line-height: 1.25; }
-.brand-sub { font-size: 11.5px; color: var(--ink-muted); line-height: 1.3; font-family: var(--font-mono); }
+.brand-mark img { flex: none; display: block; }
+.brand-name { font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--ink-strong); line-height: 1.25; }
 
 .head-panel { display: contents; }
 .site-nav { display: flex; align-items: center; gap: var(--sp-1); }
@@ -975,8 +971,7 @@ html[data-mode="dark"] .diagram-preview { background: #1B2C50; }
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .login-close:hover { background: var(--brand-soft); color: var(--ink-strong); }
-.login-brand img { height: 42px; width: auto; margin-bottom: var(--sp-3); }
-[data-mode='dark'] .login-brand img { content: url('/logo-reverse.png'); }
+.login-brand { margin-bottom: var(--sp-3); }
 .login-title { margin: 0; font-size: 22px; font-weight: var(--fw-bold); color: var(--ink-strong); }
 .login-sub { margin: var(--sp-2) 0 var(--sp-5); font-size: var(--fs-sm); color: var(--ink-muted); }
 .login-tabs { display: flex; justify-content: center; gap: var(--sp-2); margin-bottom: var(--sp-5); }
