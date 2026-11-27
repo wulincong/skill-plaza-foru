@@ -306,16 +306,20 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
 
   // Chrome is optional in CI; installed on the Linux deployment used for acceptance.
   if (process.env.DELIVERY_BROWSER) {
-    const browser = spawn(process.env.DELIVERY_BROWSER, ['--headless', '--no-sandbox', '--disable-gpu', '--no-proxy-server', '--disable-dev-shm-usage', '--user-data-dir=' + join(temp, 'chrome'), '--dump-dom', '--virtual-time-budget=5000', url])
-    let dom = '', errors = ''
-    browser.stdout.on('data', d => { dom += d }); browser.stderr.on('data', d => { errors += d })
-    assert.equal(await new Promise(resolve => browser.once('exit', resolve)), 0, errors)
-    assert.match(dom, /data-complete="true"/, dom + errors)
-    assert.match(dom, /data-image="2"/, dom)
-    assert.match(dom, /data-data="42"/, dom + errors)
-    assert.match(dom, /data-color="rgb\(12, 34, 56\)"/, dom)
-    assert.match(dom, /data-storage="blocked"/, dom)
-    assert.match(dom, /data-api="blocked"/, dom)
+    const alternateUrl = `http://localhost:${port}${new URL(url).pathname}`
+    for (const pageUrl of [url, alternateUrl]) {
+      const profile = join(temp, 'chrome-' + new URL(pageUrl).hostname)
+      const browser = spawn(process.env.DELIVERY_BROWSER, ['--headless', '--no-sandbox', '--disable-gpu', '--no-proxy-server', '--disable-dev-shm-usage', '--user-data-dir=' + profile, '--dump-dom', '--virtual-time-budget=5000', pageUrl])
+      let dom = '', errors = ''
+      browser.stdout.on('data', d => { dom += d }); browser.stderr.on('data', d => { errors += d })
+      assert.equal(await new Promise(resolve => browser.once('exit', resolve)), 0, errors)
+      assert.match(dom, /data-complete="true"/, dom + errors)
+      assert.match(dom, /data-image="2"/, dom)
+      assert.match(dom, /data-data="42"/, dom + errors)
+      assert.match(dom, /data-color="rgb\(12, 34, 56\)"/, dom)
+      assert.match(dom, /data-storage="blocked"/, dom)
+      assert.match(dom, /data-api="blocked"/, dom)
+    }
   }
   const json = await request('generate', 'openai', false)
   assert.equal(json.webLinks.length, 1)

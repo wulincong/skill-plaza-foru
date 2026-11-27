@@ -9,7 +9,7 @@
 ## 约定与接入点
 
 - `web/src/composables/conversationResources.ts:16` 从当前 messages 的 AI 回答收集已发布 webLinks/downloads，按 kind+URL 去重，保留原消息位置和用户轮次，较新的独立交付先显示。网页与文件各一组，不解析正文、Markdown URL 或工作区路径来猜文件。
-- 前端投影字段：`{name,url,kind:'web'|'file',turn,messageIndex}`。仅 UI 派生，不写入后端、不改 SSE 或运行索引。新交付优先；无新交付的旧 reportUrl 适配：HTML 保留原网页/下载路由，doc-translate 仅下载，沿用服务端 attachment。
+- 前端投影字段：`{name,url,kind:'web'|'file',turn,messageIndex}`。仅 UI 派生，不写入后端、不改 SSE 或运行索引。2026-11-27 起本平台交付使用当前浏览器入口，并按解析后的链接去重，详见 [088](088-artifact-presentation-and-web-hosting.md)。新交付优先；无新交付的旧 reportUrl 适配：HTML 保留原网页/下载路由，doc-translate 仅下载，沿用服务端 attachment。
 - `ExperiencePage.vue:79` 计算当前对话资源，`:1134` 渲染 ConversationResources；加载另一段历史时不显示旧列表，新建对话自然清空，恢复历史后从同一组消息重新派生。继续追问不会清空前轮产物。
 - `ConversationResources.vue:137`：1200px 起默认展开为 320px 右侧悬浮卡片，距头部/右侧 16px，sticky 随滚动保持可见；圆角、玻璃底与轻阴影，按内容确定高度，上限 480px 或可见视口剩余空间，超出时列表独立滚动。收起为胶囊入口；窄屏仍为右上方入口及 340px 上限浮层，同样自适应高度。这是非模态面板，支持关闭按钮、Esc 和窄屏点外部关闭，无背景锁定或伪造模态语义。
 - `ConversationResources.vue:16`：网页/文件两个分类各自可折叠；缩进、文件夹/文件图标和细树线表达层级，是真实交付项的分类，不伪装工作区完整文件系统。`:164` 桌面行高 34px、窄屏 44px，名称单行省略，title 保留完整名称与来源轮次，行右侧始终显示操作图标。网页提供打开/复制分享链接，文件提供下载/复制下载链接；图标有 title 与完整 aria-label，不为网页猜下载路由。

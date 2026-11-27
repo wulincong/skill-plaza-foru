@@ -107,7 +107,7 @@ function replyText(index: number) {
   const question = messages.value[index]
   return question?.question && question.runId && reply?.answerTo === question.runId ? reply.text : undefined
 }
-const resources = computed(() => collectConversationResources(messages.value))
+const resources = computed(() => collectConversationResources(messages.value, window.location.origin))
 const resourcePanel = ref<InstanceType<typeof ConversationResources>>()
 function resourceCount(message: Msg) {
   const published = (message.webLinks?.length ?? 0) + (message.downloads?.length ?? 0)

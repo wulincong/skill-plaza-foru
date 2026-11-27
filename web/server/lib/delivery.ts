@@ -20,6 +20,7 @@ interface Metadata {
 const MAX_BYTES = 256 * 1024 * 1024
 const MAX_FILES = 2000
 const ID = /^[a-f0-9]{32}$/
+const cspHost = /^(?:[a-z0-9.-]+|\[[a-f0-9:.]+\])(?::[0-9]{1,5})?$/i
 const forbidden = new Set(['internal', 'uploads', 'node_modules', '__pycache__'])
 
 function parts(path: string): string[] {
@@ -227,9 +228,11 @@ export function handleDelivery(req: IncomingMessage, res: ServerResponse, store:
       if (!item.paths.includes(requested)) throw new Error('file')
       file = checkedPath(root, `web/${index}/${requested}`)
       // No same-origin permission, popups, forms, workers, or app API connections.
-      const base = deliveryBaseUrl(req)
+      // The proxy preserves Host. A scheme-less CSP source follows the page's scheme.
+      const host = req.headers.host
+      const connectSource = host && cspHost.test(host) ? `${host}/p/` : "'none'"
       headers = { ...headers,
-        'Content-Security-Policy': `sandbox allow-scripts${item.materialDownloads ? ' allow-downloads' : ''}; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self'; connect-src ${base}/p/; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'`,
+        'Content-Security-Policy': `sandbox allow-scripts${item.materialDownloads ? ' allow-downloads' : ''}; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self'; connect-src ${connectSource}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'`,
         'Access-Control-Allow-Origin': '*', // Static assets only, supports fetch/fonts from opaque origin.
       }
     } else {

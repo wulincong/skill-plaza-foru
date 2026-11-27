@@ -44,17 +44,17 @@ deliveries/<deliveryId>/
 
 ## 托管与下载
 
-`web/server/lib/delivery.ts:192` 由现有 Node 服务提供只读资源路由：
+`web/server/lib/delivery.ts:204` 由现有 Node 服务提供只读资源路由：
 
 - `GET/HEAD /p/:deliveryId/:index/`：重定向到真实入口路径，保留子目录相对依赖；只提供 metadata 声明的静态文件，不暴露工作区或 metadata。
 - `GET/HEAD /api/deliveries/:deliveryId/files/:index`：固定 attachment，中文文件名使用 filename*；PDF/图片也直接下载。
 - 其余方法返回 405，缺失、越界、未声明路径返回 404。访问不调用模型或数据库。
 
-最终采用**复用现有公开入口、浏览器沙箱隔离**，无需新增端口、域名或进程。网页 CSP 使用 `sandbox allow-scripts`，不授予 allow-same-origin，因此不共享主站存储/权限；connect-src 仅允许公开 origin 的 `/p/` 静态路径，禁止主站 API、表单、iframe、worker。静态资源独立允许 CORS，以支持该不透明来源读取网页内数据与字体。允许脚本、相对 CSS/图片/字体和目录内 JSON，外部服务、嵌入页面及动态后端不属于支持范围。
+最终采用**复用现有公开入口、浏览器沙箱隔离**，无需新增端口、域名或进程。网页 CSP 使用 `sandbox allow-scripts`，不授予 allow-same-origin，因此不共享主站存储/权限。自 2026-11-27 起，`connect-src` 在 `web/server/lib/delivery.ts:233` 使用经校验的请求 Host 和 `/p/` 路径，协议按文档地址匹配。静态资源独立允许 CORS，以支持该不透明来源读取网页内数据与字体。允许脚本、相对 CSS/图片/字体和目录内 JSON，外部服务、主站 API、表单、iframe 和 worker 仍被隔离。 [CSP Level 3](https://www.w3.org/TR/CSP3/#match-url-to-source-expression)
 
 这是原方案中“等效隔离静态入口”的具体实现；否决另开内容端口作为首期前置条件，因为现有入口即可满足用户的简单分享需求。浏览器实测覆盖正常脚本/图片/CSS/JSON、存储拒绝和 API 请求拒绝，不把 CSP 当成身份鉴权。
 
-`DELIVERY_PUBLIC_BASE_URL` 为完整 HTTP(S) origin；未配置时采用通过入口校验的请求 Origin，非浏览器回退 Host。HTTPS 代理部署应显式配置。当前本地 `.env` 已配置 `http://biubiubiu.vip:14188` 并加入 PLAZA_ALLOWED_ORIGINS；密钥未提交。`web/vite.config.ts:9` 的 `/p/` 代理与域名 allowedHosts 已生效；生产反向代理同样必须将 `/p/` 和 `/api/` 转给 Node，不能回落 SPA。当前公网实测为 HTTP，未宣称已配置 HTTPS。
+`DELIVERY_PUBLIC_BASE_URL` 为接口返回和记录中使用的完整 HTTP(S) origin。未配置时采用通过入口校验的请求 Origin，非浏览器回退 Host。HTTPS 代理部署应显式配置该值。当前 `.env` 的接口交付地址为 `http://biubiubiu.vip:14188`，`PLAZA_ALLOWED_ORIGINS` 登记了域名和 IP 入口。`web/vite.config.ts:9` 将 `/p/` 和 `/api/` 转给 Node 并保留公网 Host，生产反向代理需要同样保留 Host 和这两个路由。当前公网实测为 HTTP。
 
 分享按“持链接可访问”，不新增账号/授权表；随机 ID 不代表鉴权。不要将私密材料列入公开清单。
 
@@ -79,6 +79,8 @@ deliveries/<deliveryId>/
 
 接口说明同步至 `docs/agent-api.md:12`；不新增资源中心、预览组件、画廊或发布状态机。
 
+2026-11-27 起，线上对话使用浏览器当前的协议、主机和端口。 `web/src/composables/conversationResources.ts:21` 按 `/p/<deliveryId>/<index>/` 和 `/api/deliveries/<deliveryId>/files/<index>` 识别本平台链接，保留资源路径、查询串与片段。实时和历史消息在 `web/src/pages/ExperiencePage.vue:110` 使用同一解析逻辑，资源打开、下载、复制和报告预览共用结果。旧 `reportUrl` 继续使用相对路径。 `web/src/components/WechatReportPreview.vue:9` 的报告确认仍提交库中记录的原始地址，用于校验确切版本。SSE、运行历史及 OpenAI 接口继续记录发布地址，供站外调用方按部署配置使用。
+
 ## wechat-report 接入
 
 `pack_delivery.py:14` 从同一已绑定大纲和本次图片 manifest 生成自包含网页，只复制声明图片；公开 ZIP 继续排除来源绑定和内部核查表。`pack_delivery.py:48` 最后原子写交付清单。副本位于会话 wechat-report/ 时传 `--workspace ..`，路径相对于会话根；独立运行可省略。技能说明与安装流程已同步。
@@ -94,6 +96,11 @@ deliveries/<deliveryId>/
 - Vue 类型检查及生产构建通过，Python 技能校验通过。额外经公开域名浏览器挂载真实 ReportOutput 组件，确认两类操作和复制按钮，无额外预览操作。
 - 复用 11-02 已保存的广州低空经济真实统计报告，没有重新查库。公网网页、17 张引用图片全部 200；ZIP 200、attachment、与源 ZIP 字节一致。Chrome 截图已检查。验证摘要保存在忽略目录 `web/server/traces/delivery-acceptance-20261103.json`。
 - 后端已重启，公开域名白名单、静态代理和真实分享链接已验证。公众号报告在线智能体从提示词到新数据/新交付的长任务未重跑；本轮验证的是已有真实产物的打包/托管，以及确定性运行器下的完整接入链。
+
+2026-11-27：
+
+- 前端生产构建、17 项交付及对话测试和 11 项 HTTP 集成测试通过。集成测试用 Chrome 分别访问 127.0.0.1 和 localhost，确认两处都能读取网页静态 JSON，且沙箱中的主站 API 和本地存储均不可访问。
+- 等当前报告保存后重启后端，本机和公网健康检查均返回 200。Chrome 从公网 IP 的真实历史对话还原一份已按域名发布的技术预判报告，资源链接采用相同 IP 和端口，报告页面返回 200。用真实已有交付和合成 SSE 核对新回复、历史、预览、复制、下载与原始确认地址。公网 IP 下载的报告 ZIP 与原件校验和一致。域名入口用浏览器回环解析验证，公网直连原域名时连接重置。
 
 验证命令：
 

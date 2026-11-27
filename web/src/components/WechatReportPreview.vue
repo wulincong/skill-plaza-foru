@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Icon from './Icon.vue'
-const props=defineProps<{links:Array<{name:string;url:string}>;canConfirm?:boolean}>()
+import { deliveryUrlAtOrigin, type ResourceLink } from '../composables/conversationResources'
+const props=defineProps<{links:ResourceLink[];canConfirm?:boolean}>()
 const emit=defineEmits<{confirm:[url:string]}>()
-const report=computed(()=>props.links.find(link=>{
-  try {const url=new URL(link.url,window.location.href);return url.origin===window.location.origin && /^\/p\/[a-f0-9]{32}\/\d+\//.test(url.pathname)}
-  catch{return false}
-}))
+const report = computed(() => {
+  for (const link of props.links) {
+    const href = deliveryUrlAtOrigin(link.url, 'web', window.location.origin)
+    if (href) return { name: link.name, href, confirmationUrl: link.url }
+  }
+})
 </script>
 
 <template>
   <section v-if="report" class="wechat-preview" aria-label="图片报告预览">
-    <header><strong>{{ report.name }}</strong><a :href="report.url" target="_blank" rel="noopener noreferrer">打开完整报告<Icon name="ext" :size="14" /></a></header>
-    <details open><summary>查看报告内容</summary><iframe :src="report.url" :title="report.name" loading="lazy" sandbox="allow-scripts allow-downloads" referrerpolicy="no-referrer" /></details>
-    <footer><p>需要修改时，直接在对话中说明章节和调整要求。</p><button v-if="canConfirm" type="button" @click="emit('confirm',report.url)">确认报告质量</button></footer>
+    <header><strong>{{ report.name }}</strong><a :href="report.href" target="_blank" rel="noopener noreferrer">打开完整报告<Icon name="ext" :size="14" /></a></header>
+    <details open><summary>查看报告内容</summary><iframe :src="report.href" :title="report.name" loading="lazy" sandbox="allow-scripts allow-downloads" referrerpolicy="no-referrer" /></details>
+    <footer><p>需要修改时，直接在对话中说明章节和调整要求。</p><button v-if="canConfirm" type="button" @click="emit('confirm',report.confirmationUrl)">确认报告质量</button></footer>
   </section>
 </template>
 

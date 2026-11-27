@@ -12,16 +12,34 @@ interface ResourceMessage {
   skill?: { slug: string }
 }
 
+const deliveryPaths = {
+  web: /^\/p\/[a-f0-9]{32}\/\d+(?:\/|$)/,
+  file: /^\/api\/deliveries\/[a-f0-9]{32}\/files\/\d+$/,
+}
+
+/** Use the browser entry point for platform deliveries, including saved links. */
+export function deliveryUrlAtOrigin(href: string, kind: ConversationResource['kind'], origin: string): string | undefined {
+  try {
+    const url = new URL(href, origin)
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && deliveryPaths[kind].test(url.pathname)) {
+      return origin + url.pathname + url.search + url.hash
+    }
+  } catch { /* A malformed URL cannot identify a platform delivery. */ }
+}
+
 /** Only server-published links become resources; never infer files from prose. */
-export function collectConversationResources(messages: ResourceMessage[]): ConversationResource[] {
+export function collectConversationResources(messages: ResourceMessage[], origin: string): ConversationResource[] {
   const resources = new Map<string, ConversationResource>()
   let turn = 0
   messages.forEach((message, messageIndex) => {
     if (message.role === 'user') { turn++; return }
     if (message.role !== 'ai') return
     const add = (link: ResourceLink, kind: ConversationResource['kind']) => {
-      if (!link.url || resources.has(`${kind}:${link.url}`)) return
-      resources.set(`${kind}:${link.url}`, { ...link, kind, turn, messageIndex })
+      if (!link.url) return
+      const url = deliveryUrlAtOrigin(link.url, kind, origin) ?? link.url
+      const key = `${kind}:${url}`
+      if (resources.has(key)) return
+      resources.set(key, { ...link, url, kind, turn, messageIndex })
     }
     for (const link of message.webLinks ?? []) add(link, 'web')
     for (const link of message.downloads ?? []) add(link, 'file')
