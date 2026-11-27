@@ -1,0 +1,190 @@
+<div id="plaza-report-review" class="viz-dotted-background" lang="zh-CN">
+  <article class="paper" aria-label="培养方案生成与批注交互示例">
+    <header>
+      <p class="eyebrow">人才培养方案 · 交互示例</p>
+      <h2>机器视觉课程安排</h2>
+      <div class="tools">
+        <span class="status" role="status" aria-live="polite">目录已就绪</span>
+        <button type="button" class="primary" data-action="generate">生成示例网页</button>
+        <label class="version-picker" hidden>查看版本
+          <select data-version><option value="1">第 1 版</option><option value="2">第 2 版</option></select>
+        </label>
+      </div>
+    </header>
+    <section>
+      <h3>教学目标</h3>
+      <p class="goal" hidden>完成一次工件检测，记录视觉设备的调试参数，并用检测结果说明判定依据。</p>
+    </section>
+    <section>
+      <h3>课程与学时</h3>
+      <div class="courses" hidden>
+        <table aria-label="两门示例课程的学时">
+          <thead><tr><th scope="col">课程</th><th scope="col">理论</th><th scope="col">实践</th></tr></thead>
+          <tbody>
+            <tr class="target"><th scope="row">机器视觉检测</th><td data-theory>16</td><td>
+              <span data-practice>32</span>
+              <button type="button" class="mark" data-action="mark" aria-label="标注机器视觉检测的实践学时">标注</button>
+            </td></tr>
+            <tr><th scope="row">视觉设备调试</th><td>8</td><td>16</td></tr>
+          </tbody>
+        </table>
+        <p class="total">两门课程共 72 学时，其中实践 <strong data-subtotal>48</strong> 学时。</p>
+      </div>
+    </section>
+    <aside class="annotation" aria-label="课程批注" hidden>
+      <p class="anchor">机器视觉检测 › 实践学时</p>
+      <div class="editor" hidden>
+        <label>示例批注
+          <select data-shift>
+            <option value="8">把 8 个理论学时调为实践，保持本课总学时。</option>
+            <option value="4">把 4 个理论学时调为实践，保持本课总学时。</option>
+          </select>
+        </label>
+        <div class="actions">
+          <button type="button" class="primary" data-action="note">保存批注</button>
+          <button type="button" data-action="cancel">取消</button>
+        </div>
+      </div>
+      <p class="note" hidden></p>
+      <div class="queued-actions" hidden><button type="button" class="primary" data-action="propose">交给智能体修改</button></div>
+      <div class="proposal" hidden>
+        <dl>
+          <div><dt>本课理论学时</dt><dd data-theory-diff></dd></div>
+          <div><dt>本课实践学时</dt><dd data-practice-diff></dd></div>
+          <div><dt>两门课实践小计</dt><dd data-total-diff></dd></div>
+        </dl>
+        <div class="actions">
+          <button type="button" class="primary" data-action="accept">接受修订</button>
+          <button type="button" data-action="discard">舍弃修订</button>
+        </div>
+      </div>
+    </aside>
+  </article>
+</div>
+<style>
+  #plaza-report-review {
+    --paper: light-dark(#fff, #1c1c1e);
+    --ink: light-dark(#1c1c1e, #f5f5f7);
+    --secondary-ink: light-dark(#54545a, #c2c2c7);
+    --line: light-dark(#dedee3, #45454a);
+    --tint: light-dark(#f4f7fc, #222b39);
+    --link: light-dark(#005db3, #89bcff);
+    container-type: inline-size;
+    padding: clamp(6px, 2.5%, 20px);
+    color: var(--ink);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  #plaza-report-review *, #plaza-report-review *::before { box-sizing: border-box; }
+  #plaza-report-review [hidden] { display: none !important; }
+  #plaza-report-review .paper { max-width: 710px; margin: auto; padding: clamp(16px, 4%, 30px); border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+  #plaza-report-review :is(h2,h3,p,dl,dt,dd) { margin: 0; }
+  #plaza-report-review h2 { font-size: clamp(23px, 4cqi, 30px); line-height: 1.25; letter-spacing: -.03em; }
+  #plaza-report-review h3 { font-size: 17px; line-height: 1.4; }
+  #plaza-report-review .eyebrow, #plaza-report-review .status, #plaza-report-review .version-picker { font-size: 13px; color: var(--secondary-ink); }
+  #plaza-report-review .eyebrow { margin-bottom: 5px; }
+  #plaza-report-review .tools, #plaza-report-review .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #plaza-report-review .tools { margin-top: 10px; justify-content: space-between; min-height: 35px; }
+  #plaza-report-review section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  #plaza-report-review .goal, #plaza-report-review table { margin-top: 8px; }
+  #plaza-report-review table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  #plaza-report-review :is(th,td) { padding: 6px 5px; text-align: end; vertical-align: middle; border-bottom: 1px solid var(--line); }
+  #plaza-report-review th { font-weight: 500; }
+  #plaza-report-review th:first-child { text-align: start; }
+  #plaza-report-review thead { color: var(--secondary-ink); }
+  #plaza-report-review .target[data-active="true"] { background: var(--tint); }
+  #plaza-report-review .total { margin-top: 10px; color: var(--secondary-ink); }
+  #plaza-report-review strong { color: var(--ink); font-weight: 600; }
+  #plaza-report-review :is(button,select) { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 9px; padding: 5px 10px; max-width: 100%; }
+  #plaza-report-review button { border-radius: 999px; }
+  #plaza-report-review button.primary { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+  #plaza-report-review button.mark { margin-inline-start: 3px; padding: 3px 8px; color: var(--link); }
+  #plaza-report-review .annotation { margin-top: 16px; padding: 14px; background: var(--tint); border-radius: 10px; }
+  #plaza-report-review .anchor { color: var(--link); font-size: 13px; font-weight: 600; }
+  #plaza-report-review .editor label { display: grid; gap: 5px; margin-top: 8px; }
+  #plaza-report-review .editor select { width: 100%; }
+  #plaza-report-review .actions, #plaza-report-review .queued-actions { margin-top: 12px; }
+  #plaza-report-review .note, #plaza-report-review dl { margin-top: 6px; }
+  #plaza-report-review dl > div { display: flex; justify-content: space-between; gap: 8px; }
+  #plaza-report-review dd { font-variant-numeric: tabular-nums; }
+  @media (pointer: coarse) { #plaza-report-review :is(button, select) { min-height: 44px; } }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('plaza-report-review');
+  const get = selector => root.querySelector(selector);
+  const states = {
+    outline: '目录已就绪', assembling: '正在组页', goal: '教学目标已生成',
+    review: '第 1 版 · 可批注', editing: '第 1 版 · 添加批注', noted: '第 1 版 · 有 1 条待处理批注',
+    proposal: '第 1 版 · 待审修订', saved: '修订已保存'
+  };
+  let state = { phase: 'outline', shift: 8, version: 1 };
+  const stablePhases = ['outline', 'review', 'editing', 'noted', 'proposal', 'saved'];
+  function render() {
+    const { phase, shift, version } = state;
+    const tableReady = !['outline', 'assembling', 'goal'].includes(phase);
+    const annotated = ['editing', 'noted', 'proposal'].includes(phase);
+    const accepted = phase === 'saved' && version === 2;
+    get('.status').textContent = phase === 'saved' ? (accepted ? '第 2 版 · 已采纳批注' : '第 1 版 · 初稿') : states[phase];
+    get('[data-action="generate"]').hidden = phase !== 'outline';
+    get('.goal').hidden = !tableReady && phase !== 'goal';
+    get('.courses').hidden = !tableReady;
+    get('[data-action="mark"]').hidden = phase !== 'review';
+    get('.target').dataset.active = String(annotated);
+    get('.annotation').hidden = !annotated;
+    get('.editor').hidden = phase !== 'editing';
+    get('.queued-actions').hidden = phase !== 'noted';
+    get('.proposal').hidden = phase !== 'proposal';
+    get('.note').hidden = !['noted', 'proposal'].includes(phase);
+    get('.note').textContent = '把 ' + shift + ' 个理论学时调为实践，保持本课总学时。';
+    get('[data-shift]').value = String(shift);
+    get('[data-theory-diff]').textContent = '16 → ' + (16 - shift);
+    get('[data-practice-diff]').textContent = '32 → ' + (32 + shift);
+    get('[data-total-diff]').textContent = '48 → ' + (48 + shift);
+    get('[data-theory]').textContent = String(accepted ? 16 - shift : 16);
+    get('[data-practice]').textContent = String(accepted ? 32 + shift : 32);
+    get('[data-subtotal]').textContent = String(accepted ? 48 + shift : 48);
+    get('.version-picker').hidden = phase !== 'saved';
+    get('[data-version]').value = String(version);
+  }
+  function remember() {
+    window.openai?.setWidgetState?.({ privateContent: { ...state }, modelContent: null })?.catch?.(() => {});
+  }
+  function restore(snapshot) {
+    const next = snapshot?.privateContent;
+    if (!next || !stablePhases.includes(next.phase) || ![4, 8].includes(next.shift)) return;
+    state = { phase: next.phase, shift: next.shift, version: next.phase === 'saved' && next.version === 2 ? 2 : 1 };
+    render();
+  }
+  function advance(phase, focusSelector) {
+    state.phase = phase;
+    render();
+    remember();
+    if (focusSelector) get(focusSelector).focus();
+  }
+  root.addEventListener('click', event => {
+    const action = event.target.closest('button')?.dataset.action;
+    switch (action) {
+      case 'generate':
+        state.phase = 'assembling';
+        render();
+        setTimeout(() => { if (state.phase === 'assembling') { state.phase = 'goal'; render(); } }, 500);
+        setTimeout(() => { if (state.phase === 'goal') advance('review'); }, 1500);
+        break;
+      case 'mark': advance('editing', '[data-shift]'); break;
+      case 'cancel': advance('review', '[data-action="mark"]'); break;
+      case 'note': advance('noted', '[data-action="propose"]'); break;
+      case 'propose': advance('proposal', '[data-action="accept"]'); break;
+      case 'discard': advance('noted', '[data-action="propose"]'); break;
+      case 'accept':
+        state.version = 2;
+        advance('saved', '[data-version]');
+        break;
+    }
+  });
+  get('[data-shift]').addEventListener('change', event => { state.shift = Number(event.target.value); render(); remember(); });
+  get('[data-version]').addEventListener('change', event => { state.version = Number(event.target.value); render(); remember(); });
+  render();
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals', event => restore(event.detail?.globals?.widgetState));
+})();
+</script>
