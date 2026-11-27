@@ -11,6 +11,17 @@ interface Options {
   fetch?: typeof fetch
 }
 
+class AuthFailure extends Error {
+  readonly status?: number
+  readonly code?: number
+
+  constructor(reason: string, status?: number, code?: number) {
+    super(reason)
+    this.status = status
+    this.code = code
+  }
+}
+
 export function createUnifiedAuth(options: Options) {
   const test = options.env === 'test'
   const appId = options.appId || (test ? '69543990ecb048a88f76ef9279e82fc5' : 'dc8d609d021711ef8e910242ac120010')
@@ -39,20 +50,27 @@ export function createUnifiedAuth(options: Options) {
     } catch { return false }
   }
   async function request(url: string, token?: string, body?: unknown) {
-    const response = await upstream(url, {
-      method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(15_000),
-      headers: { ...(token ? { token: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    })
-    if (response.status === 401) throw new Error('unauthorized')
-    const data = await response.json()
-    if ([99, 301, 302, 303, 304, 305].includes(data.code)) throw new Error('unauthorized')
-    if (!response.ok || ![0, 200].includes(data.code)) throw new Error('upstream')
+    let response: Response
+    try {
+      response = await upstream(url, {
+        method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(15_000),
+        headers: { ...(token ? { token: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+    } catch (error) {
+      throw new AuthFailure(error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network')
+    }
+    if (response.status === 401) throw new AuthFailure('unauthorized', response.status)
+    const data = await response.json().catch(() => null)
+    if (!data || typeof data !== 'object') throw new AuthFailure('invalid-response', response.status)
+    const code = Number.isSafeInteger(data.code) ? data.code as number : undefined
+    if (code !== undefined && [99, 301, 302, 303, 304, 305].includes(code)) throw new AuthFailure('unauthorized', response.status, code)
+    if (!response.ok || (code !== 0 && code !== 200)) throw new AuthFailure('upstream-rejected', response.status, code)
     return data.data
   }
   async function profile(token: string) {
     const data = await request(`${gateway}/user/auth/users/view`, token)
-    if (!data || typeof data !== 'object') throw new Error('upstream')
+    if (!data || typeof data !== 'object') throw new AuthFailure('invalid-profile')
     return { id: String(data.id ?? data.userId ?? ''), nickname: String(data.nickname || data.realName || '用户'), phone: String(data.phone || data.mobile || ''), avatar: typeof data.userHead === 'string' && /^https?:\/\//.test(data.userHead) ? data.userHead : '' }
   }
   return async (req: IncomingMessage, res: ServerResponse) => {
@@ -89,14 +107,22 @@ export function createUnifiedAuth(options: Options) {
         transactions.delete(state)
         res.setHeader('Set-Cookie', setCookie(transactionName, '', 0))
         const ticket = url.searchParams.get('st')
+        let stage = 'ticket'
         try {
-          if (!ticket || ticket.length > 4096) throw new Error('ticket')
+          if (!ticket || ticket.length > 4096) throw new AuthFailure('missing-or-invalid-ticket')
+          stage = 'exchange'
           const data = await request(`${platform}/api/oauth/anno/unionLogin`, undefined, { code: ticket, skipLoginCache: true })
-          if (typeof data?.token !== 'string' || !data.token || data.token.length > 3000) throw new Error('token')
+          if (typeof data?.token !== 'string' || !data.token || data.token.length > 3000) throw new AuthFailure('invalid-token')
+          stage = 'profile'
           await profile(data.token)
           res.setHeader('Set-Cookie', [setCookie(transactionName, '', 0), setCookie(cookieName, data.token, 86400, transaction.origin.startsWith('https:'))])
           redirect(res, transaction.origin + transaction.path)
-        } catch {
+        } catch (error) {
+          if (error instanceof AuthFailure) {
+            console.warn('[plaza-auth] callback failed', { stage, reason: error.message, status: error.status, code: error.code })
+          } else {
+            console.warn('[plaza-auth] callback failed', { stage, reason: 'unexpected' })
+          }
           res.setHeader('Set-Cookie', [setCookie(transactionName, '', 0), setCookie(cookieName, '', 0)])
           redirect(res, `${transaction.origin}/?login_error=1${new URL(transaction.path, transaction.origin).hash}`)
         }
@@ -107,7 +133,7 @@ export function createUnifiedAuth(options: Options) {
         if (!token) { json(res, 401, { error: '尚未登录' }); return }
         try { json(res, 200, { user: await profile(token) }) }
         catch (error) {
-          if (error instanceof Error && error.message === 'unauthorized') {
+          if (error instanceof AuthFailure && error.message === 'unauthorized') {
             res.setHeader('Set-Cookie', setCookie(cookieName, '', 0)); json(res, 401, { error: '登录已过期' })
           } else json(res, 502, { error: '暂时无法获取用户信息，请稍后刷新' })
         }
