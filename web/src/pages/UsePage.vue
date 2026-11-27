@@ -280,7 +280,7 @@ const statusText = computed(() => {
   <section class="page page-use">
     <div class="wrap">
       <RouterLink class="use-back" :to="{ name: 'skills' }">
-        <Icon name="back" :size="14" /> 返回智能体广场
+        <Icon name="back" :size="14" /> 返回产教融合智能体广场
       </RouterLink>
 
       <header class="use-head">

@@ -109,7 +109,7 @@ const pad2 = (i: number) => String(i + 1).padStart(2, '0')
       <div class="empty">
         <svg class="ic" width="34" height="34" aria-hidden="true"><use href="#i-none" /></svg>
         <h2>智能体当前不可用</h2>
-        <RouterLink class="btn btn-primary" to="/agents">返回智能体广场</RouterLink>
+        <RouterLink class="btn btn-primary" to="/agents">返回产教融合智能体广场</RouterLink>
       </div>
     </div>
   </section>

@@ -10,13 +10,13 @@ import MissingPage from '../pages/MissingPage.vue'
 import { configOf } from '../data/useTaskConfigs'
 
 const routes = [
-  { path: '/', name: 'home', component: HomePage, meta: { title: '智能体广场', nav: '' } },
-  { path: '/agents', name: 'skills', component: SkillsPage, meta: { title: '智能体广场', nav: 'skills' } },
+  { path: '/', name: 'home', component: HomePage, meta: { title: '产教融合智能体广场', nav: '' } },
+  { path: '/agents', name: 'skills', component: SkillsPage, meta: { title: '产教融合智能体广场', nav: 'skills' } },
   { path: '/skills', redirect: '/agents' },
   { path: '/catalog', redirect: '/agents' },
   { path: '/agent/:slug', name: 'detail', component: DetailPage, meta: { nav: 'skills' } },
   { path: '/skill/:slug', redirect: { name: 'detail' } },
-  { path: '/experience', name: 'experience', component: ExperiencePage, meta: { title: '在线对话 · 智能体广场', nav: 'experience' } },
+  { path: '/experience', name: 'experience', component: ExperiencePage, meta: { title: '在线对话 · 产教融合智能体广场', nav: 'experience' } },
   { path: '/use/:slug?', name: 'use', component: UsePage, props: true, meta: { nav: 'skills' } },
   { path: '/runs/:runId?', component: MissingPage, beforeEnter: (to: import('vue-router').RouteLocationNormalized) => {
     location.replace('/admin/runs' + (to.params.runId ? '/' + encodeURIComponent(String(to.params.runId)) : ''))
@@ -24,8 +24,8 @@ const routes = [
   } },
   { path: '/docs/:slug?/:topic?', name: 'skillDocs', component: () => import('../pages/SkillDocsPage.vue'), meta: { nav: 'guide' } },
   { path: '/guide', redirect: '/docs/guide' },
-  { path: '/unavailable', name: 'unavailable', component: MissingPage, meta: { title: '智能体暂不可用 · 智能体广场' } },
-  { path: '/:pathMatch(.*)*', name: 'missing', component: MissingPage, meta: { title: '没有这个地址 · 智能体广场', nav: 'skills' } },
+  { path: '/unavailable', name: 'unavailable', component: MissingPage, meta: { title: '智能体暂不可用 · 产教融合智能体广场' } },
+  { path: '/:pathMatch(.*)*', name: 'missing', component: MissingPage, meta: { title: '没有这个地址 · 产教融合智能体广场', nav: 'skills' } },
 ]
 
 const adminPath = /^\/admin(?:\/|$)/.test(location.pathname)
@@ -68,11 +68,11 @@ router.afterEach(to => {
   if (to.name === 'detail') {
     const slug = typeof to.params.slug === 'string' ? to.params.slug : ''
     const skill = publishedSkill(slug)
-    document.title = (skill ? skill.name + ' · ' : '') + '智能体广场'
+    document.title = (skill ? skill.name + ' · ' : '') + '产教融合智能体广场'
   } else if (to.name === 'use') {
     const slug = typeof to.params.slug === 'string' ? to.params.slug : ''
     const skill = publishedSkill(slug)
-    document.title = (skill ? '任务配置 · ' + skill.name : '任务配置') + ' · 智能体广场'
+    document.title = (skill ? '任务配置 · ' + skill.name : '任务配置') + ' · 产教融合智能体广场'
   } else if (to.meta.title) {
     document.title = to.meta.title as string
   }

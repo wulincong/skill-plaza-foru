@@ -43,7 +43,7 @@ export interface Feature {
 
 /* 业务分类：id 同时用作语义色名（见 tokens.css 的 --cat-*） */
 export const CATEGORIES: Category[] = [
-  { id: 'industry', name: '产业与专业建设' },
+  { id: 'industry', name: '产业分析与专业建设' },
   { id: 'teaching', name: '课程开发与教学管理' },
   { id: 'career', name: '学习与就业' },
   { id: 'data', name: '训练数据治理' },
@@ -87,7 +87,7 @@ export const SKILLS: Skill[] = [
   },
   {
     slug: 'industry-education-report',
-    name: '产业报告智能体',
+    name: '产业分析与专业建设',
     identifier: 'industry-education-report',
     categoryId: 'industry',
     audiences: ['manager', 'government', 'park'],
@@ -271,7 +271,7 @@ export const SKILLS: Skill[] = [
   },
   {
     slug: 'ai-interview',
-    name: 'AI 面试练习',
+    name: 'AI模拟面试',
     identifier: 'ai-interview',
     categoryId: 'career',
     audiences: ['teacher', 'student'],
@@ -296,7 +296,7 @@ export const SKILLS: Skill[] = [
   },
   {
     slug: 'career-guidance',
-    name: '就业指导',
+    name: '职业规划与就业指导',
     identifier: 'career-guidance',
     categoryId: 'career',
     audiences: ['student'],
@@ -323,7 +323,7 @@ export const SKILLS: Skill[] = [
   },
   {
     slug: 'resume-police',
-    name: '简历优化警察',
+    name: '简历诊断与优化',
     identifier: 'resume-police',
     categoryId: 'career',
     audiences: ['student', 'teacher'],
@@ -362,7 +362,7 @@ export const SKILLS: Skill[] = [
   },
   {
     slug: 'wechat-report',
-    name: '微信公众号报告',
+    name: '区域人才需求报告',
     identifier: 'wechat-report',
     categoryId: 'industry',
     audiences: ['manager', 'teacher', 'data'],

@@ -83,7 +83,7 @@ function clearFilters(focusSearch: boolean) {
   <section class="page page-skills" id="page-skills">
     <div class="wrap">
       <div class="section-head" v-reveal>
-        <h2>浏览智能体</h2>
+        <h2>智能体赋能专业建设</h2>
         <p>按角色或业务分类筛选，选择智能体在线运行，或用详情页的标识调用 API。</p>
       </div>
 

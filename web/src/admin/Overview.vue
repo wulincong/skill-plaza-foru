@@ -13,7 +13,7 @@ onMounted(() => {
     <div class="adm-heading">
       <div>
         <h1>工作台</h1>
-        <p class="adm-sub">查看智能体广场的发布状态与运行情况。</p>
+        <p class="adm-sub">查看产教融合智能体广场的发布状态与运行情况。</p>
       </div>
       <button class="adm-btn" :disabled="busy" @click="action(refresh)">
         <Icon name="refresh" :size="14" /> 刷新

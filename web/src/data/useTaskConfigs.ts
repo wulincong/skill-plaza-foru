@@ -473,7 +473,7 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
   },
   {
     slug: 'career-guidance',
-    eyebrow: '就业指导工作台',
+    eyebrow: '职业规划与就业指导工作台',
     lead: '填写求职目标与个人经历。需要了解地区或行业需求时，会查询平台岗位库。',
     output: '岗位匹配分析、简历修改建议与求职行动计划',
     sections: [

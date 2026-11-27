@@ -61,7 +61,7 @@ async function remove(id: string) {
         >
       </div>
       <label
-        >公众号报告使用优才模型时的思考档位<select v-model="draft.reportThinking">
+        >区域人才需求报告使用优才模型时的思考档位<select v-model="draft.reportThinking">
           <option value="">使用通用档位</option>
           <option v-for="l in config.thinkingLevels" :key="l">{{ l }}</option>
         </select></label

@@ -179,7 +179,7 @@ const hideFoot = computed(() => admin.value || route.name === 'experience' || ro
     </RouterView>
     <noscript>
       <div class="wrap wrap-read">
-        <p class="note">请启用 JavaScript 后重新打开智能体广场。</p>
+        <p class="note">请启用 JavaScript 后重新打开产教融合智能体广场。</p>
       </div>
     </noscript>
   </main>

@@ -58,7 +58,7 @@ watch(
     <header class="adm-top">
       <div class="adm-topin">
         <a href="/admin" class="adm-brand"
-          ><Icon name="logo" :size="29" /><strong>智能体广场</strong><span>管理后台</span></a
+          ><Icon name="logo" :size="29" /><strong>产教融合智能体广场</strong><span>管理后台</span></a
         >
         <div class="adm-tools">
           <a href="/#/agents">返回广场 <Icon name="ext" :size="12" /></a

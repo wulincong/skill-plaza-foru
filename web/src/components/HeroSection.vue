@@ -78,7 +78,7 @@ function cardVars(idx: number) {
     zIndex: String(props.agents.length - idx),
   }
 }
-const LINE1 = '面向产教融合的'
+const LINE1 = '产教融合'
 const LINE2 = '智能体广场'
 const chars1 = LINE1.split('')
 const chars2 = LINE2.split('')

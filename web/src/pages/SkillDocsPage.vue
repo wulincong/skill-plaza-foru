@@ -60,7 +60,7 @@ watch(() => route.fullPath, () => {
 })
 watchEffect(() => {
   if (route.name !== 'skillDocs') return
-  document.title = `${route.params.slug ? page.value?.title ?? missingTitle.value : '智能体文档中心'} · 智能体广场`
+  document.title = `${route.params.slug ? page.value?.title ?? missingTitle.value : '智能体文档中心'} · 产教融合智能体广场`
 })
 // A direct link may mount after the router's scroll hook during the page transition.
 onMounted(() => {
