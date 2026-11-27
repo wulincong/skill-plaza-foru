@@ -88,7 +88,7 @@ watch(() => route.fullPath, () => { closeNav(); closeMenu() })
       <div class="head-panel" id="head-panel">
         <nav class="site-nav" id="site-nav" aria-label="主导航">
           <RouterLink to="/" :aria-current="route.name === 'home' ? 'page' : undefined">首页</RouterLink>
-          <RouterLink to="/agents" :aria-current="route.name === 'skills' || route.name === 'detail' ? 'page' : undefined">产教融合智能体广场</RouterLink>
+          <RouterLink to="/agents" :aria-current="route.name === 'skills' || route.name === 'detail' ? 'page' : undefined">智能体广场</RouterLink>
           <RouterLink to="/experience" :aria-current="route.name === 'experience' ? 'page' : undefined">在线对话</RouterLink>
           <RouterLink to="/docs" :aria-current="route.name === 'skillDocs' ? 'page' : undefined">文档中心</RouterLink>
         </nav>
