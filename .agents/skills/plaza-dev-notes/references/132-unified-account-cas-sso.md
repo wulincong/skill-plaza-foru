@@ -1,8 +1,24 @@
-# 132 · 优才知路与技能广场的统一账户和双向单点登录
+# 132 · 优才知路与智能体广场的统一平台登录
 
-**状态**　可开始开发。认证库、门户登录入口和统一认证中心源码已核对。门户回调经过本地模拟，中心的签票、验票和统一用户字段已由源码确认。广场专属测试应用、双向真实登录和跨站退出仍待联调。
+**状态**　登录、回调、用户展示、刷新恢复和退出已接入教育平台现有应用。模拟上游测试已通过，真实平台回调与退出待联调。双向单点登录、独立应用登记和任务归属属于后续设计。
 
-## 目标与现状
+## 广场登录闭环
+
+登录按钮进入统一认证中心，浏览器回到原广场页面时，页头显示平台返回的昵称与头像。
+
+`web/server/lib/unifiedAuth.ts:14` 处理 `/api/auth/login|callback|me|logout`，`web/server/index.ts:288` 在普通 API 前接入。复用教育项目 `pages/unionLogin.vue` 的 `{code: st, skipLoginCache: true}` 换票契约和 `/gateway/user/auth/users/view` 资料接口。上游请求头为 `token: Bearer ...`。`PLAZA_ENV=test` 默认采用教育项目 `.env.test` 的 appId，缺省为正式环境。development ID 可通过 `PLAZA_AUTH_APP_ID` 显式覆盖。[部署与接口约定](../../../../web/docs/unified-login.md)
+
+`web/src/main.ts:9` 启动 `web/src/composables/session.ts:15` 的资料恢复，`web/src/components/SiteHead.vue:102` 显示用户信息。登录事务用十分钟有效的进程内一次性 state 与浏览器 Cookie 绑定，返回地址限本站。token 保存在 host-only、HttpOnly、SameSite=Lax 的 Cookie 中，路径限 `/api/auth`，HTTPS 下使用 Secure。换票失败清理票据并引导重试，上游资料暂不可用时保留已有凭据。
+
+认证集中在后端接口，采用广场当前站点的 Cookie。复用教育平台 appId 需要平台允许实际前端地址下的回调。用户资料目前用于展示，聊天和历史沿用共享测试模式，管理员继续使用独立会话。合并时移除演示弹窗及专属样式，保留广场品牌、导航和同入口交付。
+
+HTTP 模拟上游覆盖事务绑定、重复回调、换票字段、资料恢复、退出、测试和正式 appId、HTTPS Cookie、站外返回阻断、失效清理及上游故障。真实平台仍需验证应用回调登记、真实票据换取资料和中心退出。
+
+2026-11-27 合并统一登录后，生产构建、文档索引和 19 项登录、流式对话及报告交付回归通过。后端在任务空闲时按 systemd 约定重启，本机及公网健康检查通过。本机 `PLAZA_ENV=test`，测试资料接口能返回未登录业务响应。Chrome 在本机桌面与公网 IP 手机视口核对品牌、导航、初次登录跳转及同入口回调地址，用模拟资料核对已登录展示和退出跳转，并确认现有报告从当前入口返回 200。
+
+先完成真实环境登录验收，再推进任务归属和统一退出通知。多实例部署需共享登录事务或启用粘性会话。
+
+## 后续单点登录目标与接入依据
 
 用户在同一浏览器登录优才知路或广场后，打开另一站的个人工作区应能直接继续。建议让广场成为优才现有统一认证中心的一项独立应用。账号、登录方式和统一登录态由认证中心管理，两站各自建立业务会话，各自决定用户能操作哪些资源。
 
@@ -12,7 +28,7 @@
 | 应用登记 | `app_info` 有 `app_id`、`protocol_type`、`callback_url`、`logout_url`、`notify_url`。8 条正式登记、2 条测试登记均标为 CAS，均未标记删除。“产教融合平台”有正式及测试登记，正式记录有退出和通知地址 | 广场按现有流程申请自己的测试和正式应用。正式门户的回调登记以裸域 `https://foru-ai.com` 开头，首页实际使用 `www.foru-ai.com`。联调时核对规范域名、回调路径与匹配规则 |
 | 官网页面 | 从“登录/注册”实际到达 `https://login.tringai.cn/login`，携带 `app_id`、`redirect_url`。统一页展示微信扫码、手机、账号密码、邮箱及院校入口 | 广场沿用中心提供的登录方式，按其实际协议接入。[优才知路](https://www.foru-ai.com/) · [统一登录入口](https://login.tringai.cn/login) |
 | 官网回调 | 公开客户端按当前站点构造 `/redirect`。回调代码读取 `st`，以 `code` 交给门户的 `authLogin`，其相对接口定义为 `POST /oauth/anno/unionLogin` | 门户用它取得业务令牌。广场可直接调用下文的中心验票接口，在自己的后端建立会话。[门户回调代码](https://www.foru-ai.com/_nuxt/c1a9a36.js) · [门户接口定义](https://www.foru-ai.com/_nuxt/486fd50.js) |
-| 技能广场 | 普通用户手机号保存在浏览器本地。历史会话沿用共享测试规则。管理员已有独立的服务端会话 | 新入口必须同时接入服务端身份和资源归属。现有证据见 `web/src/composables/session.ts:22`、`web/src/components/LoginModal.vue:35`、`web/server/index.ts:342`、`web/server/lib/adminApi.ts:20`。[104 管理后台与共享测试会话](104-admin-console.md) |
+| 广场登录改造前 | 本地演示登录曾在浏览器保存普通用户手机号。历史会话采用共享测试规则。管理员已有独立的服务端会话 | 个人任务空间接入后需以服务端身份判定资源归属。演示登录可查合并前提交 `67a1714` 中的 `web/src/components/LoginModal.vue`。[104 管理后台与共享测试会话](104-admin-console.md) |
 
 ## 上传的门户源码与对接范围
 
