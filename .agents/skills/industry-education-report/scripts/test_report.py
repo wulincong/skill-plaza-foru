@@ -126,5 +126,77 @@ class ReportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'edition=full'):
             report.build_delivery(self.d, {}, '审核说明')
 
+    def research_report(self):
+        d = self.full_report()
+        region = d['region']
+        d['sources'][0].update(research_kind='authority', origin_group='industrial-directory')
+        identity = d['sources'][0]['id']
+        d['sources'].append({
+            'id': 'JD', 'title': '企业原始招聘', 'publisher': '样本企业',
+            'url': 'https://example.invalid/jobs', 'published': '2026-09-01', 'accessed': d['as_of'],
+            'locator': '调试岗位', 'scope': region, 'excerpt': '调试设备并记录故障。',
+            'research_kind': 'recruitment', 'origin_group': 'company-a'
+        })
+        d['claims'].append({
+            'id': 'DEMAND', 'kind': 'fact', 'text': '本地调试岗位要求记录故障。',
+            'basis': '企业原始招聘中的调试岗位。', 'implication': '实训可核对故障处理记录。',
+            'limitation': '限于本地已核实的该岗位。', 'source_ids': ['JD']
+        })
+        d['claims'][1]['source_ids'].append('JD')
+        d['sections'][2]['claim_ids'].append('DEMAND')
+        d['sections'][4]['claim_ids'].append('DEMAND')
+        d['research'] = {
+            'method': '本例材料只覆盖本地一个企业岗位。',
+            'checks': [
+                {'id': 'enterprise_demand', 'status': 'supported', 'reason': '该企业招聘原文支持判断。',
+                 'claim_ids': ['DEMAND']},
+                {'id': 'industry_trend', 'status': 'not_applicable', 'reason': '本轮仅核对岗位。'},
+                {'id': 'skill_trend', 'status': 'signal', 'reason': '只有单期岗位说明。', 'claim_ids': ['DEMAND']},
+            ],
+            'companies': [{
+                'name': '样本企业', 'site': region, 'chain': '系统集成', 'identity_source_ids': [identity],
+                'leading_source_ids': [identity], 'above_scale_source_ids': [], 'demand_claim_ids': ['DEMAND']
+            }],
+            'curriculum': [{
+                'role': '设备调试', 'task': '排查重复故障', 'skill': '记录故障与验证结果',
+                'change': '增加故障记录实训', 'assessment': '提交记录与复测结果', 'claim_id': 'A'
+            }],
+        }
+        return d
+
+    def test_research_tables_keep_identity_distinct_from_demand_and_link_course_evidence(self):
+        d = self.research_report()
+        self.assertTrue(report.validate(d)['structure_pass'])
+        markdown = report.compose_markdown(d)
+        self.assertIn('初步信号 | 只有单期岗位说明。', markdown)
+        self.assertIn('系统集成 | ', markdown)
+        self.assertIn('未核实 | 本地调试岗位要求记录故障。〔[JD](https://example.invalid/jobs)〕', markdown)
+        course_row = next(row for row in markdown.splitlines() if row.startswith('| 设备调试 |'))
+        self.assertIn('提交记录与复测结果', course_row)
+        self.assertIn('[JD](https://example.invalid/jobs)', course_row)
+
+    def test_indirect_evidence_cannot_certify_employer_demand(self):
+        d = self.research_report()
+        d['sources'][-1]['research_kind'] = 'secondary'
+        result = report.validate(d)
+        self.assertFalse(result['structure_pass'])
+        self.assertTrue(any('区域企业结论缺少已核企业的直接用工依据' in error for error in result['errors']))
+
+    def test_recruitment_notice_cannot_certify_above_scale_status(self):
+        d = self.research_report()
+        d['research']['companies'][0]['above_scale_source_ids'] = ['JD']
+        result = report.validate(d)
+        self.assertFalse(result['structure_pass'])
+        self.assertTrue(any('above_scale_source_ids 缺少身份原文' in error for error in result['errors']))
+
+    def test_research_missing_trend_and_curriculum_references_are_checked(self):
+        d = self.research_report()
+        d['research']['checks'][1].update(status='missing')
+        d['research']['curriculum'][0]['claim_id'] = 'DEMAND'
+        result = report.validate(d)
+        self.assertFalse(result['structure_pass'])
+        self.assertTrue(any('待补证须登记缺口' in error for error in result['errors']))
+        self.assertTrue(any('claim_id 须引用' in error for error in result['errors']))
+
 if __name__=='__main__':
     unittest.main()

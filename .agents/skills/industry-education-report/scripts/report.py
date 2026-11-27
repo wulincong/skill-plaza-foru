@@ -22,6 +22,122 @@ def templates():
 
 QUERY = ROOT.parent / 'talent-data-query/scripts/query.mjs'
 RESULT_PATH = re.compile(r'data/(tq-[a-f0-9-]+)/result\.json')
+RESEARCH_TOPICS = {
+    'enterprise_demand': '区域企业人才需求',
+    'industry_trend': '区域产业变化',
+    'skill_trend': '岗位任务与技能变化',
+}
+RESEARCH_STATES = {
+    'supported': '已有证据支持',
+    'signal': '初步信号',
+    'missing': '待补证',
+    'not_applicable': '本次不涉及',
+}
+RESEARCH_SOURCES = {
+    'authority', 'disclosure', 'recruitment', 'fieldwork',
+    'study', 'platform', 'school', 'secondary',
+}
+
+def claim_sources(claim, metrics):
+    sources = list(claim.get('source_ids', []))
+    for key in claim.get('metric_ids', []):
+        if isinstance(key, str) and key in metrics:
+            sources.extend(metrics[key].get('source_ids', []))
+    return list(dict.fromkeys(sid for sid in sources if isinstance(sid, str)))
+
+def validate_research(research, report_sections, indexes, check, fields, refs):
+    if not isinstance(research, dict):
+        check(False, 'research must be an object')
+        return
+
+    def rows(name):
+        values = research.get(name)
+        valid = isinstance(values, list) and all(isinstance(row, dict) for row in values)
+        check(valid, f'research.{name}: 需要对象数组')
+        return values if valid else []
+
+    def kinds(source_ids):
+        result = set()
+        for sid in source_ids:
+            if isinstance(sid, str):
+                kind = indexes['sources'].get(sid, {}).get('research_kind')
+                if isinstance(kind, str):
+                    result.add(kind)
+        return result
+
+    if not isinstance(research.get('method'), str) or not research['method'].strip():
+        check(False, 'research.method: 说明采样、取证覆盖和限制')
+    for source in indexes['sources'].values():
+        kind = source.get('research_kind')
+        check(isinstance(kind, str) and kind in RESEARCH_SOURCES, f'{source["id"]}: 缺少有效 research_kind')
+        origin = source.get('origin_group')
+        check(isinstance(origin, str) and bool(origin.strip()), f'{source["id"]}: 缺少 origin_group')
+        if isinstance(source.get('url'), str):
+            check((kind == 'platform') == source['url'].startswith('data/'),
+                  f'{source["id"]}: 平台来源须对应已核共享工件')
+
+    def claims_at(row, field, allowed):
+        ids = {key for key in refs(row, field, 'claims') if isinstance(key, str) and key in indexes['claims']}
+        check(ids.issubset(allowed), f'{row.get("id") or row.get("name")}: {field} 引用的结论未在对应章节')
+        return ids
+
+    def sources_of(claim_ids):
+        return kinds(sid for cid in claim_ids for sid in claim_sources(indexes['claims'][cid], indexes['metrics']))
+
+    sections = {s.get('id'): {key for key in s.get('claim_ids', []) if isinstance(key, str)}
+                for s in report_sections}
+    employer_evidence = {'recruitment', 'fieldwork'}
+    scale_evidence = {'authority', 'disclosure', 'fieldwork'}
+    leading_evidence = scale_evidence | {'study'}
+    local_identity = leading_evidence | {'recruitment'}
+    local_demand = set()
+    for company in rows('companies'):
+        fields(company, ('name', 'site', 'chain'), 'research.companies')
+        identity = refs(company, 'identity_source_ids', 'sources')
+        check(bool(kinds(identity) & local_identity), f'{company.get("name")}: 缺少本地实体或基地的核验原文')
+        for field, evidence in [('leading_source_ids', leading_evidence),
+                                ('above_scale_source_ids', scale_evidence)]:
+            ids = refs(company, field, 'sources')
+            check(not ids or bool(kinds(ids) & evidence), f'{company.get("name")}: {field} 缺少身份原文')
+        for cid in claims_at(company, 'demand_claim_ids', sections.get('F03', set())):
+            direct = bool(sources_of([cid]) & employer_evidence)
+            check(direct, f'{cid}: 企业用人结论需要原始用工或企业调研依据')
+            if direct:
+                local_demand.add(cid)
+
+    checks = rows('checks')
+    check([item.get('id') for item in checks] == list(RESEARCH_TOPICS),
+          'research.checks: 依次登记 enterprise_demand、industry_trend、skill_trend')
+    core_evidence = {
+        'industry_trend': {'authority', 'disclosure', 'study', 'fieldwork'},
+        'skill_trend': {'authority', 'recruitment', 'study', 'fieldwork'},
+    }
+    allowed = {topic: sections.get(section, set()) for topic, section in zip(RESEARCH_TOPICS, ('F03', 'F03', 'F05'))}
+    for item in checks:
+        topic, state = item.get('id'), item.get('status')
+        fields(item, ('status', 'reason'), 'research.checks')
+        if not isinstance(topic, str) or topic not in allowed:
+            continue
+        check(isinstance(state, str) and state in RESEARCH_STATES, f'{topic}: 无效证据状态')
+        claims = claims_at(item, 'claim_ids', allowed[topic])
+        gaps = refs(item, 'gap_ids', 'gaps')
+        if state == 'missing':
+            check(bool(gaps), f'{topic}: 待补证须登记缺口及影响')
+        if state in ('supported', 'signal'):
+            check(bool(claims), f'{topic}: 须引用对应的证据结论')
+        if state == 'supported':
+            if topic == 'enterprise_demand':
+                check(bool(claims & local_demand), f'{topic}: 区域企业结论缺少已核企业的直接用工依据')
+            else:
+                check(bool(sources_of(claims) & core_evidence[topic]), f'{topic}: 趋势结论缺少对应的原始证据')
+
+    actions = sections.get('F05', set()) | sections.get('F07', set()) | sections.get('F08', set())
+    for row in rows('curriculum'):
+        fields(row, ('role', 'task', 'skill', 'change', 'assessment'), 'research.curriculum')
+        cid = row.get('claim_id')
+        check(isinstance(cid, str) and cid in actions
+              and indexes['claims'].get(cid, {}).get('kind') == 'recommendation',
+              'research.curriculum: claim_id 须引用 F05、F07 或 F08 的建议')
 
 def inspect_source(source):
     """Use the shared skill's offline reader; it owns file and content verification."""
@@ -311,6 +427,9 @@ def validate(d):
     check(set(indexes['claims'])==used_claims, 'orphan claims')
     check(set(indexes['gaps'])==used_gaps, 'orphan gaps')
     check(set(indexes['metrics'])==used_metrics, 'orphan metrics')
+    if 'research' in d:
+        check(full, 'research 适用于完整报告')
+        validate_research(d['research'], sections, indexes, check, fields, refs)
     blocking = decision.get('critical_gap_ids') if isinstance(decision,dict) else indexes['gaps']
     check(not (d.get('status') == 'final' and blocking), 'final report has unresolved decision gaps')
     result = {'structure_pass': not errors, 'registered_gaps': len(indexes['gaps']),
@@ -333,6 +452,35 @@ def scope_text(scope):
         if 'name' in scope:
             return ' '.join(dict.fromkeys(filter(None, (scope.get('province'), scope['name']))))
     return str(scope)
+
+def markdown_table(headers, rows):
+    def row(values):
+        cells = (str(value).replace('|', '\\|').replace('\n', ' ') for value in values)
+        return '| ' + ' | '.join(cells) + ' |'
+    return [row(headers), row(['---'] * len(headers)), *(row(values) for values in rows), '']
+
+def research_section(research, section, indexes, citation):
+    def links(ids):
+        return '、'.join(citation(indexes['sources'][sid], sid) for sid in ids)
+    if section == 'F02':
+        rows = ((RESEARCH_TOPICS[x['id']], RESEARCH_STATES[x['status']], x['reason']) for x in research['checks'])
+        return ['### 调研范围与取证方法', '', research['method'], '', *markdown_table(('问题', '证据状态', '适用范围'), rows)]
+    if section == 'F03' and research['companies']:
+        def demand(company):
+            notes = []
+            for cid in company.get('demand_claim_ids', []):
+                claim = indexes['claims'][cid]
+                notes.append(f'{claim["text"]}〔{links(claim_sources(claim, indexes["metrics"]))}〕')
+            return ' '.join(notes) if notes else '用工证据待核'
+        rows = ((f'{x["name"]}〔{links(x["identity_source_ids"])}〕', x['site'], x['chain'],
+                 links(x.get('leading_source_ids', [])) or '未核实',
+                 links(x.get('above_scale_source_ids', [])) or '未核实', demand(x)) for x in research['companies'])
+        return ['### 区域企业样本', '', *markdown_table(('企业', '本地基地或工作地', '产业链环节', '头部依据', '规上依据', '用人证据'), rows)]
+    if section == 'F05' and research['curriculum']:
+        rows = ((x['role'], x['task'], x['skill'], x['change'], x['assessment'],
+                 links(claim_sources(indexes['claims'][x['claim_id']], indexes['metrics']))) for x in research['curriculum'])
+        return ['### 人才培养方案调整依据', '', *markdown_table(('岗位群', '典型工作任务', '能力要求', '建议调整', '评价与核验', '依据'), rows)]
+    return []
 
 def compose_markdown(d):
     template = templates()[d['edition']]
@@ -357,10 +505,7 @@ def compose_markdown(d):
         out += [f'## {spec["title"]}', '']
         for cid in section['claim_ids']:
             c = indexes['claims'][cid]
-            sources = list(c.get('source_ids',[]))
-            for mid in c.get('metric_ids',[]):
-                sources.extend(indexes['metrics'][mid]['source_ids'])
-            links = ' '.join(citation(indexes["sources"][sid], sid) for sid in dict.fromkeys(sources))
+            links = ' '.join(citation(indexes["sources"][sid], sid) for sid in claim_sources(c, indexes['metrics']))
             if decision:
                 parts = [part.strip() for part in [c['text'], c.get('basis'), c.get('implication')] if part and part.strip()]
                 paragraph = ' '.join(part if re.search(r'[。！？.!?；;：:][”’」）)]?$',part) else part + '。' for part in parts)
@@ -376,6 +521,8 @@ def compose_markdown(d):
                 out += [f'{g["description"]}。{g["owner"]}需补充{g["required_data"]}。{g["impact"]} 〔{gid}〕', '']
                 continue
             out += [f'- **{gid} · 数据缺口**：{g["description"]}；取数责任：{g["owner"]}；待取：{g["required_data"]}；影响：{g["impact"]}', '']
+        if 'research' in d:
+            out += research_section(d['research'], spec['id'], indexes, citation)
     def cell(s):
         return str(s).replace('|','\\|').replace('\n',' ')
     if d['metrics']:
@@ -408,8 +555,9 @@ def compose_markdown(d):
 def decision_scope(d):
     decision = d['decision']
     critical = set(decision['critical_gap_ids'])
-    evidence = sorted((s['id'], s['scope'], s['locator'], s['excerpt'], s.get('contentHash','')) for s in d['sources'])
-    return (decision['reader'], decision['question'], d['region'], d['industry'], d['period'], evidence,
+    evidence = sorted((s['id'], s['url'], s['scope'], s['locator'], s['excerpt'], s.get('contentHash',''),
+                       s.get('research_kind'), s.get('origin_group')) for s in d['sources'])
+    return (decision['reader'], decision['question'], d['region'], d['industry'], d['period'], evidence, d.get('research'),
             sorted((g['id'], g['description'], g['required_data'], g['impact']) for g in d['gaps'] if g['id'] in critical))
 
 def chose_limited(message, quote, offered, option=None):

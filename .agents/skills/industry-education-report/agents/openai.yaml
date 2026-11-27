@@ -1,4 +1,4 @@
 interface:
-  display_name: "产教决策报告"
-  short_description: "端到端交付完整决策报告网页，分别核对岗位需求与实施条件，关键取舍先询问"
-  default_prompt: "使用 $industry-education-report 为广州高职院校分析机器人产业的岗位门槛，并提出实训课程调整建议。"
+  display_name: "产业分析与专业建设"
+  short_description: "调研区域企业需求和行业、技能变化，为高职人才培养方案调整提供可查证的报告"
+  default_prompt: "使用 $industry-education-report，调研佛山市工业机器人头部和规上企业的用人需求，分析产业和技能变化，为工业机器人技术专业的培养方案修订提供依据。"

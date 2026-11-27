@@ -91,23 +91,23 @@ export const SKILLS: Skill[] = [
     identifier: 'industry-education-report',
     categoryId: 'industry',
     audiences: ['manager', 'government', 'park'],
-    summary: '依托平台岗位库分析区域产业人才需求，结合调研材料，为专业建设、人才培养和实训安排生成报告。',
+    summary: '调研区域头部与规上企业的用人需求，结合公开资料和平台岗位库研判行业与技能变化，为专业建设和人才培养方案调整提供依据。',
     tags: ['产业分析', '人才需求', '专业建设'],
-    preconditions: '报告面向的读者与决策问题，查询时提供地区和产业范围',
+    preconditions: '报告读者、决策问题、目标地区和产业范围。涉及院校调整时提供专业与办学层次。',
     outputs: [
       '产业报告网页',
-      '岗位需求分析及专业建设、人才培养或实训建议',
-      '数据来源、统计口径与报告原件',
+      '区域企业样本、产业趋势与岗位技能证据',
+      '培养方案调整依据、数据来源及报告原件',
     ],
     dependencies: [
-      '平台岗位库提供岗位数量、学历、经验和薪酬等统计',
-      '可补充培养方案、课程与实训条件、企业访谈或毕业去向资料',
+      '企业招聘原文、公开行业与企业资料，结合平台岗位库的统计和岗位说明抽样',
+      '可提供培养方案、企业访谈、毕业生跟踪、在校生学情和实训条件',
     ],
     limitations: [
-      '岗位库反映所查范围的招聘记录。涉及学校自身的开课、招生或实训安排，还需核对校内条件与毕业去向。',
+      '企业身份和本地用工按实际原文核验。课程、招生与实训调整还需核对学校的实施条件。',
     ],
     minimalInput:
-      '使用 $industry-education-report，为广州高职院校分析机器人产业的岗位门槛，并建议哪些实训项目应优先调整。',
+      '使用 $industry-education-report，调研佛山工业机器人头部和规上企业的用人需求及技能变化，为高职工业机器人技术专业调整实训提供依据。',
   },
   {
     slug: 'training-program-design',
@@ -455,9 +455,9 @@ export const SKILLS: Skill[] = [
 export const FEATURES: Feature[] = [  {
     id: 'industry',
     catId: 'industry',
-    title: '产业人才需求分析',
-    description: '用平台岗位库了解区域产业的用人要求，为专业建设和实训安排提供依据。',
-    tags: ['产业分析', '专业建设', '岗位统计'],
+    title: '区域产业与企业用人调研',
+    description: '核对区域企业的用人要求和产业、技能变化，为人才培养方案及实训调整提供依据。',
+    tags: ['企业调研', '技能需求', '专业建设'],
     slug: 'industry-education-report',
   },
   {

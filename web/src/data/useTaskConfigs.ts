@@ -138,36 +138,36 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
   {
     slug: 'industry-education-report',
     eyebrow: '产业分析工作台',
-    lead: '填写报告读者和需要研判的问题。提供地区与产业后，可结合平台岗位库分析人才需求。',
-    output: '产业报告网页、岗位需求分析、建设建议与数据口径',
-    promptInstruction: '围绕决策问题生成完整报告网页。关键材料不足时，请说明影响并让我选择如何继续。',
+    lead: '查清区域企业需要什么人才、产业和技能怎样变化，为专业建设与培养方案修订提供依据。',
+    output: '报告网页、区域企业样本、产业与技能证据、培养调整建议',
+    promptInstruction: '围绕决策问题生成完整报告网页。请核对目标地区的企业与行业原文，并结合平台岗位库和我提供的材料。关键证据不足时，请说明影响并让我选择如何继续。',
     sections: [
       {
         number: '01',
         title: '确定报告范围',
-        description: '查询地区岗位数据时填写地区和产业；仅分析校内材料时可留空。',
+        description: '区域调研请填写地区、产业和观察期。仅分析校内材料时可留空。',
         fields: [
           { id: 'region', label: '目标地区', type: 'text', placeholder: '例如：广东省广州市' },
           { id: 'industry', label: '产业或岗位范围', type: 'text', placeholder: '例如：机器人产业' },
-          { id: 'baseline', label: '观察时期', type: 'text', placeholder: '留空使用当前招聘数据。分析历史变化时，请附对应时期的资料。' },
+          { id: 'baseline', label: '观察时期', type: 'text', placeholder: '近三个完整年度，招聘观察到本月' },
           { id: 'audience', label: '报告读者', type: 'choice', required: true, options: ['院校管理者', '政府部门', '产业园区'] },
         ],
       },
       {
         number: '02',
         title: '明确决策问题',
-        description: '已有调研、课程或毕业去向材料可随任务提供。',
+        description: '写明专业、办学层次及要调整的内容，可附培养方案、企业访谈、毕业去向或学情材料。',
         fields: [
-          { id: 'purpose', label: '决策问题', type: 'textarea', required: true, span: 'full', placeholder: '例如：哪些入门岗位适合作为高职实训项目的目标？' },
-          { id: 'context', label: '补充材料与要求', type: 'textarea', span: 'full', placeholder: '可粘贴企业访谈或课程材料，并注明来源与日期' },
+          { id: 'purpose', label: '决策问题', type: 'textarea', required: true, span: 'full', placeholder: '高职工业机器人技术专业应优先调整哪些实训项目及评价要求？' },
+          { id: 'context', label: '补充材料与要求', type: 'textarea', span: 'full', placeholder: '可填写重点企业、招聘原文链接，或粘贴已有调查记录并注明来源与日期' },
         ],
       },
     ],
     example: {
-      audience: '院校管理者', region: '广东省广州市', industry: '机器人产业', baseline: '当前在招记录',
-      purpose: '分析岗位的学历门槛，帮助专业负责人决定实训项目应优先面向哪些岗位。',
+      audience: '院校管理者', region: '广东省佛山市', industry: '工业机器人产业', baseline: '近三个完整年度及当前招聘',
+      purpose: '调研佛山工业机器人头部与规上企业的用人需求及技能变化，判断高职工业机器人技术专业应优先调整哪些实训任务和评价项目。',
     },
-    uploads: [{ id: 'materials', label: '补充研究材料', accept: '.md,.txt,.pdf,.docx', help: '可提供培养方案、访谈纪要或统计表。' }],
+    uploads: [{ id: 'materials', label: '补充研究材料', accept: '.md,.txt,.pdf,.docx,.csv,.xlsx', help: '可上传企业名录、访谈纪要、问卷汇总或培养方案。' }],
   },
   {
     slug: 'teaching-diagnosis',
