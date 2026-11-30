@@ -297,3 +297,20 @@ test('早期建成的任务库在打开时补上提交次序，原有任务仍�
   }
   assert.deepEqual(order, ['first', 'second', 'third'])
 })
+
+test('停止接单跨进程生效，允许原请求回读和已领取任务收尾', async t => {
+  const [api, worker] = await openStores(t, 2)
+  const claim = lease(worker)
+  const first = submit(api, 'A', 'one')
+  const running = worker.claimNext(claim)
+  const second = submit(api, 'B', 'two')
+  api.setDraining(true)
+  assert(worker.isDraining())
+  assert.equal(submit(api, 'A', 'one').id, first.id)
+  assert.throws(() => submit(api, 'A', 'three'), { code: 'UNAVAILABLE' })
+  assert.equal(worker.claimNext(claim), null)
+  assert.equal(worker.finish({ taskId: first.id, workerId: 'w1', attemptId: running.attemptId, status: 'succeeded' }).status, 'succeeded')
+  assert.equal(api.get('B', second.id).status, 'queued')
+  api.setDraining(false)
+  assert.equal(worker.claimNext(claim).id, second.id)
+})

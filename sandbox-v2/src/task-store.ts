@@ -173,6 +173,7 @@ CREATE TABLE IF NOT EXISTS task_event (
   payload TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS task_event_task ON task_event(task_id, seq);
+CREATE TABLE IF NOT EXISTS dispatch_hold (id INTEGER PRIMARY KEY CHECK (id=1));
 CREATE TABLE IF NOT EXISTS worker_lease (
   id INTEGER PRIMARY KEY CHECK(id=1),
   worker_id TEXT NOT NULL,
@@ -306,6 +307,7 @@ export class TaskStore {
         if (existing.input_hash !== inputHash) throw new QueueError('CONFLICT', '这个 requestId 已经用于不同的任务内容')
         return { task: this.toTask(existing), created: false }
       }
+      if (this.isDraining()) throw new QueueError('UNAVAILABLE', '任务服务正等待在途任务完成，请稍后提交')
       const id = newId('task')
       this.db.prepare(`INSERT INTO task (id, owner_id, request_id, skill, request_text, input_hash, status, created_at) VALUES (?,?,?,?,?,?,'queued',?)`)
         .run(id, ownerId, input.requestId, skill, requestText, inputHash, Date.now())
@@ -327,6 +329,14 @@ export class TaskStore {
     return rows.map((row) => this.toTask(row))
   }
 
+  isDraining(): boolean {
+    return Boolean(this.db.prepare('SELECT id FROM dispatch_hold WHERE id=1').get())
+  }
+
+  setDraining(value: boolean): void {
+    this.db.prepare(value ? 'INSERT OR IGNORE INTO dispatch_hold(id) VALUES(1)' : 'DELETE FROM dispatch_hold WHERE id=1').run()
+  }
+
   hasQueued(): boolean {
     return Boolean(this.db.prepare("SELECT 1 FROM task WHERE status='queued' LIMIT 1").get())
   }
@@ -344,6 +354,7 @@ export class TaskStore {
   claimNext(options: ClaimOptions): Task | null {
     return this.transaction(() => {
       if (!this.holdsLease(options.workerId)) throw new QueueError('CONFLICT', '这个 Worker 没有活动租约，不能领取任务')
+      if (this.isDraining()) return null
       const global = Number((this.db.prepare(`SELECT count(*) AS n FROM task WHERE status IN (${ACTIVE_STATUSES.map(() => '?').join(',')})`).get(...ACTIVE_STATUSES) as { n: number }).n)
       if (global >= options.globalSlots) return null
       const task = this.db.prepare(`
