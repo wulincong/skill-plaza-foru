@@ -20,6 +20,7 @@ interface Options {
   execute?: (query: Query, signal?: AbortSignal) => Promise<Result>
   requestFile?: string
   evidenceFile?: string
+  issueMaterialLinks?: boolean
   fetchImpl?: typeof fetch
 }
 class QueryError extends Error {
@@ -28,7 +29,7 @@ class QueryError extends Error {
 }
 const failure = (status: string, message: string): never => { throw new QueryError(status, message) }
 
-function config() {
+function config(selectedIds?: string[]) {
   let local: Record<string, string> = {}
   try {
     local = Object.fromEntries(readFileSync(join(skill, '.env'), 'utf8').split(/\r?\n/)
@@ -36,7 +37,7 @@ function config() {
       .filter(Boolean).map(m => [m![1], m![2].replace(/^['"]|['"]$/g, '')]))
   } catch (error: any) { if (error.code !== 'ENOENT') failure('configuration_error', '无法读取知识库凭据配置。') }
   const key = (process.env.WEKNORA_API_KEY ?? local.WEKNORA_API_KEY ?? '').trim()
-  const kbIds = (process.env.LEARNING_KB_IDS || DEFAULT_LEARNING_KB).split(',').map(x => x.trim())
+  const kbIds = selectedIds ?? (process.env.LEARNING_KB_IDS || DEFAULT_LEARNING_KB).split(',').map(x => x.trim())
   const raw = process.env.WEKNORA_KB_IDS ?? local.WEKNORA_KB_IDS
   const whitelist = raw?.trim() ? raw.split(',').map(x => x.trim()) : undefined
   if (whitelist && kbIds.some(id => !whitelist.includes(id))) failure('configuration_error', '学习知识库超出配置的授权范围。')
@@ -91,7 +92,7 @@ export function createKnowledgeService(options: Options) {
   const executeQuery = options.execute || ((q, signal) => pythonQuery(q, key, kbIds, signal))
   return {
     kbIds,
-    async execute(input: Query, signal?: AbortSignal): Promise<Result> {
+    async execute(input: unknown, signal?: AbortSignal): Promise<Result> {
       const query = validate(input, kbIds)
       let runId: string | undefined
       if (options.requestFile) {
@@ -110,7 +111,7 @@ export function createKnowledgeService(options: Options) {
         if (typeof item.id !== 'string' || !identifier.test(item.id) || typeof item.title !== 'string') failure('unavailable', '文档元信息无效。')
         if (query.tag && item.tag_id !== query.tag) failure('forbidden', '返回文档超出分类范围。')
       }
-      if (query.operation === 'documents') {
+      if (query.operation === 'documents' && options.issueMaterialLinks !== false) {
         mkdirSync(storeDir, {recursive:true, mode:0o700})
         for (const item of result.items!) {
           const token = randomBytes(24).toString('hex')
@@ -175,6 +176,11 @@ export function createKnowledgeService(options: Options) {
       return true
     },
   }
+}
+
+/** Read-only sandbox retrieval. The caller supplies the trusted per-owner subset of libraries. */
+export function sandboxKnowledgeService(ids: string[]) {
+  return createKnowledgeService({ ...config(ids), issueMaterialLinks: false })
 }
 
 export async function openKnowledgeRelay(workspace?: string, service = createKnowledgeService({...config(),evidenceFile:workspace ? join(workspace,'.weknora-evidence.jsonl') : undefined,requestFile:workspace ? join(workspace,'.learning-request.json') : undefined})) {

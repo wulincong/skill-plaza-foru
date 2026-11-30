@@ -7,7 +7,7 @@ type Region = { level: string; name?: string; province?: string }
 type Industry = { id: string; name: string }
 const catalogFile = new URL('../../.agents/skills/talent-data-query/data/position-catalog.json', import.meta.url)
 const catalog: Industry[] = JSON.parse(readFileSync(catalogFile, 'utf8')).industries
-const metrics = new Set(Object.values(SECTION_METRICS).flat())
+const reportMetrics = Object.values(SECTION_METRICS).flat()
 export interface WechatScope {
   region?: Region
   industries: Industry[]
@@ -39,7 +39,7 @@ export function wechatScope(text: string): WechatScope {
   return { region, industries, allIndustries }
 }
 
-export function validateTalentScope(scope: WechatScope | undefined, command: string, call: { args?: unknown; request?: unknown }): boolean {
+export function validateTalentScope(scope: WechatScope | undefined, command: string, call: { args?: unknown; request?: unknown }, allowedMetrics: readonly string[] = reportMetrics): boolean {
   if (!scope?.region) return false
   if (command === 'resolve') {
     const args = call.args
@@ -48,7 +48,7 @@ export function validateTalentScope(scope: WechatScope | undefined, command: str
     return args[1] === 'industry' && scope.industries.some(i => i.name === args[3])
   }
   const req = validateRequest(call.request)
-  if (req.output.previewRows || req.output.exports.length || !req.metrics.every((m: string) => metrics.has(m))) return false
+  if (req.output.previewRows || req.output.exports.length || !req.metrics.every((m: string) => allowedMetrics.includes(m))) return false
   const allowed = scope.region
   return req.cohorts.every(({ filters }: { filters: { region: Region; industries: { id: string }[] } }) => {
     const region = filters.region

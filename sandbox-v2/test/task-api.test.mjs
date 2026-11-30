@@ -513,3 +513,33 @@ test('终止已保存的任务会解除检查点引用并回收文件', async t 
   assert.equal(store.get('test:A',task.id).checkpoint,null)
   await assert.rejects(readFile(marker), { code:'ENOENT' })
 })
+
+test('所有者显式发布单份网页，可匿名读取其资产，撤回使原链接失效', async t => {
+  const { store, base, dir } = await setup(t)
+  const created = await fetch(base + '/tasks', { method: 'POST', headers: as(TOKEN_A), body: JSON.stringify({ requestText: TEXT }) })
+  assert.equal(created.status, 202)
+  const task = await deliver(store, dir)
+  const taskUrl = base + '/tasks/' + task.id
+  const manage = taskUrl + '/publications/0'
+  const manageAs = (method, token) => fetch(manage, { method, headers: as(token) })
+  assert.deepEqual(await (await manageAs('GET', TOKEN_A)).json(), { path: null })
+  for (const method of ['GET', 'POST', 'DELETE']) assert.equal((await manageAs(method, TOKEN_B)).status, 404)
+  assert.equal((await fetch(manage, { method: 'POST' })).status, 401)
+  assert.equal((await fetch(taskUrl + '/publications/1', { method: 'POST', headers: as(TOKEN_A) })).status, 404)
+  const published = await (await manageAs('POST', TOKEN_A)).json()
+  assert.match(published.path, /\/published\/[0-9a-f]{48}\/$/)
+  assert.deepEqual(await (await manageAs('POST', TOKEN_A)).json(), published)
+  const page = new URL(published.path, base).href
+  const html = await fetch(page)
+  assert.equal(html.status, 200)
+  assert.match(html.headers['cache-control'], /no-store/)
+  assert.match(html.text, /page_01\.png/)
+  assert.equal((await fetch(page + 'assets/page_01.png', { headers: { origin: 'null' } })).status, 200)
+  assert.equal((await fetch(page + 'files/0.zip')).status, 404)
+  assert.equal((await fetch(taskUrl + '/downloads/0')).status, 401)
+  assert.equal((await fetch(taskUrl + '/downloads/0', { headers: as(TOKEN_A) })).status, 200)
+  assert.deepEqual(await (await manageAs('DELETE', TOKEN_A)).json(), { path: null })
+  assert.equal((await fetch(page)).status, 404)
+  assert.equal((await fetch(page + 'assets/page_01.png')).status, 404)
+  assert.notEqual((await (await manageAs('POST', TOKEN_A)).json()).path, published.path)
+})

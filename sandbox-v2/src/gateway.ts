@@ -16,6 +16,7 @@ import { createServer as createHttpServer, type IncomingMessage, type ServerResp
 import { connect, createServer, type Server, type Socket } from 'node:net'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
+import { CapabilityError, queryKnowledge, queryWeb, type TaskCapabilities } from './shared-capabilities.ts'
 import { SandboxError } from './errors.ts'
 import { validateTalentScope, type WechatScope } from './wechat-scope.ts'
 
@@ -59,7 +60,7 @@ export interface GatewayGrant {
 export interface GatewayAuditEntry {
   at: string
   runId: string
-  kind: 'model' | 'talent' | 'access'
+  kind: 'model' | 'talent' | 'web' | 'knowledge' | 'access'
   route: string
   status: number
   ms: number
@@ -79,6 +80,8 @@ export interface GatewayOptions {
 }
 
 interface Grant {
+  capabilities: TaskCapabilities
+  calls: { web: number; knowledge: number }
   scope?: WechatScope
   cancellation: AbortController
   expiry: NodeJS.Timeout
@@ -138,11 +141,11 @@ export class Gateway {
     return this.port
   }
 
-  authorize(runId: string, scope?: WechatScope): GatewayGrant {
+  authorize(runId: string, scope?: WechatScope, capabilities: TaskCapabilities = { talent: true, web: false, knowledge: false }): GatewayGrant {
     const token = randomBytes(32).toString('hex')
     const expiry = setTimeout(() => this.revokeToken(token), this.limits.grantLifetimeMs)
     expiry.unref()
-    this.grants.set(token, { token, runId, scope, expiry, cancellation: new AbortController(), model: 0, talent: { resolve: 0, plan: 0, query: 0 } })
+    this.grants.set(token, { token, runId, scope, capabilities: { ...capabilities, metrics: capabilities.metrics?.slice() }, calls: { web: 0, knowledge: 0 }, expiry, cancellation: new AbortController(), model: 0, talent: { resolve: 0, plan: 0, query: 0 } })
     return { token, runId }
   }
 
@@ -264,11 +267,34 @@ export class Gateway {
     const talent = /^\/talent\/(resolve|plan|query)$/.exec(path)
     try {
       if (req.method === 'POST' && path === '/v1/chat/completions') await this.forwardModel(req, res, grant, context('model'))
-      else if (req.method === 'POST' && talent) await this.runTalent(req, res, grant, context('talent'), talent[1] as TalentCommand)
+      else if (req.method === 'POST' && talent) {
+        if (!grant.capabilities.talent) this.json(res, context('talent'), 403, { ok: false, code: 'FORBIDDEN', message: '本任务未获数据库查询授权' })
+        else await this.runTalent(req, res, grant, context('talent'), talent[1] as TalentCommand)
+      } else if (req.method === 'POST' && ['/web/search', '/web/fetch', '/knowledge/query'].includes(path)) {
+        const kind = path.startsWith('/web/') ? 'web' : 'knowledge'
+        const audit = context(kind)
+        if (!grant.capabilities[kind]) return this.json(res, audit, 403, { ok: false, error: '本任务未获该工具授权' })
+        const body = await readAll(req, 16 * 1024)
+        audit.requestBytes = body.length
+        const input = JSON.parse(body.toString('utf8'))
+        if (!input || typeof input !== 'object' || Array.isArray(input)) throw new CapabilityError(400, '请求体应为对象')
+        if (grant.calls[kind] >= 32) return this.json(res, audit, 429, { ok: false, error: '本次任务的工具调用额度已用完' })
+        grant.calls[kind]++
+        const signal = AbortSignal.any([grant.cancellation.signal, AbortSignal.timeout(60_000)])
+        try {
+          const data = kind === 'web' ? await queryWeb(path.slice(5), input, signal) : await queryKnowledge(grant.capabilities.ownerId, input, signal)
+          signal.throwIfAborted()
+          this.json(res, audit, 200, data)
+        } catch (error) {
+          const status = error instanceof CapabilityError ? error.status : 502
+          this.json(res, audit, status, { ok: false, error: error instanceof CapabilityError ? error.message : '外部工具调用中断或失败' })
+        }
+      }
       else if (req.method === 'GET' && path === '/v1/models') {
         this.json(res, context(), 200, { object: 'list', data: [{ id: this.model.modelId, object: 'model', owned_by: this.model.provider }] })
       } else this.json(res, context(), 404, { error: { type: 'not_found', message: '网关没有这个接口' } })
     } catch (error) {
+      if (error instanceof CapabilityError) { this.json(res, context(), error.status, { ok: false, error: error.message }); return }
       const tooLarge = error instanceof RangeError
       this.json(res, context(), tooLarge ? 413 : 400, { error: { type: tooLarge ? 'too_large' : 'bad_request', message: tooLarge ? '请求超过体积上限' : '请求不是有效的 JSON' } })
     }
@@ -340,7 +366,7 @@ export class Gateway {
     }
     let permitted: boolean
     try {
-      permitted = validateTalentScope(grant.scope, command, call)
+      permitted = validateTalentScope(grant.scope, command, call, grant.capabilities.metrics)
     } catch (error) {
       const message = error instanceof Error ? error.message.slice(0, 240) : '取数参数无效'
       this.json(res, context, 400, { ok: false, code: 'INVALID_REQUEST', message }, { command, reason: 'invalid_arguments' })

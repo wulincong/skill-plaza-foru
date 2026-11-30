@@ -7,6 +7,8 @@
  *   node scripts/web-search.mjs --fetch "https://..." [--max-chars 6000]
  * 输出 JSON；搜索失败/无结果 ok:false。
  */
+import { pathToFileURL } from 'node:url'
+
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
 const TIMEOUT_MS = 15_000
@@ -41,15 +43,15 @@ async function get(url, cookieJar) {
 }
 
 /** 带 cookie 引导的必应搜索：先访问首页取 cookie，可显著降低被降级为无关结果的概率 */
-async function bingHtml(query, count) {
+async function bingHtml(query, count, getPage) {
   const jar = []
   try {
-    await get('https://cn.bing.com/', jar)
+    await getPage('https://cn.bing.com/', jar)
   } catch {
     /* 首页失败不阻断搜索 */
   }
   const params = new URLSearchParams({ q: query, count: String(count), ensearch: '1', setmkt: 'zh-CN', setlang: 'zh-hans' })
-  return get(`https://cn.bing.com/search?${params}`, jar)
+  return getPage(`https://cn.bing.com/search?${params}`, jar)
 }
 
 function decodeEntities(s) {
@@ -97,9 +99,9 @@ function parseResults(html, limit) {
 }
 
 /** 360 搜索兜底：so.com 对自动化请求较宽容；link 重定向页里有明文真实地址 */
-async function so360(query, count) {
+async function so360(query, count, getPage) {
   const params = new URLSearchParams({ q: query, rn: String(Math.min(Math.max(1, count), MAX_COUNT)) })
-  const html = await get(`https://www.so.com/s?${params}`)
+  const html = await getPage(`https://www.so.com/s?${params}`)
   const blocks = []
   const re = /<h3\s+class="res-title"><a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>([\s\S]*?)(?=<h3\s+class="res-title"|$)/gi
   for (const m of html.matchAll(re)) {
@@ -110,7 +112,7 @@ async function so360(query, count) {
     let url = b.rawUrl
     if (/so\.com\/link\?m=/.test(url)) {
       try {
-        const page = await get(url)
+        const page = await getPage(url)
         const real = /window\.location\.replace\("([^"]+)"\)/.exec(page)?.[1]
           ?? /content="0;URL='([^']+)'"/.exec(page)?.[1]
         if (real) url = real
@@ -133,17 +135,17 @@ function looksRelevant(query, results) {
   return tokens.some((t) => hay.includes(t))
 }
 
-async function search(query, count) {
+export async function search(query, count, getPage = get) {
   const capped = Math.min(Math.max(1, count), MAX_COUNT)
   let results = []
   try {
-    results = parseResults(await bingHtml(query, capped), capped)
+    results = parseResults(await bingHtml(query, capped, getPage), capped)
   } catch {
     /* 必应失败转 360 */
   }
   if (!looksRelevant(query, results)) {
     try {
-      const alt = await so360(query, capped)
+      const alt = await so360(query, capped, getPage)
       if (alt.length) results = alt
     } catch {
       /* 360 也失败则交回必应结果（可能为空） */
@@ -170,6 +172,10 @@ async function fetchPage(url, maxChars) {
   if (!/text\/html|text\/plain|application\/(xhtml|xml)/.test(type)) throw new Error(`不支持的内容类型：${type.split(';')[0]}`)
   const buf = Buffer.from(await res.arrayBuffer())
   const raw = buf.subarray(0, MAX_FETCH_BYTES).toString('utf8')
+  return extractPage(raw, maxChars)
+}
+
+export function extractPage(raw, maxChars) {
   const title = stripTags(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(raw)?.[1] ?? '')
   const text = stripTags(
     raw
@@ -197,4 +203,4 @@ async function main() {
   }
 }
 
-main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()

@@ -116,6 +116,8 @@ async function detail(task: Task, deliveriesDir: string): Promise<Record<string,
       web: result.delivery.web,
       downloads: result.delivery.downloads,
       webPath: `${base}/web/`,
+      webPaths: Array.from({ length: result.delivery.web }, (_, index) => `${base}/pages/${index}/`),
+      downloadNames: names,
       downloadPaths: names.map((_name, index) => `${base}/downloads/${index}`),
     }
   }
@@ -157,6 +159,21 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
       subscriber.lastWrite = Date.now()
     }
     return events.at(-1)?.kind
+  }
+  async function servePage(req: IncomingMessage, res: ServerResponse, id: string, index: number, suffix: string | undefined, url: URL, ownerOnly: boolean) {
+    let path = suffix?.slice(1)
+    if (!path) {
+      try {
+        const metadata = JSON.parse(await readFile(join(options.deliveriesDir, id, 'metadata.json'), 'utf8')) as DeliveryMetadata
+        path = metadata.web[index].entry.split('/').map(encodeURIComponent).join('/')
+      } catch { return json(res, 404, { error: '网页不存在' }) }
+      if (!url.pathname.endsWith('/') || path.includes('/')) {
+        res.writeHead(302, { Location: url.pathname.replace(/\/?$/, '/') + path, 'Cache-Control': 'no-store' }).end()
+        return
+      }
+    }
+    req.url = `/p/${id}/${index}/${path}`
+    handleDelivery(req, res, options.deliveriesDir, ownerOnly ? 'private-static' : 'default', true)
   }
   const routes: [RegExp, Handler][] = [
     [/^\/tasks$/, async (who, req, res, url) => {
@@ -253,42 +270,29 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
       }
       json(res, 202, { task: await detail(task, options.deliveriesDir) })
     }],
-    [/^\/tasks\/([a-z0-9-]+)\/(web|downloads)(\/.*)?$/, async (who, req, res, _url, match) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        json(res, 405, { error: '不支持的请求方法' })
-        return
-      }
+    [/^\/tasks\/([a-z0-9-]+)\/publications\/(\d{1,6})$/, async (who, req, res, _url, match) => {
+      if (!['GET','POST','DELETE'].includes(req.method ?? '')) return json(res, 405, { error: '不支持的请求方法' })
       const task = store.get(who.ownerId, match[1])
-      if (!task) {
-        json(res, 404, { error: '任务不存在' })
+      const index = Number(match[2])
+      if (task?.status !== 'succeeded' || !task.result?.delivery || index >= task.result.delivery.web) return json(res, 404, { error: '网页不存在' })
+      const action = req.method === 'POST' ? 'publish' : req.method === 'DELETE' ? 'revoke' : 'read'
+      const token = store.publicationForOwner(who.ownerId, task.id, index, action)
+      json(res, 200, { path: token ? `${API_PREFIX}/published/${token}/` : null })
+    }],
+    [/^\/tasks\/([a-z0-9-]+)\/(web|pages\/\d{1,6}|downloads)(\/.*)?$/, async (who, req, res, url, match) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: '不支持的请求方法' })
+      const task = store.get(who.ownerId, match[1])
+      const delivery = task?.result?.delivery
+      if (!task) return json(res, 404, { error: '任务不存在' })
+      if (task.status !== 'succeeded' || !delivery) return json(res, 404, { error: '任务没有可读取的成品' })
+      if (match[2] === 'downloads') {
+        const index = (match[3] ?? '').slice(1)
+        if (!/^\d{1,6}$/.test(index)) return json(res, 404, { error: '文件不存在' })
+        req.url = `/api/deliveries/${delivery.id}/files/${index}`
+        handleDelivery(req, res, options.deliveriesDir, 'default', true)
         return
       }
-      const delivery = task.result?.delivery
-      if (task.status !== 'succeeded' || !delivery) {
-        json(res, 404, { error: '任务没有可读取的成品' })
-        return
-      }
-      let metadata: DeliveryMetadata
-      let internal: string
-      try {
-        metadata = JSON.parse(await readFile(join(options.deliveriesDir, delivery.id, 'metadata.json'), 'utf8')) as DeliveryMetadata
-        if (match[2] === 'web') {
-          /* 网页入口与相对资源都限定在这个任务的成品内 */
-          const relative = (match[3] ?? '').replace(/^\/+/, '') || metadata.web[0].entry
-          internal = `/p/${delivery.id}/0/${relative.split('/').map(encodeURIComponent).join('/')}`
-        } else {
-          const index = (match[3] ?? '').slice(1)
-          if (!/^\d{1,6}$/.test(index) || Number(index) >= metadata.files.length) throw new Error('download')
-          internal = `/api/deliveries/${delivery.id}/files/${index}`
-        }
-      } catch {
-        json(res, 404, { error: '成品不存在' })
-        return
-      }
-      /* 文件读取沿用现网的交付读取，路径校验与类型判定不另写一份。
-         公众号报告是纯图片页：用固定的 images-only 策略，页面保留站点来源，图片子请求才带得上登录态 */
-      req.url = internal
-      handleDelivery(req, res, options.deliveriesDir, match[2] === 'web' && task.skill === 'wechat-report' ? 'images-only' : 'default')
+      await servePage(req, res, delivery.id, match[2] === 'web' ? 0 : Number(match[2].slice(6)), match[3], url, true)
     }],
   ]
 
@@ -296,13 +300,21 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
     void (async () => {
       res.setHeader('X-Content-Type-Options', 'nosniff')
       res.setHeader('Referrer-Policy', 'no-referrer')
+      const url = new URL(req.url || '/', 'http://internal.invalid')
+      const published = /^\/published\/([a-f0-9]{48})(\/.*)?$/.exec(url.pathname.slice(API_PREFIX.length))
+      if (url.pathname.startsWith(API_PREFIX + '/') && published) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: '只允许读取网页' })
+        const page = store.publishedPage(published[1])
+        if (!page) return json(res, 404, { error: '分享不存在或已撤销' })
+        await servePage(req, res, page.delivery_id, page.web_index, published[2], url, false)
+        return
+      }
       const origin = req.headers.origin
       if (origin && !allowedOrigins.has(origin)) {
         res.setHeader('Cache-Control', 'no-store')
         json(res, 403, { error: '请求来源未获准访问' })
         return
       }
-      const url = new URL(req.url || '/', 'http://internal.invalid')
       if (url.pathname === `${API_PREFIX}/health` && req.method === 'GET') {
         const lease = store.lease()
         json(res, 200, { ok: true, service: 'plaza-sandbox-tasks', identitySources: options.sources.map((source) => source.name), worker: lease ? { heartbeatAt: lease.heartbeatAt } : null, tasks: store.counts() })

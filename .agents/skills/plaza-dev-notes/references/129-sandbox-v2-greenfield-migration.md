@@ -220,3 +220,11 @@ flowchart LR
 - [Docker 防火墙文档](https://docs.docker.com/engine/network/packet-filtering-firewalls/)。容器网络规则和 Docker 与宿主机防火墙的交互。
 - [Docker pause](https://docs.docker.com/reference/cli/docker/container/pause/) 和 [Docker unpause](https://docs.docker.com/reference/cli/docker/container/unpause/)。冻结和恢复的粒度是整个容器。
 - [PostgreSQL SELECT 锁定子句](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE)。队列多消费者使用 `SKIP LOCKED` 的语义。
+
+## 2026-11-30 共用外部工具和作品发布
+
+任务宿主将一组能力随短期授权绑定到 runId 和所有者。沙箱继续使用 runsc、只读根和 none 网络。公网读取、业务数据库与知识库都经过任务中继，网关按能力校验和记录操作。按用户配置的 PLAZA_TASK_KB_GRANTS 取值是所有者到库 ID 数组的 JSON 映射，可显式用星号登记公共库。未配置的账户没有私有知识库范围。WeKnora 的上游密钥由宿主受限配置持有，检索原文时不签发长期下载链接。网页下载只读取公开 HTTP(S) 文本，逐跳核对 DNS 解析结果，再用同一个已核对地址连接。技能侧入口见 sandbox-v2/runtime/shared-tools.mjs:2，宿主查询见 sandbox-v2/src/shared-capabilities.ts:42、sandbox-v2/src/shared-capabilities.ts:66 和 sandbox-v2/bin/public-page.py:33。
+
+所有者在任务成功后对每份网页单独发布。GET、POST、DELETE /tasks/:id/publications/:index 分别查询、发布、撤销，返回 path 或 null。匿名链接只读该页及登记资源，原下载仍要求所有者身份；撤销后旧链接与资源同时失效，再发布产生新令牌。任务内页面与文件按编号寻址。实现见 sandbox-v2/src/task-api.ts:273 和 sandbox-v2/src/task-store.ts:616。当前由本机任务 API 读取同一私有成品库。独立作品读服务与异机恢复仍按后续计划验收。
+
+独立实测使用两种本机测试身份。真实断网 runsc 经授信中继查到 3 条公开检索结果、读到公开网页、完成广东省人工智能产业岗位库实时查询（4 个数据工件），在授权库核对《人工智能技术应用专业教学标准（高等职业教育专科）》命中与首批 5 个原文分块；未授权测试身份及越库访问均为 403，运行结束后容器和工作卷均已回收。发布和撤回、私有下载、重复发布以及重新发布的回归用例在 sandbox-v2/test/task-api.test.mjs。业务提交至成品的验收另记，以上网关结果仅证明能力调用链。

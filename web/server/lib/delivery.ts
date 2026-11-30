@@ -201,16 +201,16 @@ const mime: Record<string, string> = {
 function notFound(res: ServerResponse) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('交付资源不存在') }
 
 /** Fixed policy names: a caller cannot assemble its own CSP, so scripts and same-origin are never both granted. */
-export type DeliveryPolicy = 'default' | 'images-only'
+export type DeliveryPolicy = 'default' | 'images-only' | 'private-static'
 /** Pure-image pages (WeChat report): no scripts at all, so the document may keep the site origin
  * and its subresources carry the same-site login. Images come from the same origin only. */
 const IMAGES_ONLY_CSP = "sandbox allow-same-origin; default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'"
 
 /** Handles only /p and /api/deliveries. Sandboxed documents get an opaque origin unless the page is images-only. */
-export function handleDelivery(req: IncomingMessage, res: ServerResponse, store: string, policy: DeliveryPolicy = 'default'): boolean {
+export function handleDelivery(req: IncomingMessage, res: ServerResponse, store: string, policy: DeliveryPolicy = 'default', noStore = false): boolean {
   const rawPath = (req.url || '/').split('?')[0]
   if (!rawPath.startsWith('/p/') && !rawPath.startsWith('/api/deliveries/')) return false
-  if (policy !== 'default' && policy !== 'images-only') throw new Error('policy')
+  if (!['default','images-only','private-static'].includes(policy)) throw new Error('policy')
   try {
     if (!['GET', 'HEAD'].includes(req.method || '')) { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return true }
     const path = decodeURIComponent(rawPath)
@@ -222,7 +222,7 @@ export function handleDelivery(req: IncomingMessage, res: ServerResponse, store:
     if (!ID.test(id)) throw new Error('id')
     const root = join(store, id)
     const metadata: Metadata = JSON.parse(readFileSync(join(root, 'metadata.json'), 'utf8'))
-    let file: string, headers: Record<string, string> = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600', 'Referrer-Policy': 'no-referrer' }
+    let file: string, headers: Record<string, string> = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': noStore ? 'private, no-store' : 'private, max-age=3600', 'Referrer-Policy': 'no-referrer' }
     if (match) {
       const item = metadata.web[Number(index)]
       if (!item) throw new Error('web')
@@ -236,9 +236,10 @@ export function handleDelivery(req: IncomingMessage, res: ServerResponse, store:
       file = checkedPath(root, `web/${index}/${requested}`)
       const host = req.headers.host
       const connectSource = host && cspHost.test(host) ? `${host}/p/` : "'none'"
-      if (policy === 'images-only') {
+      if (policy === 'images-only' || policy === 'private-static') {
         // The page has no scripts, so it keeps the site origin and image requests carry the login cookie.
-        headers = { ...headers, 'Content-Security-Policy': IMAGES_ONLY_CSP }
+        headers = { ...headers, 'Content-Security-Policy': policy === 'images-only' ? IMAGES_ONLY_CSP :
+          "sandbox allow-same-origin; default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'" }
       } else {
         // No same-origin permission, popups, forms, workers, or app API connections.
         // The proxy preserves Host. A scheme-less CSP source follows the page's scheme.

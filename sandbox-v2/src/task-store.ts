@@ -213,6 +213,13 @@ CREATE TABLE IF NOT EXISTS task_event (
   payload TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS task_event_task ON task_event(task_id, seq);
+CREATE TABLE IF NOT EXISTS task_publication (
+  task_id TEXT NOT NULL REFERENCES task(id),
+  web_index INTEGER NOT NULL,
+  delivery_id TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  PRIMARY KEY (task_id, web_index)
+);
 CREATE TABLE IF NOT EXISTS dispatch_hold (id INTEGER PRIMARY KEY CHECK (id=1));
 CREATE TABLE IF NOT EXISTS worker_lease (
   id INTEGER PRIMARY KEY CHECK(id=1),
@@ -603,6 +610,30 @@ export class TaskStore {
       this.event(row.id, cancelled ? 'task.cancelled' : 'task.interrupted', { error })
       return this.toTask(this.row(row.id)!)
     })
+  }
+
+  /** Pin a share link to one immutable webpage. Repeated owner requests return the same link. */
+  publicationForOwner(ownerId: string, taskId: string, index: number, action: 'read' | 'publish' | 'revoke'): string | null {
+    return this.transaction(() => {
+      const task = this.get(ownerId, taskId)
+      const delivery = task?.result?.delivery
+      if (task?.status !== 'succeeded' || !delivery || !Number.isSafeInteger(index) || index < 0 || index >= delivery.web) return null
+      if (action === 'revoke') {
+        this.db.prepare('DELETE FROM task_publication WHERE task_id=? AND web_index=?').run(taskId, index)
+        return null
+      }
+      if (action === 'publish') {
+        this.db.prepare(`INSERT INTO task_publication (task_id,web_index,delivery_id,token) VALUES (?,?,?,?)
+          ON CONFLICT(task_id,web_index) DO UPDATE SET delivery_id=excluded.delivery_id,token=excluded.token
+          WHERE task_publication.delivery_id<>excluded.delivery_id`).run(taskId, index, delivery.id, randomBytes(24).toString('hex'))
+      }
+      const row = this.db.prepare('SELECT token FROM task_publication WHERE task_id=? AND web_index=? AND delivery_id=?').get(taskId, index, delivery.id)
+      return row ? String(row.token) : null
+    })
+  }
+
+  publishedPage(token: string): { delivery_id: string; web_index: number } | undefined {
+    return this.db.prepare('SELECT delivery_id,web_index FROM task_publication WHERE token=?').get(token) as { delivery_id: string; web_index: number } | undefined
   }
 
   active(): Task[] {
