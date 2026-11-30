@@ -3,6 +3,9 @@
    任一步失败都先留存已取得的阶段成果，再销毁沙箱并写下失败回执；
    长期凭据只出现在网关与共享查询工具内部，不进入沙箱，也不进入运行记录。 */
 
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { readWechatDelivery } from '../../web/server/lib/wechatDelivery.ts'
 import { randomBytes } from 'node:crypto'
 import { chmod, copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -241,17 +244,16 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     }
     collected.push(...await collectRecords(sandbox, recordsDir, paths))
     result.recordFiles = collected.map((file) => relative(recordsDir, file.path))
-    const declared = await sandbox.readWorkFile('delivery.json')
-    if (!declared || result.sandbox?.piExitStatus !== 0) return
-    let manifest: unknown
-    try {
-      manifest = JSON.parse(declared.toString('utf8'))
-    } catch {
-      errors.push('delivery.json 不是有效的 JSON')
-      return
-    }
-    const delivery = await collectDelivery(sandbox, deliveries, manifest)
-    const list = manifest as { web?: unknown[]; files?: unknown[] }
+    if (result.sandbox?.piExitStatus !== 0 || !turn.settled) return
+    const list = readWechatDelivery(recordsDir, startedAt.getTime())
+    if (!list) return
+    const script = fileURLToPath(new URL('../bin/verify-wechat-files.py', import.meta.url))
+    const delivery = await collectDelivery(sandbox, deliveries, list, async (staging) => {
+      const output = join(staging, 'wechat-report/output/public')
+      await promisify(execFile)('python3', ['-I', script, recordsDir, join(output, 'site'), join(output, 'report.zip')], {
+        timeout: 30_000, maxBuffer: 64 * 1024,
+      })
+    })
     result.delivery = { id: delivery.id, directory: delivery.directory, bytes: delivery.bytes, files: delivery.files.length, web: list.web?.length ?? 0, downloads: list.files?.length ?? 0 }
     collected.push(...delivery.files)
     lap('collect')

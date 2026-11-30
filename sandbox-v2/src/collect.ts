@@ -89,7 +89,9 @@ async function indexDirectory(folder: string): Promise<StoredFile[]> {
 }
 
 /* 沙箱处于冻结状态时调用：manifest 来自 /work/delivery.json，交付范围完全由它声明 */
-export async function collectDelivery(handle: SandboxHandle, store: string, manifest: unknown): Promise<CollectedDelivery> {
+export async function collectDelivery(
+  handle: SandboxHandle, store: string, manifest: unknown, verifyStaging?: (staging: string) => Promise<void>,
+): Promise<CollectedDelivery> {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new SandboxError('VERIFY_FAILED', 'delivery.json 必须是对象')
   const declared = manifest as { web?: { directory?: unknown }[]; files?: { path?: unknown }[] }
   const staging = await mkdtemp(join(store, '.staging-'))
@@ -97,6 +99,7 @@ export async function collectDelivery(handle: SandboxHandle, store: string, mani
     const budget = { bytes: 0, count: 0, limit: MAX_TOTAL_BYTES }
     for (const item of declared.web ?? []) await extract(handle, staging, declaredPath(item.directory), budget)
     for (const item of declared.files ?? []) await extract(handle, staging, declaredPath(item.path), budget)
+    if (verifyStaging) await verifyStaging(staging)
     const links = publishDelivery(staging, manifest as never, store, 'http://127.0.0.1')
     const url = links.webLinks?.[0]?.url ?? links.downloads?.[0]?.url
     const id = url && /^\/(?:p|api\/deliveries)\/([a-f0-9]{32})\//.exec(new URL(url).pathname)?.[1]

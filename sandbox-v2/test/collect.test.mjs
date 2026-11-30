@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import test from 'node:test'
@@ -41,4 +41,21 @@ test('冻结视图的网页、独立下载和 Pi 会话保留各自的归档根'
   const records = await collectRecords(handle, directory, ['.pi-sessions'])
   assert.deepEqual(records.map((file) => file.path), [join(directory, session)])
   assert.equal(await readFile(records[0].path, 'utf8'), '{}\n')
+})
+
+test('业务校验失败时不注册交付或留下暂存目录', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'plaza-gate-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const store = join(root, 'private')
+  await mkdir(store)
+  await writeFile(join(root, 'report.zip'), 'fixture')
+  const handle = {
+    exportWork: () => execFileSync('tar', ['--format=ustar', '-C', root, '-cf', '-', 'report.zip']),
+  }
+  await assert.rejects(collectDelivery(handle, store, { files: [{ name: '图片包', path: 'report.zip' }] },
+    async (staging) => {
+      assert.equal(await readFile(join(staging, 'report.zip'), 'utf8'), 'fixture')
+      throw new Error('图片包与清单不符')
+    }), /图片包与清单不符/)
+  assert.deepEqual(await readdir(store), [])
 })
