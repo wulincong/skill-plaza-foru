@@ -223,8 +223,6 @@ export class SandboxHandle {
   readonly inspect: ContainerInspect
   readonly rpc: PiRpcChannel
   readonly done: Promise<SandboxResult>
-  /** Pi 进程结束（标准输出关闭）时兑现；保活的容器此时仍在运行 */
-  readonly piExited: Promise<{ at: Date; exitStatus: number | null }>
   readonly startedAt: Date
   session: { sessionId: string; sessionFile: string } | null = null
   attestation: { uid: string; kernel: string; nodeVersion: string } | null = null
@@ -260,7 +258,6 @@ export class SandboxHandle {
       void this.terminate('protocol-error')
     }
     void this.drainStderr()
-    this.piExited = this.rpc.closed.then(() => this.readExitStatus())
     this.done = this.watch()
   }
 
@@ -412,9 +409,9 @@ export class SandboxHandle {
   }
 
   /* 有序结束：关闭 Pi 的 stdin，等它写完会话自行退出；宽限后仍在运行则强制停止 */
-  /* Pi 的真实退出状态由入口脚本写在 stderr 的最后一行；输出流关闭后稍等它到达 */
-  private async readExitStatus(): Promise<{ at: Date; exitStatus: number | null }> {
-    const until = Date.now() + 5000
+  /* 业务入口等待 Pi 结束后写出状态，并继续保活。Docker attach 此时仍然打开。 */
+  async waitForPiExit(timeoutMs: number): Promise<{ at: Date; exitStatus: number | null }> {
+    const until = Date.now() + timeoutMs
     for (;;) {
       const found = /PLAZA_PI_EXIT ([0-9]{1,3})\s*$/m.exec(this.stderrTail())
       if (found) return { at: new Date(), exitStatus: Number(found[1]) }

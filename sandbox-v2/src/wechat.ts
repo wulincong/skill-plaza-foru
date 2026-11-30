@@ -4,20 +4,23 @@
    长期凭据只出现在网关与共享查询工具内部，不进入沙箱，也不进入运行记录。 */
 
 import { randomBytes } from 'node:crypto'
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { reportRevisionRequested, reportRuntimeHint, reportTurnIntent } from '../../web/server/lib/reportFollowThrough.ts'
 import { openBridge, relayUrl, type Bridge } from './bridge.ts'
 import { collectDelivery, collectRecords, verifyStored, type StoredFile } from './collect.ts'
+import { isNotFound } from './docker.ts'
 import { errorMessage } from './errors.ts'
 import { Gateway, type GatewayAuditEntry, type GatewayLimits } from './gateway.ts'
 import type { RpcEvent } from './pi-rpc.ts'
 import { loadImageLock, SandboxWorker, type SandboxHandle } from './sandbox.ts'
 import { readReportModelSettings } from './settings.ts'
 import { TURN_INPUT_TARGET, type SandboxLimits } from './spec.ts'
+import { readTar } from './tar.ts'
 
-export const WECHAT_IMAGE_LOCK_FILE = new URL('../wechat-image.lock.json', import.meta.url)
+export const WECHAT_IMAGE_LOCK_FILE = fileURLToPath(new URL('../wechat-image.lock.json', import.meta.url))
 /* 技能在镜像里的安装目录，运行提示里的命令指向它 */
 export const WECHAT_INSTALLED = '/opt/plaza/.agents/skills/wechat-report'
 export const WECHAT_LIMITS: SandboxLimits = {
@@ -94,8 +97,6 @@ export interface WechatRunResult {
   timingsMs: Record<string, number>
 }
 
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
 /* 事件只留取证需要的字段，不保存工具输出与消息正文 */
 function compact(event: RpcEvent): RpcEvent {
   const type = String(event.type ?? '')
@@ -112,10 +113,13 @@ function compact(event: RpcEvent): RpcEvent {
   return { type }
 }
 
-/* 路径存在且不是空目录：归档清单以末段名为根，空目录只会列出它自己 */
+/* 单个普通文件的归档也只有一项，通过条目类型与空目录区分。 */
 async function present(handle: SandboxHandle, path: string): Promise<boolean> {
-  const listing = await handle.listWork(path).catch(() => [])
-  return listing.length > 0 && !(listing.length === 1 && listing[0] === basename(path))
+  const archive = await handle.exportWork(path).catch((error) => {
+    if (isNotFound(error)) return null
+    throw error
+  })
+  return archive !== null && readTar(archive).some((entry) => entry.type === 'file')
 }
 
 export async function runWechatReport(options: WechatRunOptions): Promise<WechatRunResult> {
@@ -175,12 +179,14 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
   await writeFile(turnFile, `${JSON.stringify({
     schema: 'plaza-report-turn/1',
     runId,
-    startedAt: startedAt.toISOString(),
+    startedAt: startedAt.getTime(),
     enabled: true,
     revision: reportRevisionRequested(requestText),
     requestText: requestText.slice(0, 12000),
-  })}\n`, { mode: 0o644 })
+  })}\n`, { mode: 0o600 })
   await copyFile(turnFile, join(recordsDir, 'report-turn.json'))
+  // 宿主父目录为 0700。单独挂入容器的文件须能由固定的 UID 65532 读取。
+  await chmod(turnFile, 0o444)
   result.prompt = `/skill:wechat-report ${requestText}${reportRuntimeHint(WECHAT_INSTALLED, '/work', false)}`
 
   /* 2. 宿主网关：本次运行的短期授权 */
@@ -216,8 +222,9 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
   const quiesce = async (waitMs: number) => {
     if (!sandbox) return
     if (sandbox.rpc.isOpen) sandbox.rpc.end()
-    const exited = await Promise.race([sandbox.piExited, delay(waitMs).then(() => null)])
-    if (result.sandbox) result.sandbox.piExitStatus = exited?.exitStatus ?? null
+    const exited = await sandbox.waitForPiExit(waitMs)
+    if (result.sandbox) result.sandbox.piExitStatus = exited.exitStatus
+    if (exited.exitStatus !== 0) errors.push('Pi 未确认正常退出，本轮仅保留诊断记录')
     await sandbox.freeze()
     frozen = true
     lap('quiesce')
@@ -230,12 +237,12 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     for (const path of ['.pi-sessions', ...RECORD_FILES]) if (await present(sandbox, path)) paths.push(path)
     /* 查询工件逐个取：保留结果、清单与摘要，不带体积很大的内部 SQL 证据 */
     for (const name of await sandbox.listWork('wechat-report/data').catch(() => [])) {
-      if (name.includes('/') && !name.endsWith('/evidence.json')) paths.push(`wechat-report/${name}`)
+      if (name.startsWith('data/tq-') && ['result.json', 'manifest.json', 'summary.md'].includes(basename(name))) paths.push(`wechat-report/${name}`)
     }
     collected.push(...await collectRecords(sandbox, recordsDir, paths))
-    result.recordFiles = paths.slice()
+    result.recordFiles = collected.map((file) => relative(recordsDir, file.path))
     const declared = await sandbox.readWorkFile('delivery.json')
-    if (!declared) return
+    if (!declared || result.sandbox?.piExitStatus !== 0) return
     let manifest: unknown
     try {
       manifest = JSON.parse(declared.toString('utf8'))
@@ -375,7 +382,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
 
   /* 9. 回读：容器销毁后逐个核对留存文件的字节 */
   const audit: GatewayAuditEntry[] = gateway.auditFor(runId)
-  const talent = audit.filter((entry) => entry.kind === 'talent').map((entry) => ({ route: entry.route, status: entry.status, ms: entry.ms, ...(entry.detail ?? {}) }))
+  const talent: Record<string, unknown>[] = audit.filter((entry) => entry.kind === 'talent').map((entry) => ({ route: entry.route, status: entry.status, ms: entry.ms, ...(entry.detail ?? {}) }))
   result.gateway = {
     modelRequests: audit.filter((entry) => entry.kind === 'model' && entry.status === 200).length,
     talentQueries: talent.filter((entry) => entry.command === 'query' && entry.exitCode === 0).length,
@@ -385,7 +392,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
   await gateway.close().catch(() => undefined)
   if (collected.length) result.readback = await verifyStored(collected)
 
-  const kept = Boolean(result.readback) && result.readback.mismatches.length === 0
+  const kept = result.readback?.mismatches.length === 0
   if (errors.length) result.outcome = 'failed'
   else if (result.delivery && kept) result.outcome = 'delivered'
   else if (!turn.settled) result.outcome = 'timeout'

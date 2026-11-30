@@ -209,7 +209,6 @@ async function main(): Promise<number> {
 }
 
 if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
-  process.noWarnings = true
   main().then(
     (code) => {
       process.exitCode = code

@@ -119,6 +119,27 @@ test('连接销毁后不能再写', async () => {
   await assert.rejects(streams.write(Buffer.from('y')), /attach 连接已关闭/)
 })
 
+test('大报文分多批传输时，每批等待当前的排水事件，断开也会唤醒等待者', async () => {
+  const socket = new FakeSocket()
+  const streams = new AttachedStreams(socket, Buffer.alloc(0), 10)
+  for (const message of ['first', 'second']) {
+    socket.writableLength = 11
+    const finished = streams.drained()
+    assert.equal(streams.drained(), finished)
+    const writing = streams.write(Buffer.from(message))
+    assert.equal(socket.listenerCount('drain'), 1)
+    socket.writableLength = 0
+    socket.emit('drain')
+    await Promise.all([finished, writing])
+    assert.equal(socket.written.at(-1).toString(), message)
+  }
+  socket.writableLength = 11
+  const writing = streams.write(Buffer.from('closed'))
+  socket.destroy()
+  await assert.rejects(writing, /attach 连接已关闭/)
+  assert.equal(socket.listenerCount('drain'), 0)
+})
+
 test('未知帧类型视为协议错误并断开，不抛出无人接住的错误', async () => {
   const socket = new FakeSocket()
   const streams = new AttachedStreams(socket, Buffer.concat([frame(1, 'ok'), frame(7, 'bad'), frame(1, 'after')]))

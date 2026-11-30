@@ -1,7 +1,7 @@
 {
   "name": "plaza-sandbox-wechat",
   "tag": "plaza-sandbox-wechat:0.87.1",
-  "id": "sha256:004bb3f0b844626176e8d92bca3fed1629ed5e4bc592010142c32fcf9cb88ae6",
+  "id": "sha256:10526a07c80db2a45c9baf795dff1c33d4ef8ac9ff62ebbf984963bdeca76704",
   "repoDigest": null,
   "piVersion": "0.87.1",
   "piIntegrity": "sha512-m8ArJUtVcQMSe1lLE/Ei7vX/JV7O39sWmWBsXV2NOU70F0qCp8GubA24pT3LnwTmM6LL2xV80/h6sQg85n69ew==",
@@ -30,12 +30,12 @@
     "sha256:516512d8d68a7c69148ed77fec7b4d825b21808324828606b314f7de3c70cabd",
     "sha256:a8456de63e809e72363ff6f2a6213736be8c34a098051f176ea90676e5947c87",
     "sha256:e43850006b45388f067b57c5a0d85e7fd8ce333d4a07297f3ae8b8f297115e2e",
-    "sha256:d209682b335ed86e8a1b276c99f5ec8adc67f33e49cc3bd78c4b2962ad2f0dd3",
-    "sha256:bed7eb87b059ec74e38044ad94736a165fa1ddecaf44d7dc3e16934963ef3a8f",
-    "sha256:0e130a80fa9509dcceefa69b37a6149836cca6b29861aac89a9b5d1661264d79",
-    "sha256:2ab97436ab315d8e29271184b62da8d1ed36b7598b747387ef6c104502587095",
-    "sha256:5092e0a28c31b8bddc0ce73e932b6ed0278fdc7445d8b285ce3db4f34bfa7e71",
-    "sha256:c2929415d2da20c95f7d4c5976416f9418d781abb142ee2ecb281a12588e5438"
+    "sha256:bcd89213b726202bee2ef9ce17f671e45f49e16460710ea4d150eb5f6a0e2f46",
+    "sha256:8be5c5f93ac86f87554ef49e26f720e848a82b3bf29565e1d61433a75b34b627",
+    "sha256:fe8e52444de72b0ac2bb9f836b8f4f26326fe5e7eb7503415e3e066e89bbce14",
+    "sha256:d2066bcc3c1ff175cc404a35f26ba8691257799d945b4ab0913d9842822c7882",
+    "sha256:e61eec809c8f9768b15421f9dc671c9329672f879639d3446ea79c05fd00c37a",
+    "sha256:f5486caaae82f5a8a128c621df788e730481e3d5fa92a779c3681d6a25eac37e"
   ],
   "profile": "wechat-report",
   "parent": {
@@ -43,7 +43,7 @@
     "layers": 11
   },
   "source": {
-    "commit": "14c5cbf8687e9a5d4cbf390bed8cf4b616f0b7d1",
+    "commit": "62e75e2a5a49347b96ab894c547ecac9a0b3f856",
     "files": 95
   },
   "packages": {

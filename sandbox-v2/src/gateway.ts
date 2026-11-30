@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { connect, createServer, type Server, type Socket } from 'node:net'
 import { Readable } from 'node:stream'
+import type { ReadableStream } from 'node:stream/web'
 import { SandboxError } from './errors.ts'
 
 export interface GatewayLimits {

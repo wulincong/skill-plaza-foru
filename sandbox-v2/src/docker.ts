@@ -212,7 +212,7 @@ export class AttachedStreams {
   private pending = Buffer.alloc(0)
   private paused = false
   private resolveClosed: () => void = () => {}
-  private readonly drained: Promise<void>
+  private drainWaiter: Promise<void> | null = null
   private readonly maxWriteBuffer: number
 
   constructor(socket: import('node:net').Socket, head: Buffer, maxWriteBuffer = 1024 * 1024) {
@@ -225,7 +225,6 @@ export class AttachedStreams {
         resolve()
       }
     })
-    this.drained = new Promise((resolve) => socket.once('drain', resolve))
     socket.on('data', (chunk: Buffer) => this.demux(chunk))
     if (head.length) this.demux(head)
     socket.on('error', () => {})
@@ -285,12 +284,24 @@ export class AttachedStreams {
 
   drained(): Promise<void> {
     if (!this.backlogged || this.socket.destroyed) return Promise.resolve()
-    return new Promise((resolve) => this.socket.once('drain', () => resolve()))
+    if (!this.drainWaiter) {
+      this.drainWaiter = new Promise<void>((resolve) => {
+        const finish = () => {
+          this.socket.off('drain', finish)
+          this.socket.off('close', finish)
+          this.drainWaiter = null
+          resolve()
+        }
+        this.socket.once('drain', finish)
+        this.socket.once('close', finish)
+      })
+    }
+    return this.drainWaiter
   }
 
   async write(data: Buffer): Promise<void> {
     if (!this.writable) throw new SandboxError('RPC_CLOSED', 'attach 连接已关闭，无法再向 Pi 写入')
-    if (this.socket.writableLength > this.maxWriteBuffer) await Promise.race([this.drained, this.closed])
+    if (this.backlogged) await this.drained()
     if (!this.writable) throw new SandboxError('RPC_CLOSED', 'attach 连接已关闭，无法再向 Pi 写入')
     this.socket.write(data)
   }
