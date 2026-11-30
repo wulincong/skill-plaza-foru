@@ -155,6 +155,18 @@ npm --prefix sandbox-v2 run queue:acceptance
 
 平台登录的配置与广场后端相同（`PLAZA_ENV`、`PLAZA_AUTH_*`）。
 
+### 本机常驻、邀请试用和备份
+
+两个用户服务的源文件在 `deploy/systemd/skill-plaza-task-api.service` 和 `deploy/systemd/skill-plaza-task-worker.service`。安装后分别用 `systemctl --user` 管理。任务页使用同源路径 `/#/experience?sandbox=1`。广场后端启用 `PLAZA_TASK_API_URL` 前可先为任务 API 设置 `PLAZA_TASK_INVITED_OWNERS`，逗号分隔两个有权使用的账号标识，例如 `unified:test:<平台账号ID>`。显式空名单关闭账号入口。
+
+在设置了相同 `PLAZA_TASK_STATE_DIR` 的终端执行 `node sandbox-v2/bin/task-admission.ts drain` 可停止新提交及领取。`status` 返回当前执行数，收尾后停止 Worker。备份工具在已有的私有父目录中新建一个恢复目录，将 SQLite、已引用的交付和检查点按摘要校验后复制：
+
+```bash
+python3 -I sandbox-v2/bin/task-backup.py "$PLAZA_TASK_STATE_DIR" "$BACKUP_PARENT"
+```
+
+恢复时把独立的 API 和 Worker 都指向输出目录，先验证任务和成品，再用 `node sandbox-v2/bin/task-admission.ts open` 恢复接单。原实例与恢复实例只选一处继续派发。运行调试日志和模型凭据由各自的存储流程管理。
+
 ### 接口
 
 都在 `/api/auth/sandbox` 之下。广场登录 Cookie 的作用路径是 `/api/auth`，所以任务、事件、网页、图片与下载和登录同路径，浏览器用同一份 Cookie，不需要接触平台令牌。除健康检查外，每个入口先确定登录身份，再以这个身份查任务；别人的任务与不存在的任务同样返回 404。请求体只接受 `requestText`、`requestId`、`skill`。
