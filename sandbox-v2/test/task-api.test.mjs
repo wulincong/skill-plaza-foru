@@ -101,7 +101,7 @@ async function setup(t, options = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'plaza-task-api-'))
   const store = TaskStore.open(dir)
   const sources = [...(options.testIdentities === false ? [] : [createTestIdentity({ A: TOKEN_A, B: TOKEN_B })]), ...(options.sources ?? [])]
-  const api = await startTaskApi({ store, sources, deliveriesDir: join(dir, 'deliveries'), allowedOrigins: options.allowedOrigins, port: 0, pollMs: 20 })
+  const api = await startTaskApi({ store, sources, deliveriesDir: join(dir, 'deliveries'), allowedOrigins: options.allowedOrigins, invitedOwners: options.invitedOwners, port: 0, pollMs: 20 })
   t.after(async () => {
     await api.close()
     store.close()
@@ -442,4 +442,13 @@ test('同源代理只接受本机回环的 http 地址，只转 /api/auth/sandbo
   assert.equal(captured.getHeader('host'), '127.0.0.1:8790')
   assert.equal(captured.path, `${API_PREFIX}/tasks`)
   assert.equal(captured.method, 'POST')
+})
+
+test('邀请名单在验明身份后对全部业务入口生效', async t => {
+  const { base } = await setup(t, { invitedOwners: ['test:A'] })
+  const read = (token, path) => fetch(base + path, { headers: { Authorization: 'Bearer ' + token } })
+  assert.equal((await read(TOKEN_A, '/tasks')).status, 200)
+  for (const path of ['/tasks','/tasks/task-unknown','/tasks/task-unknown/events','/tasks/task-unknown/downloads/0']) {
+    assert.equal((await read(TOKEN_B, path)).status, 403)
+  }
 })

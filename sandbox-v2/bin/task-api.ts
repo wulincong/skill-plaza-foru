@@ -44,8 +44,9 @@ async function main(): Promise<number> {
     }),
   )
   const allowedOrigins = (process.env.PLAZA_TASK_ALLOWED_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean)
+  const invitedOwners = process.env.PLAZA_TASK_INVITED_OWNERS?.split(',').map(value => value.trim()).filter(Boolean)
   const port = Number(process.env.PLAZA_TASK_API_PORT) || DEFAULT_API_PORT
-  const api = await startTaskApi({ store, sources, deliveriesDir: join(stateDir, 'deliveries'), allowedOrigins, port })
+  const api = await startTaskApi({ store, sources, deliveriesDir: join(stateDir, 'deliveries'), allowedOrigins, invitedOwners, port })
   console.log(`沙箱任务 API：${api.url}；身份来源：${sources.map((source) => source.name).join('、')}；允许的浏览器来源：${allowedOrigins.join('、') || '无'}`)
 
   let closing = false

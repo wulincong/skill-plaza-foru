@@ -36,6 +36,8 @@ export interface TaskApiOptions {
   deliveriesDir: string
   /* 允许发起请求的浏览器来源；缺省为空，即拒绝所有带 Origin 的请求 */
   allowedOrigins?: string[]
+  /** 已验明身份后的完整账号标识，显式空名单关闭全部账号入口。 */
+  invitedOwners?: readonly string[]
   host?: string
   port?: number
   pollMs?: number
@@ -135,6 +137,7 @@ async function detail(task: Task, deliveriesDir: string): Promise<Record<string,
 export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
   const store = options.store
   const allowedOrigins = new Set(options.allowedOrigins ?? [])
+  const invitedOwners = options.invitedOwners === undefined ? null : new Set(options.invitedOwners)
   /* 只有配置环境对应的登录 Cookie 会被当作凭据 */
   const cookieNames = options.sources.map((source) => source.cookieName).filter((name): name is string => Boolean(name))
   const subscribers = new Set<{ taskId: string; cursor: number; res: ServerResponse; lastWrite: number }>()
@@ -308,6 +311,10 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
         const who = await identify(token, options.sources)
         if (!who.ok) {
           json(res, who.reason === 'unavailable' ? 503 : 401, { error: who.reason === 'unavailable' ? '登录服务暂不可用，请稍后重试' : '登录已失效，请重新登录' })
+          return
+        }
+        if (invitedOwners && !invitedOwners.has(who.identity.ownerId)) {
+          json(res, 403, { error: '该账号尚未获邀使用任务服务' })
           return
         }
         const rest = url.pathname.slice(API_PREFIX.length)
