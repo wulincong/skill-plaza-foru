@@ -15,6 +15,7 @@ import { reportRevisionRequested, reportRuntimeHint, reportTurnIntent } from '..
 import { openBridge, relayUrl, type Bridge } from './bridge.ts'
 import { collectDelivery, collectRecords, verifyStored, type StoredFile } from './collect.ts'
 import { isNotFound } from './docker.ts'
+import { wechatScope } from './wechat-scope.ts'
 import { errorMessage } from './errors.ts'
 import { Gateway, type GatewayAuditEntry, type GatewayLimits } from './gateway.ts'
 import type { RpcEvent } from './pi-rpc.ts'
@@ -199,7 +200,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     talentRoot: join(runDir, 'gateway', 'talent'),
   })
   await gateway.listen()
-  const grant = gateway.authorize(runId)
+  const grant = gateway.authorize(runId, wechatScope(requestText))
   lap('prepare')
 
   const limits = { ...WECHAT_LIMITS, ...options.limits }

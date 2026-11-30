@@ -17,6 +17,7 @@ import { connect, createServer, type Server, type Socket } from 'node:net'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { SandboxError } from './errors.ts'
+import { permitsTalent, type WechatScope } from './wechat-scope.ts'
 
 export interface GatewayLimits {
   grantLifetimeMs: number
@@ -78,6 +79,7 @@ export interface GatewayOptions {
 }
 
 interface Grant {
+  scope?: WechatScope
   cancellation: AbortController
   expiry: NodeJS.Timeout
   token: string
@@ -136,11 +138,11 @@ export class Gateway {
     return this.port
   }
 
-  authorize(runId: string): GatewayGrant {
+  authorize(runId: string, scope?: WechatScope): GatewayGrant {
     const token = randomBytes(32).toString('hex')
     const expiry = setTimeout(() => this.revokeToken(token), this.limits.grantLifetimeMs)
     expiry.unref()
-    this.grants.set(token, { token, runId, expiry, cancellation: new AbortController(), model: 0, talent: { resolve: 0, plan: 0, query: 0 } })
+    this.grants.set(token, { token, runId, scope, expiry, cancellation: new AbortController(), model: 0, talent: { resolve: 0, plan: 0, query: 0 } })
     return { token, runId }
   }
 
@@ -334,6 +336,10 @@ export class Gateway {
     const args = talentArgs(command, call)
     if (!args) {
       this.json(res, context, 400, { ok: false, code: 'INVALID_REQUEST', message: '取数命令或参数不符合共享查询契约' }, { command, reason: 'invalid_arguments' })
+      return
+    }
+    if (!permitsTalent(grant.scope, command, call)) {
+      this.json(res, context, 403, { ok: false, code: 'OUT_OF_SCOPE', message: '取数范围必须符合本任务的地区、产业及报告汇总指标' }, { command, reason: 'out_of_scope' })
       return
     }
     if (grant.talent[command] >= this.limits[TALENT_BUDGET[command]]) {
