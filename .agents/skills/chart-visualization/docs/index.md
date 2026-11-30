@@ -22,3 +22,5 @@ python3 scripts/figure.py verify examples/paired-recovery.json --out /tmp/recove
 ## 图型扩展与报告调用
 
 新增图型在技能入口登记用途、数据前提、规格和示例，并说明绘图实现状态。报告渲染技能在选图时读取最新入口，沿用完整图稿协议的新增类型可通过共享生成与复验流程交给报告。若输出协议或运行依赖发生变化，需要同时说明兼容要求。
+
+PDF 由 librsvg 和 Cairo 以矢量方式导出。交付前使用同一份规格运行 `verify`，它会检查 PDF 页数、嵌入字体与实际导出文字。

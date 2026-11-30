@@ -52,12 +52,12 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 119 | 多用户工作区、环境模板与 gVisor 执行边界 | 设计建议，待范围确认与实现；仅本机基础安装已验 | [119-multi-user-gvisor-workspaces.md](references/119-multi-user-gvisor-workspaces.md) |
 | 120 | 沙箱执行的持久状态、收尾提交与稳定网页发布 | 设计中，未实现；用户已明确持久执行与长期链接需求 | [120-persistent-execution-and-stable-publications.md](references/120-persistent-execution-and-stable-publications.md) |
 | 121 | 多用户沙箱架构审查：故障语义、调试、版本与服务目标 | 审查完成，修订未实现；故障注入/容量验收待做 | [121-sandbox-architecture-reliability-review.md](references/121-sandbox-architecture-reliability-review.md) |
-| 129 | gVisor 单机五步实施计划、T03 双用户验收与多节点扩展 | 11-30 本机已用公众号报告验证隔离、双账号队列、浏览器控制、安全点暂停、同机备份恢复和 Worker 意外退出后续跑。共享网关已在断网沙箱实测联网、岗位库和知识库；原线上入口保留，正式账号、异机恢复与 T03 业务另验 | [129-sandbox-v2-greenfield-migration.md](references/129-sandbox-v2-greenfield-migration.md) |
+| 129 | gVisor 单机五步实施计划、T03 双用户验收与多节点扩展 | 11-30 本机已用公众号报告验证隔离、双账号队列、浏览器控制、安全点暂停、同机备份恢复和 Worker 意外退出后续跑。通用镜像已实测联网、岗位库和知识库，公众号及 T03 修订在本机通过，见 139；原线上入口保留，正式账号、异机恢复与空白起草稳定性另验 | [129-sandbox-v2-greenfield-migration.md](references/129-sandbox-v2-greenfield-migration.md) |
 | 130 | ZCode 与 Claude Code 的隔离和多 Agent 调度对照 | 源码调研完成；广场接入建议待实现 | [130-agent-runtime-and-task-control-comparison.md](references/130-agent-runtime-and-task-control-comparison.md) |
 | 131 | 离线 runsc 沙箱：固定版本 Pi 镜像、受信 Worker 的启动与回收 | 已独立验收，49 项单测、37 项实机检查、双进程争用及 Worker 异常退出后手动回收通过 | [131-sandbox-v2-offline-pi-sandbox.md](references/131-sandbox-v2-offline-pi-sandbox.md) |
 | 137 | 单机任务库、内部任务 API 与常驻 Worker | 第三步已实现，28 项队列实机检查通过。后续本机暂停续跑的约定见 138，验收证据见 129 第四步 | [137-sandbox-task-queue-api-worker.md](references/137-sandbox-task-queue-api-worker.md) |
 | 138 | 沙箱任务的安全点暂停、检查点与续跑 | 已实现，单测 105 项与暂停续跑入口 23 项实机通过；此前两轮因模型输出波动未通过并已修正，备份恢复与意外退出见 129 | [138-sandbox-task-pause-resume.md](references/138-sandbox-task-pause-resume.md) |
-| 139 | 共享沙箱与声明式智能体加载 | 本机实现通用 Worker、技能声明、共享工具与按网页分享；两项业务的独立回执见记录 | [139-sandbox-skill-runtime.md](references/139-sandbox-skill-runtime.md) |
+| 139 | 共享沙箱与声明式智能体加载 | 同镜像通过公众号、T03 匿名底稿修订与只读政策技能；含受权数据、停续与成品证据 | [139-sandbox-skill-runtime.md](references/139-sandbox-skill-runtime.md) |
 | 088 | 产物交付：网页分享与资源下载，轻量双通道 | 已实现（双通道/97项回归/公网网页与下载通过） | [088-artifact-presentation-and-web-hosting.md](references/088-artifact-presentation-and-web-hosting.md) |
 | 089 | 服务重启后的对话恢复与低权产物交接 | 已实现（公网历史/下载恢复、低权打包与Pi持久恢复验证通过） | [089-conversation-restart-and-delivery-permissions.md](references/089-conversation-restart-and-delivery-permissions.md) |
 | 079 | doc-translate：PDF 翻译/交付、专用表单、附件会话绑定、真实失败呈现与工件更新校验 | 已实现（真实浏览器全链路/低权 XeLaTeX/下载/历史恢复/21 项回归通过；长文档待验证） | [079-doc-translate-skill.md](references/079-doc-translate-skill.md) |
