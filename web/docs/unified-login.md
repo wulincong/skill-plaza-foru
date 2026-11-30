@@ -4,16 +4,16 @@
 
 ## 配置
 
-后端读取 `web/.env`，默认正式环境；设置 `PLAZA_ENV=test` 使用参考教育项目 `.env.test` 的应用和上游。
+后端读取 `web/.env`，默认使用正式环境。设置 `PLAZA_ENV=test` 时使用下表的测试应用和上游。
 
 | 配置 | 测试默认值 | 正式默认值 |
 | --- | --- | --- |
-| `PLAZA_AUTH_APP_ID` | `69543990ecb048a88f76ef9279e82fc5` | `dc8d609d021711ef8e910242ac120010` |
+| `PLAZA_AUTH_APP_ID` | `3f363349005111ef808d0242ac110006` | `dc8d609d021711ef8e910242ac120010` |
 | `PLAZA_AUTH_PLATFORM_URL` | `http://192.168.8.2:19000` | `http://192.168.8.1:18800` |
 | `PLAZA_AUTH_GATEWAY_URL` | 平台地址加 `/gateway` | 平台地址加 `/gateway` |
 | `PLAZA_AUTH_CENTER_URL` | `https://login.tringai.cn` | 同左 |
 
-参考项目 development 的 appId 为 `3f363349005111ef808d0242ac110006`；需要时显式覆盖，不能与 test 混淆。平台请求由广场后端发出，部署机器需可访问对应内网上游。
+部署使用另一个已登记应用时，通过 `PLAZA_AUTH_APP_ID` 指定，并核对该环境的回调登记。广场后端需要能访问对应平台和资料网关。
 
 将实际前端 origin 加入 `PLAZA_ALLOWED_ORIGINS`。登录回调为该 origin 下的 `/api/auth/callback`，须由统一平台允许用于原 appId。认证接口同时要求 origin 的 host 与请求 Host 一致。反向代理应保留浏览器的 Host，并将 `/api/*` 原样转发到广场后端（包括查询参数和 Set-Cookie）；无需新增 `/platform-api` 或 `/gateway` 浏览器代理。
 
@@ -34,6 +34,6 @@ token 仅存于广场 host 的 HttpOnly Cookie，Path 为 `/api/auth`，有效�
 
 自动验证：`node --experimental-strip-types --test web/server/lib/unifiedAuth.test.mjs web/src/composables/useChatApi.test.mjs`；前端 `npm run build`。
 
-真实环境仍需验证：从指定域名点击登录；中心允许原 appId 的新回调；真实票据换 token 和资料接口兼容；回原 hash 页面；刷新和新标签页恢复；退出后回访为未登录；过期票据、中心不可用时可重新登录。当前 HTTP 测试使用模拟上游，不能替代真实账号验收。
+部署到新环境时，用真实账号从指定域名登录，核对已登记回调能完成换票和资料读取，并返回原 hash 页面。验证刷新和新标签页能恢复登录、退出后再次访问显示未登录，以及票据过期或中心恢复后可以重新登录。自动测试使用模拟上游。
 
 参考：`D:/project/cjrh-education-web/utils/auth.js`、`pages/unionLogin.vue`、`utils/request-cjrh.js`、`utils/request.js`、`api/user.js`、三份环境配置。旧架构背景见开发手记 132。

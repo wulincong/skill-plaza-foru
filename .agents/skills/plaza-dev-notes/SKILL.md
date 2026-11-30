@@ -52,7 +52,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 119 | 多用户工作区、环境模板与 gVisor 执行边界 | 设计建议，待范围确认与实现；仅本机基础安装已验 | [119-multi-user-gvisor-workspaces.md](references/119-multi-user-gvisor-workspaces.md) |
 | 120 | 沙箱执行的持久状态、收尾提交与稳定网页发布 | 设计中，未实现；用户已明确持久执行与长期链接需求 | [120-persistent-execution-and-stable-publications.md](references/120-persistent-execution-and-stable-publications.md) |
 | 121 | 多用户沙箱架构审查：故障语义、调试、版本与服务目标 | 审查完成，修订未实现；故障注入/容量验收待做 | [121-sandbox-architecture-reliability-review.md](references/121-sandbox-architecture-reliability-review.md) |
-| 129 | gVisor 单机五步实施计划、T03 双用户验收与多节点扩展 | 第一步已实现并实测（见 131）；第二步至五步待实现 | [129-sandbox-v2-greenfield-migration.md](references/129-sandbox-v2-greenfield-migration.md) |
+| 129 | gVisor 单机五步实施计划、T03 双用户验收与多节点扩展 | 11-30 离线基线复验通过，可开始 T03 单任务内测迁移。第二至五步待实现 | [129-sandbox-v2-greenfield-migration.md](references/129-sandbox-v2-greenfield-migration.md) |
 | 130 | ZCode 与 Claude Code 的隔离和多 Agent 调度对照 | 源码调研完成；广场接入建议待实现 | [130-agent-runtime-and-task-control-comparison.md](references/130-agent-runtime-and-task-control-comparison.md) |
 | 131 | 离线 runsc 沙箱：固定版本 Pi 镜像、受信 Worker 的启动与回收 | 已独立验收，49 项单测、37 项实机检查、双进程争用及 Worker 异常退出后手动回收通过 | [131-sandbox-v2-offline-pi-sandbox.md](references/131-sandbox-v2-offline-pi-sandbox.md) |
 | 088 | 产物交付：网页分享与资源下载，轻量双通道 | 已实现（双通道/97项回归/公网网页与下载通过） | [088-artifact-presentation-and-web-hosting.md](references/088-artifact-presentation-and-web-hosting.md) |
@@ -180,7 +180,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 092 | 主仓库远程迁移、技能全部内置与普通克隆 | 已实现（GitHub wlc 已发布，三个技能树及普通远端克隆验证通过） | [092-main-repository-remote-migration.md](references/092-main-repository-remote-migration.md) |
 | 105 | 本机前后端的独立 systemd 用户服务与重启约定 | 已实现（端口、独立重启、用户权限与公网热更新验证） | [105-systemd-user-services.md](references/105-systemd-user-services.md) |
 | 104 | 独立管理后台、技能发布、密钥轮换与测试人员共享续聊 | 已实现（浏览器、双协议、真实 Pi 沙箱和现存索引验收） | [104-admin-console.md](references/104-admin-console.md) |
-| 132 | 优才知路与智能体广场的统一平台登录 | 登录闭环已实现，模拟上游及本机与公网入口已验。真实平台回调与退出待联调，双向单点登录和任务归属属后续设计 | [132-unified-account-cas-sso.md](references/132-unified-account-cas-sso.md) |
+| 132 | 优才知路与智能体广场的统一平台登录 | 登录已接入，11-30 按当前测试应用复跑模拟回归通过。任务归属待实现，双向免登待联调 | [132-unified-account-cas-sso.md](references/132-unified-account-cas-sso.md) |
 | 133 | 智能体广场设计用产教融合政策、双高原文与文案术语 | 已实现，正文与附件、内部收录和文案试用已核验 | [133-policy-language-design-reference.md](references/133-policy-language-design-reference.md) |
 | 048 | 广场技能列表动态化：/api/skills 与幽灵卡移除 | 已实现（API 实测 6 技能；浏览器页面回归待用户） | [048-plaza-skill-list-dynamic.md](references/048-plaza-skill-list-dynamic.md) |
 | 057 | 公网入口 origin 白名单 PLAZA_ALLOWED_ORIGINS | 已实现（curl 四场景验证；公网浏览器回归待确认） | [057-public-origin-allowlist.md](references/057-public-origin-allowlist.md) |

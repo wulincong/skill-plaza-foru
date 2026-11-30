@@ -1,12 +1,12 @@
 # 132 · 优才知路与智能体广场的统一平台登录
 
-**状态**　登录、回调、用户展示、刷新恢复和退出已接入教育平台现有应用。模拟上游测试已通过，真实平台回调与退出待联调。双向单点登录、独立应用登记和任务归属属于后续设计。
+**状态**　登录、回调、用户展示、刷新恢复和退出已接入现有平台应用。2026-11-30 维护方反馈登录已完成，本次复跑覆盖模拟上游。双向单点登录、独立应用登记和任务归属属于后续设计。
 
 ## 广场登录闭环
 
 登录按钮进入统一认证中心，浏览器回到原广场页面时，页头显示平台返回的昵称与头像。
 
-`web/server/lib/unifiedAuth.ts:14` 处理 `/api/auth/login|callback|me|logout`，`web/server/index.ts:288` 在普通 API 前接入。复用教育项目 `pages/unionLogin.vue` 的 `{code: st, skipLoginCache: true}` 换票契约和 `/gateway/user/auth/users/view` 资料接口。上游请求头为 `token: Bearer ...`。`PLAZA_ENV=test` 默认采用教育项目 `.env.test` 的 appId，缺省为正式环境。development ID 可通过 `PLAZA_AUTH_APP_ID` 显式覆盖。[部署与接口约定](../../../../web/docs/unified-login.md)
+`web/server/lib/unifiedAuth.ts:25` 处理 `/api/auth/login|callback|me|logout`，`web/server/index.ts:298` 在普通 API 前接入。复用教育项目 `pages/unionLogin.vue` 的 `{code: st, skipLoginCache: true}` 换票契约和 `/gateway/user/auth/users/view` 资料接口。上游请求头为 `token: Bearer ...`。提交 `69d1794` 已更换广场的测试 appId，`PLAZA_ENV=test` 使用该值，缺省使用正式应用，`PLAZA_AUTH_APP_ID` 可显式覆盖。[部署与接口约定](../../../../web/docs/unified-login.md)
 
 `web/src/main.ts:9` 启动 `web/src/composables/session.ts:15` 的资料恢复，`web/src/components/SiteHead.vue:102` 显示用户信息。登录事务用十分钟有效的进程内一次性 state 与浏览器 Cookie 绑定，返回地址限本站。token 保存在 host-only、HttpOnly、SameSite=Lax 的 Cookie 中，路径限 `/api/auth`，HTTPS 下使用 Secure。换票失败清理票据并引导重试，上游资料暂不可用时保留已有凭据。
 
@@ -18,7 +18,7 @@ HTTP 模拟上游覆盖事务绑定、重复回调、换票字段、资料恢复
 
 2026-11-27 为回调的通用失败提示补充服务端诊断。`web/server/lib/unifiedAuth.ts:110` 区分票据检查、平台换票和用户资料三个阶段。回调失败只写阶段、固定故障类型、HTTP 状态和数值业务码。真实请求票据、上游正文、用户资料和凭据不进入日志。模拟回归 8 项通过，空闲重启后用合成无效票据核对了广场回调和 journal 记录，命中换票阶段、HTTP 200、业务码 `-10`。该记录验证诊断链路，真实登录需要用同一阶段日志验收。
 
-先完成真实环境登录验收，再推进任务归属和统一退出通知。多实例部署需共享登录事务或启用粘性会话。
+2026-11-30 核对到本机测试配置与已合并的 appId 一致。同步测试断言、部署示例和指南后，统一登录两项模拟回归与六项聊天流回归全部通过。本次没有使用真实账号验票。任务归属在 T03 接入时单独验收，双向免登与统一退出按后续目标联调。多实例部署需共享登录事务或启用粘性会话。[T03 迁移及双账号验收](129-sandbox-v2-greenfield-migration.md)
 
 ## 后续单点登录目标与接入依据
 

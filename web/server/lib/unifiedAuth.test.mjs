@@ -36,7 +36,7 @@ test('统一登录：事务绑定、换票、资料恢复和退出', async () =>
     const start = await fetch(`${base}/login?origin=http://plaza.test&returnTo=${encodeURIComponent('/#/experience?skill=a&x=b')}`, { redirect: 'manual', headers: { host: 'plaza.test' } })
     assert.equal(start.status, 302)
     const login = new URL(start.headers.get('location'))
-    assert.equal(login.searchParams.get('app_id'), '69543990ecb048a88f76ef9279e82fc5')
+    assert.equal(login.searchParams.get('app_id'), '3f363349005111ef808d0242ac110006')
     const callback = new URL(login.searchParams.get('redirect_url'))
     assert.equal(callback.pathname, '/api/auth/callback')
     const transaction = start.headers.get('set-cookie').split(';')[0]
