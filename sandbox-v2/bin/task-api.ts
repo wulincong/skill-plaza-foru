@@ -8,7 +8,9 @@
    PLAZA_ENV、PLAZA_AUTH_APP_ID、PLAZA_AUTH_PLATFORM_URL、PLAZA_AUTH_GATEWAY_URL、PLAZA_AUTH_CENTER_URL
                                  与广场登录相同的平台配置 */
 
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { parseEnv } from 'node:util'
 import { join } from 'node:path'
 import { errorMessage } from '../src/errors.ts'
 import { createTestIdentity, createUnifiedIdentity, readTestIdentities } from '../src/identity.ts'
@@ -19,6 +21,20 @@ export const DEFAULT_STATE_DIR = join(homedir(), '.local/state/plaza-sandbox-v2/
 
 export function resolveStateDir(env: Record<string, string | undefined> = process.env): string {
   return env.PLAZA_TASK_STATE_DIR?.trim() || DEFAULT_STATE_DIR
+}
+
+export async function identitySettings(env = process.env, file = new URL('../../web/.env', import.meta.url)) {
+  let shared: Record<string, string | undefined> = {}
+  try { shared = parseEnv(await readFile(file, 'utf8')) }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+  const environment = env.PLAZA_ENV ?? shared.PLAZA_ENV
+  if (env.PLAZA_ENV && env.PLAZA_ENV !== (shared.PLAZA_ENV || 'prod')) shared = {}
+  return {
+    env: environment,
+    appId: env.PLAZA_AUTH_APP_ID ?? shared.PLAZA_AUTH_APP_ID,
+    platformUrl: env.PLAZA_AUTH_PLATFORM_URL ?? shared.PLAZA_AUTH_PLATFORM_URL,
+    gatewayUrl: env.PLAZA_AUTH_GATEWAY_URL ?? shared.PLAZA_AUTH_GATEWAY_URL,
+  }
 }
 
 async function main(): Promise<number> {
@@ -35,14 +51,7 @@ async function main(): Promise<number> {
     }
     sources.push(createTestIdentity(await readTestIdentities(process.env.PLAZA_TASK_TEST_IDENTITIES)))
   }
-  sources.push(
-    createUnifiedIdentity({
-      env: process.env.PLAZA_ENV,
-      appId: process.env.PLAZA_AUTH_APP_ID,
-      platformUrl: process.env.PLAZA_AUTH_PLATFORM_URL,
-      gatewayUrl: process.env.PLAZA_AUTH_GATEWAY_URL,
-    }),
-  )
+  sources.push(createUnifiedIdentity(await identitySettings()))
   const allowedOrigins = (process.env.PLAZA_TASK_ALLOWED_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean)
   const invitedOwners = process.env.PLAZA_TASK_INVITED_OWNERS?.split(',').map(value => value.trim()).filter(Boolean)
   const port = Number(process.env.PLAZA_TASK_API_PORT) || DEFAULT_API_PORT

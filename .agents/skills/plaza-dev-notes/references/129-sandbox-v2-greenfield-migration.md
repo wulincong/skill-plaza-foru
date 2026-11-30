@@ -66,7 +66,7 @@
 
 ### 5. 完成故障演练，再向外部用户开放 T03
 
-**本机常驻服务。** `deploy/systemd/skill-plaza-task-api.service` 与 `deploy/systemd/skill-plaza-task-worker.service` 为两个独立用户服务。安装至 `~/.config/systemd/user/` 后运行 `systemctl --user daemon-reload`，用 `systemctl --user start skill-plaza-task-api.service skill-plaza-task-worker.service` 启动。API 默认只监听 `127.0.0.1:8790`，只用 IP 套接字，运行内私有目录权限 0700。Worker 通过宿主 Docker 执行 runsc。可分别用 `~/.config/skill-plaza/task-api.env` 和 `task-worker.env` 配置两个进程。设置 API 的 `PLAZA_ENV` 和身份中心参数与广场一致，`PLAZA_TASK_ALLOWED_ORIGINS` 取实际浏览器来源；两份配置的 `PLAZA_TASK_STATE_DIR` 指向同一私有目录。广场后端的 `PLAZA_TASK_API_URL=http://127.0.0.1:8790` 控制同源转发。11 月 30 日在本机验证了启动、空队列时独立重启和未登录 401，现网转发开关保留原值。
+**本机常驻服务。** `deploy/systemd/skill-plaza-task-api.service` 与 `deploy/systemd/skill-plaza-task-worker.service` 为两个独立用户服务。安装至 `~/.config/systemd/user/` 后运行 `systemctl --user daemon-reload`，用 `systemctl --user start skill-plaza-task-api.service skill-plaza-task-worker.service` 启动。API 默认只监听 `127.0.0.1:8790`，只用 IP 套接字，运行内私有目录权限 0700。Worker 通过宿主 Docker 执行 runsc。可分别用 `~/.config/skill-plaza/task-api.env` 和 `task-worker.env` 配置两个进程。API 默认从广场的 `web/.env` 选取 `PLAZA_ENV`、应用 ID 与身份平台/网关地址，进程参数可覆盖。显式切换环境时独立选择对应环境的地址。实测本机的广场与独立 API 都选择测试环境 Cookie。`PLAZA_TASK_ALLOWED_ORIGINS` 取实际浏览器来源；两份配置的 `PLAZA_TASK_STATE_DIR` 指向同一私有目录。广场后端的 `PLAZA_TASK_API_URL=http://127.0.0.1:8790` 控制同源转发。11 月 30 日在本机验证了启动、空队列时独立重启和未登录 401，现网转发开关保留原值。
 
 邀请试用可在 `task-api.env` 配置 `PLAZA_TASK_INVITED_OWNERS`，逗号分隔 `unified:test:<平台用户ID>` 或 `unified:prod:<平台用户ID>`。受信身份解析后、任务路由之前检查名单，未获邀账号读写均返回 403。显式空值拒绝全部账号，未定义此变量时沿用已登录即可访问的内部模式。单元测试覆盖列表、详情、事件和交付物，用户名单与账号凭据分别管理。
 

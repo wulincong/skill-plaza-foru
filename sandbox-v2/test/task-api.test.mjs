@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { request as httpRequest } from 'node:http'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+import { identitySettings } from '../bin/task-api.ts'
 import { join } from 'node:path'
 import test from 'node:test'
 import { handleDelivery } from '../../web/server/lib/delivery.ts'
@@ -451,4 +453,16 @@ test('邀请名单在验明身份后对全部业务入口生效', async t => {
   for (const path of ['/tasks','/tasks/task-unknown','/tasks/task-unknown/events','/tasks/task-unknown/downloads/0']) {
     assert.equal((await read(TOKEN_B, path)).status, 403)
   }
+})
+
+test('独立 API 随广场读取身份环境，显式切换环境时重新选择地址', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'plaza-login-config-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file = pathToFileURL(join(dir, 'plaza.env'))
+  await writeFile(file,'PLAZA_ENV=test\nPLAZA_AUTH_PLATFORM_URL=https://identity.example.test\nOTHER_KEY=unrelated\n')
+  const shared = await identitySettings({}, file)
+  assert.equal(shared.env, 'test')
+  assert.equal(shared.platformUrl, 'https://identity.example.test')
+  assert.equal(Object.hasOwn(shared, 'OTHER_KEY'), false)
+  assert.equal((await identitySettings({ PLAZA_ENV: 'prod' }, file)).platformUrl, undefined)
 })
