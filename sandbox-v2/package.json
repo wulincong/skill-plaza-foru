@@ -11,6 +11,9 @@
     "build:image": "node image/build.mjs",
     "lock:image": "node image/lock.mjs",
     "wechat": "node bin/wechat-report.ts",
+    "task-api": "node bin/task-api.ts",
+    "task-worker": "node bin/task-worker.ts",
+    "queue:acceptance": "node bin/queue-acceptance.ts",
     "build:wechat": "node wechat-image/build.mjs"
   }
 }

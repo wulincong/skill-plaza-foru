@@ -1,7 +1,8 @@
 /* 第二步编排：一次真实的 wechat-report 运行。
    回合输入 → 宿主网关 → runsc 沙箱 → 桥接 → 通路探测 → Pi 回合 → 停写并冻结 → 留存 → 销毁 → 回读。
    任一步失败都先留存已取得的阶段成果，再销毁沙箱并写下失败回执；
-   长期凭据只出现在网关与共享查询工具内部，不进入沙箱，也不进入运行记录。 */
+   长期凭据只出现在网关与共享查询工具内部，不进入沙箱，也不进入运行记录。
+   这里不安装任何进程级处理：是否运行、何时撤销由调用方（验收入口或任务 Worker）决定并通过 signal 传达。 */
 
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -21,7 +22,7 @@ import { Gateway, type GatewayAuditEntry, type GatewayLimits } from './gateway.t
 import type { RpcEvent } from './pi-rpc.ts'
 import { loadImageLock, SandboxWorker, type SandboxHandle } from './sandbox.ts'
 import { readReportModelSettings } from './settings.ts'
-import { TURN_INPUT_TARGET, type SandboxLimits } from './spec.ts'
+import { TURN_INPUT_TARGET, assertRunId, type SandboxLimits } from './spec.ts'
 import { readTar } from './tar.ts'
 
 export const WECHAT_IMAGE_LOCK_FILE = fileURLToPath(new URL('../wechat-image.lock.json', import.meta.url))
@@ -55,13 +56,31 @@ const RECORD_FILES = [
 
 export interface WechatRunOptions {
   requestText: string
+  /* 缺省由本次运行生成。任务 Worker 传入已登记到任务库的 runId，容器标签与任务尝试一一对应 */
+  runId?: string
   store?: string
   limits?: Partial<SandboxLimits>
   gatewayLimits?: Partial<GatewayLimits>
   socketPath?: string
+  /* 调用方撤销本次执行：立即吊销网关授权，停止并回收沙箱，不保留阶段成果 */
+  signal?: AbortSignal
+  /* 阶段与工具进度：只有阶段名、计数和工具名，没有工具输出与消息正文 */
+  onProgress?: (update: WechatProgress) => void
 }
 
-export type WechatOutcome = 'delivered' | 'incomplete' | 'timeout' | 'failed'
+export type WechatProgress =
+  | { type: 'phase'; phase: string }
+  | { type: 'sandbox'; runtime: string; user: string; image: string }
+  | { type: 'tool'; tool: string; isError: boolean }
+
+/* aborted：调用方撤销了本次执行 */
+export type WechatOutcome = 'delivered' | 'incomplete' | 'timeout' | 'failed' | 'aborted'
+
+class RunAborted extends Error {
+  constructor() {
+    super('本次执行已被调用方撤销')
+  }
+}
 
 export interface SandboxFacts {
   containerId: string
@@ -131,7 +150,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
   const intent = reportTurnIntent(requestText, false, [])
   if (!intent.enabled) throw new Error('这段话没有被识别为一次报告请求')
   const startedAt = new Date()
-  const runId = `wx-${startedAt.getTime().toString(36)}-${randomBytes(3).toString('hex')}`
+  const runId = options.runId === undefined ? `wx-${startedAt.getTime().toString(36)}-${randomBytes(3).toString('hex')}` : assertRunId(options.runId)
   const store = options.store ?? DEFAULT_STORE
   const runDir = join(store, 'runs', runId)
   const inputDir = join(runDir, 'input')
@@ -151,6 +170,26 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     timings[name] = Date.now() - clock
     clock = Date.now()
   }
+  const signal = options.signal ?? new AbortController().signal
+  const progress = (update: WechatProgress) => {
+    try {
+      options.onProgress?.(update)
+    } catch {
+      /* 进度回调的异常不影响执行 */
+    }
+  }
+  const enter = (next: string) => {
+    phase = next
+    result.phase = next
+    progress({ type: 'phase', phase: next })
+  }
+  /* 等待期间被撤销就立即离开；被丢下的等待不能再影响收尾 */
+  const abortable = <T>(promise: Promise<T>): Promise<T> => new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new RunAborted())
+    if (signal.aborted) return onAbort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+  })
   const result: WechatRunResult = {
     runId,
     outcome: 'failed',
@@ -175,6 +214,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     timingsMs: timings,
   }
   const turn = result.turn
+  progress({ type: 'phase', phase })
 
   /* 1. 模型设置与回合输入 */
   const settings = await readReportModelSettings()
@@ -208,19 +248,6 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
   let bridge: Bridge | null = null
   let frozen = false
   let worker: SandboxWorker | null = null
-
-  /* 进程异常或被中断时也要回收沙箱、吊销授权并留下回执 */
-  const abandoned = new Promise<never>((_, reject) => {
-    const abandon = (reason: string) => {
-      errors.push(reason)
-      reject(new Error(reason))
-    }
-    process.once('SIGINT', () => abandon('收到中断信号'))
-    process.once('SIGTERM', () => abandon('收到终止信号'))
-    process.on('uncaughtException', (error: Error) => abandon(`进程异常：${errorMessage(error)}`))
-    process.on('unhandledRejection', (error: unknown) => abandon(`未处理的异步错误：${errorMessage(error)}`))
-  })
-  void abandoned.catch(() => undefined)
 
   /* 停止写入：关闭 Pi 的 stdin 等它自行退出，容器由入口脚本保活，随后把整个容器冻结 */
   const quiesce = async (waitMs: number) => {
@@ -262,7 +289,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
 
   try {
     /* 3. runsc 沙箱：业务镜像，只挂只读的回合输入与可写的 /work */
-    phase = 'sandbox-start'
+    enter('sandbox-start')
     const image = await loadImageLock(WECHAT_IMAGE_LOCK_FILE)
     result.image = { id: image.id, tag: image.tag, piVersion: image.piVersion }
     worker = new SandboxWorker({ image, inputsRoot: inputDir, socketPath: options.socketPath })
@@ -289,6 +316,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
       piExitStatus: null,
       result: null,
     }
+    progress({ type: 'sandbox', runtime: result.sandbox.runtime, user: result.sandbox.user, image: image.id })
     lap('sandbox-start')
     live.onEvent((event) => {
       if (events.length < 20000) events.push(JSON.stringify(compact(event)))
@@ -297,16 +325,18 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
         if (event.isError) turn.failedToolCalls++
         const name = String(event.toolName ?? '?')
         turn.toolsByName[name] = (turn.toolsByName[name] ?? 0) + 1
+        progress({ type: 'tool', tool: name, isError: Boolean(event.isError) })
       }
     })
 
     /* 4. 桥接：沙箱里的回环中继经 Worker 接到网关 */
-    phase = 'bridge'
+    enter('bridge')
     bridge = await openBridge(live, gateway, grant)
     lap('bridge')
+    if (signal.aborted) throw new RunAborted()
 
     /* 5. 通路探测：经沙箱内的回环地址访问网关的模型列表，不消耗模型调用 */
-    phase = 'probe'
+    enter('probe')
     const probe = async (label: string, url: string) => {
       const reply = await live.bash(`node -e 'fetch(process.argv[1],{signal:AbortSignal.timeout(12000)}).then(async r=>console.log(r.status+":"+await r.text())).catch(e=>console.log("ERR "+(e.cause?.code??e.name)))' '${url}'`, { excludeFromContext: true, timeoutMs: 30_000 })
       result.probes[label] = reply.output.trim().slice(0, 200)
@@ -321,7 +351,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     lap('probe')
 
     /* 6. 回合：真实模型经网关驱动取数、写作与成图 */
-    phase = 'turn'
+    enter('turn')
     const settled = new Promise<{ settled: boolean; reason: string | null }>((resolve) => {
       let finished = false
       const finish = (value: { settled: boolean; reason: string | null }) => {
@@ -336,8 +366,8 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
       })
       void live.rpc.closed.then((reason) => finish({ settled: false, reason: `Pi 的输出流结束：${reason}` }))
     })
-    await live.rpc.request({ type: 'prompt', message: result.prompt }, { timeoutMs: 120_000 })
-    const end = await settled
+    await abortable(live.rpc.request({ type: 'prompt', message: result.prompt }, { timeoutMs: 120_000 }))
+    const end = await abortable(settled)
     turn.settled = end.settled
     turn.reason = end.reason
     if (live.rpc.isOpen) {
@@ -347,23 +377,28 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     lap('turn')
 
     /* 7. 停止写入并留存 */
-    phase = 'quiesce'
+    enter('quiesce')
     await quiesce(90_000)
-    phase = 'collect'
+    enter('collect')
     await collect()
-    phase = 'collected'
+    enter('collected')
   } catch (error) {
-    errors.push(`${phase}：${errorMessage(error)}`)
-    if (errors.some((message) => message.startsWith('收到') || message.startsWith('进程异常') || message.startsWith('未处理'))) {
-      /* 进程已经不可靠：直接回收，不再尝试从沙箱取回文件 */
-      await worker?.reclaim(runId).catch((again: unknown) => errors.push(`回收：${errorMessage(again)}`))
-    } else if (sandbox && !frozen) {
-      /* 回合中途失败时，已写出的会话与取数结果仍然要留下来 */
-      try {
-        await quiesce(30_000)
-        await collect()
-      } catch (again) {
-        errors.push(`留存：${errorMessage(again)}`)
+    if (error instanceof RunAborted) {
+      /* 调用方撤销：授权当场失效，沙箱在下一步被停止并回收，不保留阶段成果 */
+      result.outcome = 'aborted'
+      errors.push(error.message)
+      gateway.revoke(runId)
+      enter('aborted')
+    } else {
+      errors.push(`${phase}：${errorMessage(error)}`)
+      if (sandbox && !frozen) {
+        /* 回合中途失败时，已写出的会话与取数结果仍然要留下来 */
+        try {
+          await quiesce(30_000)
+          await collect()
+        } catch (again) {
+          errors.push(`留存：${errorMessage(again)}`)
+        }
       }
     }
   }
@@ -396,11 +431,12 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
   if (collected.length) result.readback = await verifyStored(collected)
 
   const kept = result.readback?.mismatches.length === 0
-  if (errors.length) result.outcome = 'failed'
-  else if (result.delivery && kept) result.outcome = 'delivered'
-  else if (!turn.settled) result.outcome = 'timeout'
-  else result.outcome = 'incomplete'
-  result.phase = phase
+  if (result.outcome !== 'aborted') {
+    if (errors.length) result.outcome = 'failed'
+    else if (result.delivery && kept) result.outcome = 'delivered'
+    else if (!turn.settled) result.outcome = 'timeout'
+    else result.outcome = 'incomplete'
+  }
   result.finishedAt = new Date().toISOString()
   await writeFile(join(runDir, 'events.jsonl'), `${events.join('\n')}\n`, { mode: 0o600 })
   await writeFile(join(runDir, 'gateway-audit.json'), `${JSON.stringify(audit, null, 2)}\n`, { mode: 0o600 })

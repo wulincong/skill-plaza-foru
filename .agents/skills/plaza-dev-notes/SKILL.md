@@ -55,7 +55,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 129 | gVisor 单机五步实施计划、T03 双用户验收与多节点扩展 | 11-30 离线基线、公众号报告、跨容器接续出图、私有快照读回、授权范围、在途撤销和中继限额通过；本机常驻服务、双浏览器页面提交、终止及产物已验，正式账号与放行另验 | [129-sandbox-v2-greenfield-migration.md](references/129-sandbox-v2-greenfield-migration.md) |
 | 130 | ZCode 与 Claude Code 的隔离和多 Agent 调度对照 | 源码调研完成；广场接入建议待实现 | [130-agent-runtime-and-task-control-comparison.md](references/130-agent-runtime-and-task-control-comparison.md) |
 | 131 | 离线 runsc 沙箱：固定版本 Pi 镜像、受信 Worker 的启动与回收 | 已独立验收，49 项单测、37 项实机检查、双进程争用及 Worker 异常退出后手动回收通过 | [131-sandbox-v2-offline-pi-sandbox.md](references/131-sandbox-v2-offline-pi-sandbox.md) |
-| 137 | 单机任务库、内部任务 API 与常驻 Worker | 已实现，单测 83 项与可复验入口实机通过；单机、单 Worker、仅公众号报告，暂停续跑与对外放行另验 | [137-sandbox-task-queue-api-worker.md](references/137-sandbox-task-queue-api-worker.md) |
+| 137 | 单机任务库、内部任务 API 与常驻 Worker | 已实现，单测 86 项与可复验入口 28 项实机通过；单机、单 Worker、仅公众号报告，暂停续跑与对外放行另验 | [137-sandbox-task-queue-api-worker.md](references/137-sandbox-task-queue-api-worker.md) |
 | 088 | 产物交付：网页分享与资源下载，轻量双通道 | 已实现（双通道/97项回归/公网网页与下载通过） | [088-artifact-presentation-and-web-hosting.md](references/088-artifact-presentation-and-web-hosting.md) |
 | 089 | 服务重启后的对话恢复与低权产物交接 | 已实现（公网历史/下载恢复、低权打包与Pi持久恢复验证通过） | [089-conversation-restart-and-delivery-permissions.md](references/089-conversation-restart-and-delivery-permissions.md) |
 | 079 | doc-translate：PDF 翻译/交付、专用表单、附件会话绑定、真实失败呈现与工件更新校验 | 已实现（真实浏览器全链路/低权 XeLaTeX/下载/历史恢复/21 项回归通过；长文档待验证） | [079-doc-translate-skill.md](references/079-doc-translate-skill.md) |

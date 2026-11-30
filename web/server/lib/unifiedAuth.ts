@@ -22,33 +22,21 @@ class AuthFailure extends Error {
   }
 }
 
-export function createUnifiedAuth(options: Options) {
+export interface PlatformProfile { id: string; nickname: string; phone: string; avatar: string }
+
+/* 广场登录 Cookie 的名字按环境区分：测试与正式身份各用各的 Cookie，互不串用 */
+export function authCookieName(test: boolean): string {
+  return `plaza_auth_${test ? 'test' : 'prod'}`
+}
+
+/* 广场后端访问平台受信接口的最小客户端：换票与用户资料。
+   登录入口和沙箱任务 API 共用同一份环境配置与判定，账号标识只从这里产生。 */
+export function createPlatformClient(options: Pick<Options, 'env' | 'appId' | 'platformUrl' | 'gatewayUrl' | 'fetch'>) {
   const test = options.env === 'test'
   const appId = options.appId || (test ? '3f363349005111ef808d0242ac110006' : 'dc8d609d021711ef8e910242ac120010')
   const platform = (options.platformUrl || (test ? 'http://192.168.8.2:19000' : 'http://192.168.8.1:18800')).replace(/\/$/, '')
   const gateway = (options.gatewayUrl || `${platform}/gateway`).replace(/\/$/, '')
-  const center = (options.centerUrl || 'https://login.tringai.cn').replace(/\/$/, '')
   const upstream = options.fetch || fetch
-  const cookieName = `plaza_auth_${test ? 'test' : 'prod'}`
-  const transactionName = `${cookieName}_transaction`
-  const transactions = new Map<string, { origin: string; path: string; expires: number }>()
-  function cookie(req: IncomingMessage, name: string) {
-    const value = req.headers.cookie?.split(';').map(c => c.trim()).find(c => c.startsWith(`${name}=`))?.slice(name.length + 1)
-    try { return value ? decodeURIComponent(value) : '' } catch { return '' }
-  }
-  function setCookie(name: string, value: string, age: number, secure = false) {
-    return `${name}=${encodeURIComponent(value)}; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? '; Secure' : ''}`
-  }
-  function json(res: ServerResponse, status: number, data: unknown) {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data))
-  }
-  function redirect(res: ServerResponse, url: string) { res.writeHead(302, { Location: url }); res.end() }
-  function validOrigin(raw: string, req: IncomingMessage) {
-    try {
-      const url = new URL(raw)
-      return /^https?:$/.test(url.protocol) && url.origin === raw && url.host === req.headers.host?.toLowerCase() && options.originAllowed(raw)
-    } catch { return false }
-  }
   async function request(url: string, token?: string, body?: unknown) {
     let response: Response
     try {
@@ -68,10 +56,36 @@ export function createUnifiedAuth(options: Options) {
     if (!response.ok || (code !== 0 && code !== 200)) throw new AuthFailure('upstream-rejected', response.status, code)
     return data.data
   }
-  async function profile(token: string) {
+  async function profile(token: string): Promise<PlatformProfile> {
     const data = await request(`${gateway}/user/auth/users/view`, token)
     if (!data || typeof data !== 'object') throw new AuthFailure('invalid-profile')
     return { id: String(data.id ?? data.userId ?? ''), nickname: String(data.nickname || data.realName || '用户'), phone: String(data.phone || data.mobile || ''), avatar: typeof data.userHead === 'string' && /^https?:\/\//.test(data.userHead) ? data.userHead : '' }
+  }
+  return { test, appId, platform, request, profile }
+}
+
+export function createUnifiedAuth(options: Options) {
+  const { test, appId, platform, request, profile } = createPlatformClient(options)
+  const center = (options.centerUrl || 'https://login.tringai.cn').replace(/\/$/, '')
+  const cookieName = authCookieName(test)
+  const transactionName = `${cookieName}_transaction`
+  const transactions = new Map<string, { origin: string; path: string; expires: number }>()
+  function cookie(req: IncomingMessage, name: string) {
+    const value = req.headers.cookie?.split(';').map(c => c.trim()).find(c => c.startsWith(`${name}=`))?.slice(name.length + 1)
+    try { return value ? decodeURIComponent(value) : '' } catch { return '' }
+  }
+  function setCookie(name: string, value: string, age: number, secure = false) {
+    return `${name}=${encodeURIComponent(value)}; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? '; Secure' : ''}`
+  }
+  function json(res: ServerResponse, status: number, data: unknown) {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data))
+  }
+  function redirect(res: ServerResponse, url: string) { res.writeHead(302, { Location: url }); res.end() }
+  function validOrigin(raw: string, req: IncomingMessage) {
+    try {
+      const url = new URL(raw)
+      return /^https?:$/.test(url.protocol) && url.origin === raw && url.host === req.headers.host?.toLowerCase() && options.originAllowed(raw)
+    } catch { return false }
   }
   return async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader('Cache-Control', 'no-store')

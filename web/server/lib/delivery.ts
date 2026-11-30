@@ -200,10 +200,17 @@ const mime: Record<string, string> = {
 }
 function notFound(res: ServerResponse) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('交付资源不存在') }
 
-/** Handles only /p and /api/deliveries. Sandboxed documents get an opaque origin. */
-export function handleDelivery(req: IncomingMessage, res: ServerResponse, store: string): boolean {
+/** Fixed policy names: a caller cannot assemble its own CSP, so scripts and same-origin are never both granted. */
+export type DeliveryPolicy = 'default' | 'images-only'
+/** Pure-image pages (WeChat report): no scripts at all, so the document may keep the site origin
+ * and its subresources carry the same-site login. Images come from the same origin only. */
+const IMAGES_ONLY_CSP = "sandbox allow-same-origin; default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'"
+
+/** Handles only /p and /api/deliveries. Sandboxed documents get an opaque origin unless the page is images-only. */
+export function handleDelivery(req: IncomingMessage, res: ServerResponse, store: string, policy: DeliveryPolicy = 'default'): boolean {
   const rawPath = (req.url || '/').split('?')[0]
   if (!rawPath.startsWith('/p/') && !rawPath.startsWith('/api/deliveries/')) return false
+  if (policy !== 'default' && policy !== 'images-only') throw new Error('policy')
   try {
     if (!['GET', 'HEAD'].includes(req.method || '')) { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return true }
     const path = decodeURIComponent(rawPath)
@@ -227,13 +234,18 @@ export function handleDelivery(req: IncomingMessage, res: ServerResponse, store:
       parts(requested)
       if (!item.paths.includes(requested)) throw new Error('file')
       file = checkedPath(root, `web/${index}/${requested}`)
-      // No same-origin permission, popups, forms, workers, or app API connections.
-      // The proxy preserves Host. A scheme-less CSP source follows the page's scheme.
       const host = req.headers.host
       const connectSource = host && cspHost.test(host) ? `${host}/p/` : "'none'"
-      headers = { ...headers,
-        'Content-Security-Policy': `sandbox allow-scripts${item.materialDownloads ? ' allow-downloads' : ''}; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self'; connect-src ${connectSource}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'`,
-        'Access-Control-Allow-Origin': '*', // Static assets only, supports fetch/fonts from opaque origin.
+      if (policy === 'images-only') {
+        // The page has no scripts, so it keeps the site origin and image requests carry the login cookie.
+        headers = { ...headers, 'Content-Security-Policy': IMAGES_ONLY_CSP }
+      } else {
+        // No same-origin permission, popups, forms, workers, or app API connections.
+        // The proxy preserves Host. A scheme-less CSP source follows the page's scheme.
+        headers = { ...headers,
+          'Content-Security-Policy': `sandbox allow-scripts${item.materialDownloads ? ' allow-downloads' : ''}; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self'; connect-src ${connectSource}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'`,
+          'Access-Control-Allow-Origin': '*', // Static assets only, supports fetch/fonts from opaque origin.
+        }
       }
     } else {
       const item = metadata.files[Number(index)]

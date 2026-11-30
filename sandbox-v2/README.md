@@ -123,6 +123,59 @@ node sandbox-v2/test/capture-fixtures.mjs     # 重建镜像后重新抓取测�
 
 本机构建不保证逐字节可复现，每次构建后镜像 ID 都会重新登记，Worker 只认登记的 ID。
 
+## 任务队列、内部 API 与常驻 Worker
+
+上面的入口一次只跑一轮。下面几部分把它变成可排队的常驻服务，API 与 Worker 是两个进程，只通过任务库（SQLite）交换状态。
+
+| 位置 | 作用 |
+| --- | --- |
+| `src/task-store.ts` | 任务库：任务、输入、事件游标与 Worker 租约。提交幂等，事务领取，终态只由当前尝试写入 |
+| `src/task-api.ts`、`bin/task-api.ts` | 本机内部 API：只监听回环地址，缺省拒绝所有带 `Origin` 的请求 |
+| `src/task-worker.ts`、`bin/task-worker.ts` | 常驻 Worker：领取任务，在 runsc 沙箱内执行，写回进度与终态 |
+| `src/identity.ts` | 身份来源：统一登录的受信账号，或只在验收时启用的测试身份 |
+| `web/server/lib/taskApiProxy.ts` | 主后端的同源入口，默认关闭 |
+
+```bash
+# 项目根目录执行；两个进程用同一个状态目录
+PLAZA_TASK_STATE_DIR=/path/to/private-directory npm --prefix sandbox-v2 run task-api
+PLAZA_TASK_STATE_DIR=/path/to/private-directory npm --prefix sandbox-v2 run task-worker
+
+# 可复验入口：临时状态目录、测试身份 A 与 B、真实的模型与岗位数据
+npm --prefix sandbox-v2 run queue:acceptance
+```
+
+| 环境变量 | 缺省 | 说明 |
+| --- | --- | --- |
+| `PLAZA_TASK_STATE_DIR` | `~/.local/state/plaza-sandbox-v2/queue` | 任务库、运行记录与私有成品的根目录，须为 0700 |
+| `PLAZA_TASK_API_PORT` | `8790` | API 的回环端口 |
+| `PLAZA_TASK_ALLOWED_ORIGINS` | 空 | 允许发起请求的浏览器来源，逗号分隔 |
+| `PLAZA_TASK_GLOBAL_SLOTS`、`PLAZA_TASK_USER_SLOTS` | `2`、`1` | 全机与每人同时执行的任务数 |
+| `PLAZA_TASK_TEST_IDENTITIES` | 未设置 | 测试身份文件，只在与显式的 `PLAZA_TASK_STATE_DIR` 同时出现时生效 |
+| `PLAZA_TASK_API_URL` | 未设置 | 主后端把 `/api/auth/sandbox` 转给这个本机 http 地址 |
+
+平台登录的配置与广场后端相同（`PLAZA_ENV`、`PLAZA_AUTH_*`）。
+
+### 接口
+
+都在 `/api/auth/sandbox` 之下。广场登录 Cookie 的作用路径是 `/api/auth`，所以任务、事件、网页、图片与下载和登录同路径，浏览器用同一份 Cookie，不需要接触平台令牌。除健康检查外，每个入口先确定登录身份，再以这个身份查任务；别人的任务与不存在的任务同样返回 404。请求体只接受 `requestText`、`requestId`、`skill`。
+
+| 方法与路径 | 说明 |
+| --- | --- |
+| `POST /tasks` | 提交，`202`。同一 `requestId` 且输入相同返回原任务（`200`），输入不同返回 `409` |
+| `GET /tasks`、`GET /tasks/:id` | 自己的任务列表与详情 |
+| `GET /tasks/:id/events` | 事件流。用 `Last-Event-ID` 或 `?after=` 从游标续读，收到终态事件后流结束 |
+| `POST /tasks/:id/cancel` | 取消。排队中的任务直接结束；执行中的任务先吊销授权，再停止并回收沙箱 |
+| `GET /tasks/:id/web/…`、`GET /tasks/:id/downloads/:n` | 成品。公众号报告是纯图片页，用固定的 `images-only` 策略：保留站点来源、不带脚本，图片请求才带得上登录态 |
+
+### 约定
+
+- **幂等提交。** 任务、输入和提交事件在同一个事务落库后才返回任务编号。
+- **排队次序与名额。** 按提交事件的单调序号领取；全局与每人名额在同一个写事务里核对，由 SQL 直接选出提交最早且名额未满的任务，所以同一毫秒内的次序也是真实的提交顺序，一个人排队再多也不会挡住别人。
+- **围栏。** 领取、进度事件和终态都要求活动租约且尝试号相符。取消一旦提出，晚到的成功或失败都记为已取消，结果不提供。
+- **租约。** 一台机器同一时间只有一个 Worker，旧进程确认退出后才可接管。接管后先把任务库里登记的旧容器回收并确认已停，再把任务记为中断，不自动重跑，也不碰 CLI 入口发起的运行。
+- **执行。** 只调用第二步的 runner，不回退到宿主 Pi。runner 不安装进程级处理，撤销经 `AbortSignal` 传达。
+- **身份。** 所有者写作 `unified:<环境>:<平台账号 id>`，与登录入口共用 `unifiedAuth` 的平台客户端，每次请求都向上游核对令牌。测试身份在 `test:` 命名空间下，与统一登录分开。
+
 ## 已知限制
 
 - **镜像不跨机器复现。** 异机部署需要分发已登记的镜像，或重建后重新登记。
@@ -130,11 +183,12 @@ node sandbox-v2/test/capture-fixtures.mjs     # 重建镜像后重新抓取测�
 - **会话文件未验证落盘。** Pi 在首轮模型对话后才写入会话文件；本步不接模型，只验证了会话目录建在 `/work` 内。
 - **Worker 异常退出后的回收。** 本机实测强制结束 Worker 后，Pi 容器自行退出。用 `node sandbox-v2/bin/sandbox.ts reclaim <runId>` 可清除该任务遗留的已停止容器和工作卷。
 - **故障测试范围。** 运行时已注册却无法启动容器、Pi 单帧输出超过上限这两项已有单元测试，实机故障注入待验证。
-- **未纳入本步。** 模型网关、T03 业务接入、任务队列、暂停续跑、上线切流。
+- **任务库的范围。** 每个状态目录只有一个 Worker，任务库不做分片或多机。被重启对账记为中断的任务不会自动重跑。带 Cookie 的每个请求都会访问一次统一身份服务，包括网页里的每张图片。运行记录与成品目前一直保留，没有清理周期。
+- **未纳入。** T03 业务接入、暂停续跑、上线切流。
 
 ## 参考
 
 - [gVisor Docker 快速入门](https://gvisor.dev/docs/user_guide/quick_start/docker/)、[gVisor 安全模型](https://gvisor.dev/docs/architecture_guide/security/)、[gVisor 与 systemd cgroup](https://gvisor.dev/docs/user_guide/systemd/)
 - [Docker 绑定挂载](https://docs.docker.com/engine/storage/bind-mounts/)、[Docker none 网络](https://docs.docker.com/engine/network/drivers/none/)
 - Pi 的 RPC 协议：npm 包 `@earendil-works/pi-coding-agent` 内的 `docs/rpc.md` 与 `docs/rpc-commands.md`
-- 项目手记：[129 沙箱二期迁移计划](../.agents/skills/plaza-dev-notes/references/129-sandbox-v2-greenfield-migration.md)、[131 离线 runsc 沙箱](../.agents/skills/plaza-dev-notes/references/131-sandbox-v2-offline-pi-sandbox.md)
+- 项目手记：[129 沙箱二期迁移计划](../.agents/skills/plaza-dev-notes/references/129-sandbox-v2-greenfield-migration.md)、[131 离线 runsc 沙箱](../.agents/skills/plaza-dev-notes/references/131-sandbox-v2-offline-pi-sandbox.md)、[137 单机任务库、内部任务 API 与常驻 Worker](../.agents/skills/plaza-dev-notes/references/137-sandbox-task-queue-api-worker.md)

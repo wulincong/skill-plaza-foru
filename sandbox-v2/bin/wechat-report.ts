@@ -201,11 +201,35 @@ async function main(): Promise<number> {
     console.log(USAGE)
     return help && !unknown.length && !missing ? 0 : 2
   }
-  const result = await runWechatReport({ requestText: value('--request') ?? ACCEPTANCE_REQUEST, store: value('--store') ?? DEFAULT_STORE })
+  /* 进程级的收尾只属于这个独立入口：信号或进程异常都转成对本次运行的撤销，沙箱由 runner 回收 */
+  const controller = new AbortController()
+  const causes: string[] = []
+  const interrupt = () => {
+    causes.push('收到终止信号')
+    controller.abort()
+  }
+  const fail = (error: unknown) => {
+    causes.push(`进程异常：${errorMessage(error)}`)
+    controller.abort()
+  }
+  process.once('SIGINT', interrupt)
+  process.once('SIGTERM', interrupt)
+  process.on('uncaughtException', fail)
+  process.on('unhandledRejection', fail)
+  let result: WechatRunResult
+  try {
+    result = await runWechatReport({ requestText: value('--request') ?? ACCEPTANCE_REQUEST, store: value('--store') ?? DEFAULT_STORE, signal: controller.signal })
+  } finally {
+    process.removeListener('SIGINT', interrupt)
+    process.removeListener('SIGTERM', interrupt)
+    process.removeListener('uncaughtException', fail)
+    process.removeListener('unhandledRejection', fail)
+  }
   const checks = await verify(result)
   if (args.includes('--json')) console.log(JSON.stringify({ result, checks }, null, 2))
   else print(result, checks)
-  return checks.some((check) => !check.ok) ? 1 : 0
+  for (const cause of causes) console.error(`${cause}；沙箱已回收，本次运行未完成`)
+  return causes.length ? 1 : checks.some((check) => !check.ok) ? 1 : 0
 }
 
 if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {

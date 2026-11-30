@@ -17,6 +17,7 @@ import { AdminStore, models, skillEnabled } from './lib/adminStore.ts'
 import { handleAdmin } from './lib/adminApi.ts'
 import { historyPrefix, browserSessionPattern, validSessionId, conversationItem } from './lib/browserHistory.ts'
 import { createServer } from 'node:http'
+import { createTaskApiProxy } from './lib/taskApiProxy.ts'
 import { chmodSync, mkdirSync, existsSync, readFileSync, readdirSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
 import { join, dirname, basename, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -294,7 +295,12 @@ const handleAuth = createUnifiedAuth({
   originAllowed,
 })
 
+/* 沙箱任务 API 的同源入口，默认关闭。配置 PLAZA_TASK_API_URL 后，/api/auth/sandbox 下的请求
+   先原样转给本机的任务 API，再轮到通用的登录接口；鉴权由任务 API 自己完成。 */
+const taskApiProxy = process.env.PLAZA_TASK_API_URL ? createTaskApiProxy({ target: process.env.PLAZA_TASK_API_URL }) : null
+
 const server = createServer((req, res) => {
+  if (taskApiProxy?.(req, res)) return
   if (req.url?.startsWith('/api/auth/')) {
     void handleAuth(req, res)
     return
