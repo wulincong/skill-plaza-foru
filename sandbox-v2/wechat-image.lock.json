@@ -1,0 +1,64 @@
+{
+  "name": "plaza-sandbox-wechat",
+  "tag": "plaza-sandbox-wechat:0.87.1",
+  "id": "sha256:004bb3f0b844626176e8d92bca3fed1629ed5e4bc592010142c32fcf9cb88ae6",
+  "repoDigest": null,
+  "piVersion": "0.87.1",
+  "piIntegrity": "sha512-m8ArJUtVcQMSe1lLE/Ei7vX/JV7O39sWmWBsXV2NOU70F0qCp8GubA24pT3LnwTmM6LL2xV80/h6sQg85n69ew==",
+  "nodeVersion": "22.23.5",
+  "baseReference": "public.ecr.aws/docker/library/node:22-bookworm-slim",
+  "baseDigest": "sha256:170fab707454b1350981adcdc2f536ec21f24d06d7f008e8d40064afeacb8a94",
+  "user": "65532:65532",
+  "entrypoint": [
+    "/usr/bin/tini",
+    "-g",
+    "--",
+    "/usr/local/sbin/plaza-sandbox-task"
+  ],
+  "layers": [
+    "sha256:606229031e76a82c486df00d2565c45a89bb848a4df0fb315d9c4c47b3682530",
+    "sha256:8f1ffe0922351af296205bb913d3c7e7a5026e3ef1544a86c3dfead5a2c718bf",
+    "sha256:f9d033038087595b1135e991f321c5e3df568e8d564de9b919d24d8dc1a1551d",
+    "sha256:7188c0df13412cf7f417235d4f1d9451997e32c56dc06c11e49eccb423757160",
+    "sha256:816aa737dfe5a742f211b6ebb4feb55b4718e1bb878f27f4ffd82c1d6e4aabc9",
+    "sha256:b4bb69e9e474123393e497e0aaa9761b13b6508c529e9d45b7e79970c13630c6",
+    "sha256:cd34395cc551921beaabebc4bb33de53dd1265d20ca4f7db5d2b401517bc8e4d",
+    "sha256:28678ec1bab68febfefd6d13f414ffdef9a7aa89af6b9c2ce83aab6caf023a49",
+    "sha256:79c7dea7e2b6d2bba1f58d69eb0c8e430129fe2e5d38b47dde56e94acedd0af6",
+    "sha256:b1929c2ac115b98490f2e724649a2e602da05ec2b24b04781af8b2bc8d90cd0e",
+    "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+    "sha256:516512d8d68a7c69148ed77fec7b4d825b21808324828606b314f7de3c70cabd",
+    "sha256:a8456de63e809e72363ff6f2a6213736be8c34a098051f176ea90676e5947c87",
+    "sha256:e43850006b45388f067b57c5a0d85e7fd8ce333d4a07297f3ae8b8f297115e2e",
+    "sha256:d209682b335ed86e8a1b276c99f5ec8adc67f33e49cc3bd78c4b2962ad2f0dd3",
+    "sha256:bed7eb87b059ec74e38044ad94736a165fa1ddecaf44d7dc3e16934963ef3a8f",
+    "sha256:0e130a80fa9509dcceefa69b37a6149836cca6b29861aac89a9b5d1661264d79",
+    "sha256:2ab97436ab315d8e29271184b62da8d1ed36b7598b747387ef6c104502587095",
+    "sha256:5092e0a28c31b8bddc0ce73e932b6ed0278fdc7445d8b285ce3db4f34bfa7e71",
+    "sha256:c2929415d2da20c95f7d4c5976416f9418d781abb142ee2ecb281a12588e5438"
+  ],
+  "profile": "wechat-report",
+  "parent": {
+    "id": "sha256:6cc9a9f248a8ffd0077a112a1ca6eba83a2faad58fb4649d3193ca254ae48d7e",
+    "layers": 11
+  },
+  "source": {
+    "commit": "14c5cbf8687e9a5d4cbf390bed8cf4b616f0b7d1",
+    "files": 95
+  },
+  "packages": {
+    "chromium": "156.0.8078.114-1~deb12u1",
+    "fontconfig": "2.14.1-4",
+    "fonts-noto-cjk": "1:20220127+repack1-1",
+    "python3": "3.11.2-1+b1"
+  },
+  "pythonPackages": {
+    "et_xmlfile": "2.0.0",
+    "greenlet": "3.5.6",
+    "openpyxl": "3.1.5",
+    "pillow": "12.3.0",
+    "playwright": "1.64.1",
+    "pyee": "13.0.1",
+    "typing_extensions": "4.16.0"
+  }
+}

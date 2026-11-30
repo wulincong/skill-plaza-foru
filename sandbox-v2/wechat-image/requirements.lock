@@ -1,0 +1,10 @@
+# 报告生成所需的 Python 包，版本与现网报告虚拟环境一致。
+# 镜像用的是 Debian 12 的 Python 3.11.2（现网为 3.12.3），pyee 因此解析为 13.0.1（现网为 14.0.0）；
+# 其余版本与现网相同。不含报告生成用不到的数据库驱动。
+et-xmlfile==2.0.0
+greenlet==3.5.6
+openpyxl==3.1.5
+pillow==12.3.0
+playwright==1.64.1
+pyee==13.0.1
+typing_extensions==4.16.0

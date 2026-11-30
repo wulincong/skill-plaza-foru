@@ -1,6 +1,6 @@
 {
-  "Id": "91b9b9c2126720236f5ad879652a2e21dd46340a655bd96e496480d951794429",
-  "Created": "2026-11-24T09:53:29.639043431Z",
+  "Id": "636f34957019f27de75f30741082933a4397ee4359094c92cf372f1366f2e5f6",
+  "Created": "2026-11-30T03:42:57.078708608Z",
   "Path": "/usr/bin/tini",
   "Args": [
     "-g",
@@ -25,7 +25,7 @@
   "HostnamePath": "",
   "HostsPath": "",
   "LogPath": "",
-  "Name": "/recursing_black",
+  "Name": "/naughty_williams",
   "RestartCount": 0,
   "Driver": "overlay2",
   "Platform": "linux",
@@ -183,11 +183,11 @@
   },
   "GraphDriver": {
     "Data": {
-      "ID": "91b9b9c2126720236f5ad879652a2e21dd46340a655bd96e496480d951794429",
-      "LowerDir": "/var/lib/docker/overlay2/3522657f28042148b629bb5769a72d53ccf1f6278a7cf47fd53949c2232ce5b6-init/diff:/var/lib/docker/overlay2/njrfqtogi5ual8spqnxfk59dk/diff:/var/lib/docker/overlay2/krx1l7z361xssmyn4imsk1kiw/diff:/var/lib/docker/overlay2/wgpn4nmqym424tedas1qu6nnx/diff:/var/lib/docker/overlay2/q1v5frspxtcsjzx6urylna8gv/diff:/var/lib/docker/overlay2/rf8q7pmerp0w6vt2ozlpq3aab/diff:/var/lib/docker/overlay2/q4arfwvlcy8dkraoirbktjtar/diff:/var/lib/docker/overlay2/18140e28871afa340bd78f191b6a84d52636c343dcad6a5992a7e0ce3953d131/diff:/var/lib/docker/overlay2/75ad3b7a8f8b1def895c2956b560a706becdee72a95fb8e62513e0bc171becd8/diff:/var/lib/docker/overlay2/ca2d8f1843e72ef61d501e8fc80caf1b9a927863a0a7c629ee7fdb2a36ee0c24/diff:/var/lib/docker/overlay2/7b804b39cb208f8c9b897c79dd6d745efdb52d1c05efcc4f1f8a82b09ed57db9/diff:/var/lib/docker/overlay2/659ce07efbb909e5584fa299204c872d9d416eae9d48387a2cdce517be6097a4/diff",
-      "MergedDir": "/var/lib/docker/overlay2/3522657f28042148b629bb5769a72d53ccf1f6278a7cf47fd53949c2232ce5b6/merged",
-      "UpperDir": "/var/lib/docker/overlay2/3522657f28042148b629bb5769a72d53ccf1f6278a7cf47fd53949c2232ce5b6/diff",
-      "WorkDir": "/var/lib/docker/overlay2/3522657f28042148b629bb5769a72d53ccf1f6278a7cf47fd53949c2232ce5b6/work"
+      "ID": "636f34957019f27de75f30741082933a4397ee4359094c92cf372f1366f2e5f6",
+      "LowerDir": "/var/lib/docker/overlay2/b3a2ee1f7a6122c37663cd6eac3daecd3716368f47398f889336aafb0a0febd0-init/diff:/var/lib/docker/overlay2/njrfqtogi5ual8spqnxfk59dk/diff:/var/lib/docker/overlay2/krx1l7z361xssmyn4imsk1kiw/diff:/var/lib/docker/overlay2/wgpn4nmqym424tedas1qu6nnx/diff:/var/lib/docker/overlay2/q1v5frspxtcsjzx6urylna8gv/diff:/var/lib/docker/overlay2/rf8q7pmerp0w6vt2ozlpq3aab/diff:/var/lib/docker/overlay2/q4arfwvlcy8dkraoirbktjtar/diff:/var/lib/docker/overlay2/18140e28871afa340bd78f191b6a84d52636c343dcad6a5992a7e0ce3953d131/diff:/var/lib/docker/overlay2/75ad3b7a8f8b1def895c2956b560a706becdee72a95fb8e62513e0bc171becd8/diff:/var/lib/docker/overlay2/ca2d8f1843e72ef61d501e8fc80caf1b9a927863a0a7c629ee7fdb2a36ee0c24/diff:/var/lib/docker/overlay2/7b804b39cb208f8c9b897c79dd6d745efdb52d1c05efcc4f1f8a82b09ed57db9/diff:/var/lib/docker/overlay2/659ce07efbb909e5584fa299204c872d9d416eae9d48387a2cdce517be6097a4/diff",
+      "MergedDir": "/var/lib/docker/overlay2/b3a2ee1f7a6122c37663cd6eac3daecd3716368f47398f889336aafb0a0febd0/merged",
+      "UpperDir": "/var/lib/docker/overlay2/b3a2ee1f7a6122c37663cd6eac3daecd3716368f47398f889336aafb0a0febd0/diff",
+      "WorkDir": "/var/lib/docker/overlay2/b3a2ee1f7a6122c37663cd6eac3daecd3716368f47398f889336aafb0a0febd0/work"
     },
     "Name": "overlay2"
   },
@@ -247,7 +247,7 @@
     ],
     "OnBuild": null,
     "Labels": {
-      "plaza.sandbox.attempt": "5bc1e50f8c807b2cdae390ed",
+      "plaza.sandbox.attempt": "2c768485c68b1dff2d29b4f1",
       "plaza.sandbox.base.digest": "sha256:170fab707454b1350981adcdc2f536ec21f24d06d7f008e8d40064afeacb8a94",
       "plaza.sandbox.managed": "v2",
       "plaza.sandbox.pi.version": "0.87.1",

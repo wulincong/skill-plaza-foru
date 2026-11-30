@@ -519,7 +519,8 @@ test('超过时限仍在运行：Worker 到点兜底强制停止', async (t) => 
   const result = await handle.done
   assert.equal(result.outcome, 'timeout')
   assert.equal(result.reason, 'deadline-exceeded')
-  assert.ok(result.durationMs >= 1200 && result.durationMs < 5000, `用时 ${result.durationMs} ms`)
+  /* 时限 1 秒加 200 毫秒宽限；计时起点略晚于定时器，下界留出余量 */
+  assert.ok(result.durationMs >= 1100 && result.durationMs < 5000, `用时 ${result.durationMs} ms`)
   assert.equal(has(fake, 'stopContainer'), true)
   clean(fake)
 })

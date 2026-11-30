@@ -9,6 +9,8 @@
     "acceptance": "node bin/acceptance.ts",
     "sandbox": "node bin/sandbox.ts",
     "build:image": "node image/build.mjs",
-    "lock:image": "node image/lock.mjs"
+    "lock:image": "node image/lock.mjs",
+    "wechat": "node bin/wechat-report.ts",
+    "build:wechat": "node wechat-image/build.mjs"
   }
 }

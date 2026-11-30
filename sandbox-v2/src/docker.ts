@@ -72,6 +72,7 @@ export interface ContainerInspect {
     Memory: number
     MemorySwap: number
     NanoCpus: number
+    ShmSize: number
     Ulimits: { Name: string; Soft: number; Hard: number }[] | null
     AutoRemove: boolean
     Init: boolean | null
@@ -277,6 +278,16 @@ export class AttachedStreams {
     return !this.socket.destroyed && !this.socket.writableEnded
   }
 
+  /* 写入缓冲已超过水位：上游应暂停，直到 drained() 兑现 */
+  get backlogged(): boolean {
+    return this.socket.writableLength > this.maxWriteBuffer
+  }
+
+  drained(): Promise<void> {
+    if (!this.backlogged || this.socket.destroyed) return Promise.resolve()
+    return new Promise((resolve) => this.socket.once('drain', () => resolve()))
+  }
+
   async write(data: Buffer): Promise<void> {
     if (!this.writable) throw new SandboxError('RPC_CLOSED', 'attach 连接已关闭，无法再向 Pi 写入')
     if (this.socket.writableLength > this.maxWriteBuffer) await Promise.race([this.drained, this.closed])
@@ -423,14 +434,48 @@ export class DockerClient {
   }
 
   attach(id: string, options: { openTimeoutMs?: number } = {}): Promise<AttachedStreams> {
+    return this.hijack(`/containers/${id}/attach`, { query: { stream: '1', stdin: '1', stdout: '1', stderr: '1' } }, options.openTimeoutMs ?? 30_000, `attach 容器 ${id.slice(0, 12)}`)
+  }
+
+  /* 在运行中的容器里另起一个进程并接管它的 stdio；流的形式与 attach 相同 */
+  createExec(id: string, body: unknown): Promise<{ Id: string }> {
+    return this.json(`/containers/${id}/exec`, { method: 'POST', body })
+  }
+
+  startExec(execId: string, options: { openTimeoutMs?: number } = {}): Promise<AttachedStreams> {
+    return this.hijack(`/exec/${execId}/start`, { body: { Detach: false, Tty: false } }, options.openTimeoutMs ?? 30_000, `启动 exec ${execId.slice(0, 12)}`)
+  }
+
+  async inspectExec(execId: string): Promise<{ Running: boolean; ExitCode: number | null; Pid: number }> {
+    return this.json(`/exec/${execId}/json`)
+  }
+
+  /* 冻结整个容器：cgroup 内全部进程停止运行，包括 Pi 留下的后台子进程 */
+  pauseContainer(id: string): Promise<void> {
+    return this.request(`/containers/${id}/pause`, { method: 'POST' }).then(() => undefined)
+  }
+
+  unpauseContainer(id: string): Promise<void> {
+    return this.request(`/containers/${id}/unpause`, { method: 'POST' }).then(() => undefined)
+  }
+
+  private hijack(
+    resource: string,
+    options: { query?: Query; body?: unknown },
+    timeoutMs: number,
+    label: string,
+  ): Promise<AttachedStreams> {
     return new Promise((resolve, reject) => {
+      const body = options.body === undefined ? null : Buffer.from(JSON.stringify(options.body))
       const req = httpRequest(
         {
           socketPath: this.socketPath,
-          path: this.path(`/containers/${id}/attach`, { stream: '1', stdin: '1', stdout: '1', stderr: '1' }),
+          path: this.path(resource, options.query),
           method: 'POST',
           agent: false,
-          headers: { Connection: 'Upgrade', Upgrade: 'tcp' },
+          headers: body
+            ? { Connection: 'Upgrade', Upgrade: 'tcp', 'Content-Type': 'application/json', 'Content-Length': String(body.length) }
+            : { Connection: 'Upgrade', Upgrade: 'tcp' },
         },
         (res) => {
           const chunks: Buffer[] = []
@@ -441,8 +486,8 @@ export class DockerClient {
       )
       const timer = setTimeout(() => {
         req.destroy()
-        reject(new SandboxError('START_FAILED', `attach 容器 ${id.slice(0, 12)} 超时`))
-      }, options.openTimeoutMs ?? 30_000)
+        reject(new SandboxError('START_FAILED', `${label} 超时`))
+      }, timeoutMs)
       req.once('upgrade', (_res, socket, head) => {
         clearTimeout(timer)
         resolve(new AttachedStreams(socket, head))
@@ -451,7 +496,7 @@ export class DockerClient {
         clearTimeout(timer)
         reject(translateSocketError(error, this.socketPath))
       })
-      req.end()
+      req.end(body ?? undefined)
     })
   }
 }

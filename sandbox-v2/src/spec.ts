@@ -28,6 +28,19 @@ const NOFILE_SOFT = 4096
 const NOFILE_HARD = 8192
 const MAX_INPUTS = 16
 const TARGET_PATTERN = /^\/input\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+/* 本次执行的回合输入：只读文件，固定挂在会话根下，技能扩展从这里读取本轮要求 */
+export const TURN_INPUT_TARGET = '/work/report-turn.json'
+/* Docker 默认给 /dev/shm 的 tmpfs 大小 */
+export const DEFAULT_SHM_BYTES = 64 * 1024 * 1024
+/* 运行可以附加的环境变量：只接受技能档案需要的几个名字，取值形态逐个限定，不含任何凭据 */
+const THINKING_LEVEL = /^(off|minimal|low|medium|high|xhigh|max)$/
+export const RUN_ENV_RULES: Record<string, RegExp> = {
+  PLAZA_SKILL: /^[a-z0-9][a-z0-9-]{0,39}$/,
+  PLAZA_THINKING: THINKING_LEVEL,
+  PLAZA_GATEWAY_URL: /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/v1$/,
+  WECHAT_REPORT_ACTION_THINKING: THINKING_LEVEL,
+  WECHAT_REPORT_BROWSER: /^\/[A-Za-z0-9._/-]{1,120}$/,
+}
 
 export interface SandboxLimits {
   cpus: number
@@ -60,7 +73,7 @@ export const LIMIT_CEILINGS: SandboxLimits = {
   pids: 1024,
   tasks: (1024 - SENTRY_TASK_HEADROOM) / SANDBOX_TASK_HOST_COST,
   maxDurationSec: 6 * 3600,
-  tmpMiB: 256,
+  tmpMiB: 1024,
   workMiB: 2048,
   workFiles: 65536,
 }
@@ -134,8 +147,25 @@ export function runFilters(runId: string): Record<string, string[]> {
   return { label: [`${LABEL_MANAGED}=${MANAGED_VALUE}`, `${LABEL_RUN}=${runId}`] }
 }
 
-export function runEnvironment(runId: string, limits: SandboxLimits): string[] {
-  return [`PI_SESSION_DIR=${SESSION_DIR}`, `PI_SESSION_NAME=${runId}`, `PI_MAX_SECONDS=${limits.maxDurationSec}`]
+export function resolveRunEnv(extra: Record<string, string> = {}): Record<string, string> {
+  const resolved: Record<string, string> = {}
+  for (const [name, value] of Object.entries(extra)) {
+    const rule = RUN_ENV_RULES[name]
+    if (!rule || typeof value !== 'string' || !rule.test(value)) {
+      throw new SandboxError('INVALID_SPEC', `不允许的环境变量 ${name}，或取值不符合约定`)
+    }
+    resolved[name] = value
+  }
+  return resolved
+}
+
+export function runEnvironment(runId: string, limits: SandboxLimits, extra: Record<string, string> = {}): string[] {
+  return [
+    `PI_SESSION_DIR=${SESSION_DIR}`,
+    `PI_SESSION_NAME=${runId}`,
+    `PI_MAX_SECONDS=${limits.maxDurationSec}`,
+    ...Object.entries(resolveRunEnv(extra)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, value]) => `${name}=${value}`),
+  ]
 }
 
 export interface WorkVolumeRequest {
@@ -212,7 +242,8 @@ export async function resolveInputs(inputs: SandboxInput[], inputsRoot: string):
   const resolved: ResolvedInput[] = []
   const targets = new Set<string>()
   for (const input of inputs) {
-    if (!input || !TARGET_PATTERN.test(input.target ?? '')) {
+    const turnInput = input?.target === TURN_INPUT_TARGET
+    if (!input || (!turnInput && !TARGET_PATTERN.test(input.target ?? ''))) {
       throw new SandboxError('INVALID_SPEC', `输入目标路径只能是 /input/<名称>：${String(input?.target)}`)
     }
     if (targets.has(input.target)) throw new SandboxError('INVALID_SPEC', `输入目标重复：${input.target}`)
@@ -225,9 +256,11 @@ export async function resolveInputs(inputs: SandboxInput[], inputsRoot: string):
       throw new SandboxError('INVALID_SPEC', `输入不存在或无法解析：${input.hostPath}`)
     }
     if (!isInside(root, source)) throw new SandboxError('INVALID_SPEC', `输入不在输入根目录内：${input.hostPath}`)
+    if (turnInput && !source.endsWith('/report-turn.json')) throw new SandboxError('INVALID_SPEC', `回合输入必须是 report-turn.json：${input.hostPath}`)
     const info = await stat(source)
     const kind = info.isDirectory() ? 'directory' : info.isFile() ? 'file' : null
     if (!kind) throw new SandboxError('INVALID_SPEC', `输入不是普通文件或目录：${input.hostPath}`)
+    if (turnInput && kind !== 'file') throw new SandboxError('INVALID_SPEC', `回合输入必须是普通文件：${input.hostPath}`)
     const needed = 0o004 | (kind === 'directory' ? 0o001 : 0)
     if ((info.mode & needed) !== needed) {
       throw new SandboxError('INVALID_SPEC', `输入需对沙箱用户可读（o+rX）：${input.hostPath}`)
@@ -248,6 +281,8 @@ export interface CreateRequestInput {
   attempt: string
   limits: SandboxLimits
   inputs: ResolvedInput[]
+  env?: Record<string, string>
+  shmBytes?: number
 }
 
 export interface ExpectedContainer {
@@ -264,6 +299,7 @@ export interface ExpectedContainer {
   tasks: number
   memory: number
   nanoCpus: number
+  shmBytes: number
   labels: Record<string, string>
 }
 
@@ -273,6 +309,10 @@ function mountKey(type: string, source: string, target: string, rw: boolean): st
 
 export function buildCreateRequest(input: CreateRequestInput): { body: Record<string, unknown>; expected: ExpectedContainer } {
   const { runId, limits } = input
+  const shmBytes = input.shmBytes ?? DEFAULT_SHM_BYTES
+  if (!Number.isInteger(shmBytes) || shmBytes < 1024 * 1024 || shmBytes > 1024 * 1024 * 1024) {
+    throw new SandboxError('INVALID_SPEC', `/dev/shm 的大小 ${input.shmBytes} 不在 1 MiB–1 GiB 之内`)
+  }
   const memory = limits.memoryMiB * 1024 * 1024
   const nanoCpus = Math.round(limits.cpus * 1e9)
   const tmpfs = { '/tmp': `rw,nosuid,nodev,noexec,size=${limits.tmpMiB}m,mode=1777` }
@@ -281,7 +321,7 @@ export function buildCreateRequest(input: CreateRequestInput): { body: Record<st
     Image: input.imageRef,
     Name: resourceNames(runId).container,
     User: input.user,
-    Env: runEnvironment(runId, limits),
+    Env: runEnvironment(runId, limits, input.env),
     Cmd: [],
     WorkingDir: WORK_DIR,
     Labels: labels,
@@ -327,6 +367,8 @@ export function buildCreateRequest(input: CreateRequestInput): { body: Record<st
       Init: false,
       /* 输出只走 attach 流，不落盘到 Docker 日志 */
       LogConfig: { Type: 'none', Config: {} },
+      /* Chromium 的共享内存：显式写出，不依赖守护进程的默认值 */
+      ShmSize: shmBytes,
       RestartPolicy: { Name: 'no', MaximumRetryCount: 0 },
       OomKillDisable: false,
     },
@@ -338,7 +380,7 @@ export function buildCreateRequest(input: CreateRequestInput): { body: Record<st
     entrypoint: input.entrypoint,
     user: input.user,
     runtime: MANAGED_RUNTIME,
-    env: [...input.imageEnv, ...runEnvironment(runId, limits)].sort(),
+    env: [...input.imageEnv, ...runEnvironment(runId, limits, input.env)].sort(),
     mounts: [
       mountKey('volume', resourceNames(runId).workVolume, WORK_DIR, true),
       ...input.inputs.map((item) => mountKey('bind', item.source, item.target, false)),
@@ -348,6 +390,7 @@ export function buildCreateRequest(input: CreateRequestInput): { body: Record<st
     tasks: limits.tasks,
     memory,
     nanoCpus,
+    shmBytes,
     labels,
   }
   return { body, expected }
@@ -411,6 +454,7 @@ export function verifyContainer(inspect: ContainerInspect, expected: ExpectedCon
   need(hc.Memory === expected.memory, `内存上限为 ${hc.Memory}，应为 ${expected.memory}`)
   need(hc.MemorySwap === expected.memory, `内存加交换上限为 ${hc.MemorySwap}，应为 ${expected.memory}（不使用交换）`)
   need(hc.NanoCpus === expected.nanoCpus, `CPU 配额为 ${hc.NanoCpus}，应为 ${expected.nanoCpus}`)
+  need(hc.ShmSize === expected.shmBytes, `/dev/shm 为 ${hc.ShmSize} 字节，应为 ${expected.shmBytes}`)
   const ulimits = (hc.Ulimits ?? []).map((item) => `${item.Name}=${item.Soft}:${item.Hard}`).sort()
   need(
     JSON.stringify(ulimits) === JSON.stringify([`nofile=${NOFILE_SOFT}:${NOFILE_HARD}`, `nproc=${expected.tasks}:${expected.tasks}`].sort()),

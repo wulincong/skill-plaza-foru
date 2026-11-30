@@ -62,6 +62,10 @@ export interface SandboxRunSpec {
   runId: string
   inputs?: SandboxInput[]
   limits?: Partial<SandboxLimits>
+  /** 技能档案需要的环境变量，名字与取值按名单校验 */
+  env?: Record<string, string>
+  /** /dev/shm 的大小；需要 Chromium 的技能要显式给出 */
+  shmBytes?: number
 }
 
 export type SandboxOutcome = 'exited' | 'timeout' | 'oom' | 'error' | 'terminated'
@@ -219,6 +223,8 @@ export class SandboxHandle {
   readonly inspect: ContainerInspect
   readonly rpc: PiRpcChannel
   readonly done: Promise<SandboxResult>
+  /** Pi 进程结束（标准输出关闭）时兑现；保活的容器此时仍在运行 */
+  readonly piExited: Promise<{ at: Date; exitStatus: number | null }>
   readonly startedAt: Date
   session: { sessionId: string; sessionFile: string } | null = null
   attestation: { uid: string; kernel: string; nodeVersion: string } | null = null
@@ -254,7 +260,34 @@ export class SandboxHandle {
       void this.terminate('protocol-error')
     }
     void this.drainStderr()
+    this.piExited = this.rpc.closed.then(() => this.readExitStatus())
     this.done = this.watch()
+  }
+
+  /* 冻结整个容器：里面的全部进程停止运行，/work 从此不再变化 */
+  async freeze(): Promise<void> {
+    await this.worker.docker.pauseContainer(this.containerId)
+    const state = (await this.worker.docker.inspectContainer(this.containerId)).State
+    if (!state.Paused) throw new SandboxError('DOCKER_API', `容器 ${this.containerId.slice(0, 12)} 没有进入冻结状态`)
+  }
+
+  async thaw(): Promise<void> {
+    await this.worker.docker.unpauseContainer(this.containerId)
+  }
+
+  /* 在沙箱里另起一个进程并接管它的 stdio；进程受同一个容器的全部限制约束 */
+  async openExec(command: string[], env: string[] = []): Promise<AttachedStreams> {
+    const exec = await this.worker.docker.createExec(this.containerId, {
+      AttachStdin: true,
+      AttachStdout: true,
+      AttachStderr: true,
+      Tty: false,
+      Cmd: command,
+      User: this.worker.image.user,
+      WorkingDir: '/',
+      Env: env,
+    })
+    return this.worker.docker.startExec(exec.Id)
   }
 
   onEvent(listener: (event: RpcEvent) => void): () => void {
@@ -379,6 +412,17 @@ export class SandboxHandle {
   }
 
   /* 有序结束：关闭 Pi 的 stdin，等它写完会话自行退出；宽限后仍在运行则强制停止 */
+  /* Pi 的真实退出状态由入口脚本写在 stderr 的最后一行；输出流关闭后稍等它到达 */
+  private async readExitStatus(): Promise<{ at: Date; exitStatus: number | null }> {
+    const until = Date.now() + 5000
+    for (;;) {
+      const found = /PLAZA_PI_EXIT ([0-9]{1,3})\s*$/m.exec(this.stderrTail())
+      if (found) return { at: new Date(), exitStatus: Number(found[1]) }
+      if (Date.now() > until) return { at: new Date(), exitStatus: null }
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+
   async shutdown(options: { graceMs?: number } = {}): Promise<SandboxResult> {
     if (this.intent === 'run') {
       this.intent = 'shutdown'
@@ -412,6 +456,11 @@ export class SandboxHandle {
   async listWork(directory = ''): Promise<string[]> {
     const archive = await this.worker.docker.getArchive(this.containerId, this.workPath(directory))
     return readTar(archive).map((entry) => entry.name)
+  }
+
+  /* 导出 /work 之内的一个文件或目录，得到归档接口返回的 tar；目录以它的末段名为根 */
+  async exportWork(target: string): Promise<Buffer> {
+    return this.worker.docker.getArchive(this.containerId, this.workPath(target))
   }
 
   async readWorkFile(target: string): Promise<Buffer | null> {
@@ -603,6 +652,8 @@ export class SandboxWorker {
         attempt,
         limits,
         inputs,
+        env: spec.env,
+        shmBytes: spec.shmBytes,
       })
       containerId = (await this.docker.createContainer(built.body)).Id
       const inspect = await this.docker.inspectContainer(containerId)

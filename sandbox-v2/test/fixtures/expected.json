@@ -39,9 +39,10 @@
   "tasks": 96,
   "memory": 536870912,
   "nanoCpus": 1000000000,
+  "shmBytes": 67108864,
   "labels": {
     "plaza.sandbox.managed": "v2",
     "plaza.sandbox.run": "fixture-a",
-    "plaza.sandbox.attempt": "5bc1e50f8c807b2cdae390ed"
+    "plaza.sandbox.attempt": "2c768485c68b1dff2d29b4f1"
   }
 }

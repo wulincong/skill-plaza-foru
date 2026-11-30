@@ -1,0 +1,399 @@
+/* 第二步编排：一次真实的 wechat-report 运行。
+   回合输入 → 宿主网关 → runsc 沙箱 → 桥接 → 通路探测 → Pi 回合 → 停写并冻结 → 留存 → 销毁 → 回读。
+   任一步失败都先留存已取得的阶段成果，再销毁沙箱并写下失败回执；
+   长期凭据只出现在网关与共享查询工具内部，不进入沙箱，也不进入运行记录。 */
+
+import { randomBytes } from 'node:crypto'
+import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, join } from 'node:path'
+import { reportRevisionRequested, reportRuntimeHint, reportTurnIntent } from '../../web/server/lib/reportFollowThrough.ts'
+import { openBridge, relayUrl, type Bridge } from './bridge.ts'
+import { collectDelivery, collectRecords, verifyStored, type StoredFile } from './collect.ts'
+import { errorMessage } from './errors.ts'
+import { Gateway, type GatewayAuditEntry, type GatewayLimits } from './gateway.ts'
+import type { RpcEvent } from './pi-rpc.ts'
+import { loadImageLock, SandboxWorker, type SandboxHandle } from './sandbox.ts'
+import { readReportModelSettings } from './settings.ts'
+import { TURN_INPUT_TARGET, type SandboxLimits } from './spec.ts'
+
+export const WECHAT_IMAGE_LOCK_FILE = new URL('../wechat-image.lock.json', import.meta.url)
+/* 技能在镜像里的安装目录，运行提示里的命令指向它 */
+export const WECHAT_INSTALLED = '/opt/plaza/.agents/skills/wechat-report'
+export const WECHAT_LIMITS: SandboxLimits = {
+  cpus: 2,
+  memoryMiB: 3072,
+  pids: 640,
+  tasks: 256,
+  maxDurationSec: 1500,
+  tmpMiB: 512,
+  workMiB: 1024,
+  workFiles: 20000,
+}
+/* Chromium 的共享内存 */
+export const WECHAT_SHM_BYTES = 256 * 1024 * 1024
+export const DEFAULT_STORE = join(homedir(), '.local/state/plaza-sandbox-v2')
+export const ACCEPTANCE_REQUEST = '广东省人工智能产业人才需求，供高职院校专业负责人阅读'
+/* 不属于公开交付、随运行留存的文件 */
+const RECORD_FILES = [
+  'report-tool-contract.jsonl',
+  'wechat-report/plan.json',
+  'wechat-report/report_data.json',
+  'wechat-report/report_binding.json',
+  'wechat-report/report_research.json',
+  'wechat-report/output/report/manifest.json',
+  'wechat-report/output/report/quality.json',
+  'wechat-report/output/report/build_receipt.json',
+]
+
+export interface WechatRunOptions {
+  requestText: string
+  store?: string
+  limits?: Partial<SandboxLimits>
+  gatewayLimits?: Partial<GatewayLimits>
+  socketPath?: string
+}
+
+export type WechatOutcome = 'delivered' | 'incomplete' | 'timeout' | 'failed'
+
+export interface SandboxFacts {
+  containerId: string
+  runtime: string
+  user: string
+  readonlyRootfs: boolean
+  networks: string[]
+  mounts: string[]
+  shmBytes: number
+  limits: SandboxLimits
+  piExitStatus: number | null
+  result: { outcome: string; exitCode: number | null; durationMs: number; reclaimed: { containers: number; volumes: number } } | null
+}
+
+export interface WechatRunResult {
+  runId: string
+  outcome: WechatOutcome
+  /* 走到哪一步 */
+  phase: string
+  errors: string[]
+  startedAt: string
+  finishedAt: string
+  storeDir: string
+  image: { id: string; tag: string; piVersion: string }
+  model: { provider: string; modelId: string; endpointSource: string; thinking: string; actionThinking: string }
+  requestText: string
+  prompt: string
+  sandbox: SandboxFacts | null
+  attestation: { uid: string; kernel: string; nodeVersion: string } | null
+  session: { sessionId: string; sessionFile: string } | null
+  probes: Record<string, string>
+  turn: { settled: boolean; reason: string | null; finalText: string; toolCalls: number; failedToolCalls: number; toolsByName: Record<string, number> }
+  gateway: { modelRequests: number; talentQueries: number; talent: Record<string, unknown>[]; rejected: number }
+  delivery: { id: string; directory: string; bytes: number; files: number; web: number; downloads: number } | null
+  recordFiles: string[]
+  readback: { files: number; bytes: number; mismatches: string[] } | null
+  timingsMs: Record<string, number>
+}
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/* 事件只留取证需要的字段，不保存工具输出与消息正文 */
+function compact(event: RpcEvent): RpcEvent {
+  const type = String(event.type ?? '')
+  if (type === 'tool_execution_end') return { type, toolName: event.toolName, isError: Boolean(event.isError) }
+  if (type === 'message_end') {
+    const message = (event.message ?? {}) as Record<string, unknown>
+    const content = Array.isArray(message.content) ? (message.content as { type?: string; name?: string }[]) : []
+    return { type, role: message.role, usage: message.usage, blocks: content.map((block) => block?.type + (block?.name ? `:${block.name}` : '')) }
+  }
+  if (type === 'agent_end') return { type, usage: event.usage }
+  if (type === 'auto_retry_end') return { type, success: event.success }
+  if (type === 'extension_ui_request') return { type, method: event.method }
+  if (type === 'extension_error') return { type, error: String(event.error).slice(0, 500) }
+  return { type }
+}
+
+/* 路径存在且不是空目录：归档清单以末段名为根，空目录只会列出它自己 */
+async function present(handle: SandboxHandle, path: string): Promise<boolean> {
+  const listing = await handle.listWork(path).catch(() => [])
+  return listing.length > 0 && !(listing.length === 1 && listing[0] === basename(path))
+}
+
+export async function runWechatReport(options: WechatRunOptions): Promise<WechatRunResult> {
+  const requestText = options.requestText.trim()
+  const intent = reportTurnIntent(requestText, false, [])
+  if (!intent.enabled) throw new Error('这段话没有被识别为一次报告请求')
+  const startedAt = new Date()
+  const runId = `wx-${startedAt.getTime().toString(36)}-${randomBytes(3).toString('hex')}`
+  const store = options.store ?? DEFAULT_STORE
+  const runDir = join(store, 'runs', runId)
+  const inputDir = join(runDir, 'input')
+  const recordsDir = join(runDir, 'records')
+  const deliveries = join(store, 'deliveries')
+  await mkdir(inputDir, { recursive: true, mode: 0o700 })
+  await mkdir(recordsDir, { recursive: true, mode: 0o700 })
+  await mkdir(deliveries, { recursive: true, mode: 0o700 })
+
+  const errors: string[] = []
+  const events: string[] = []
+  const timings: Record<string, number> = {}
+  const collected: StoredFile[] = []
+  let phase = 'prepare'
+  let clock = Date.now()
+  const lap = (name: string) => {
+    timings[name] = Date.now() - clock
+    clock = Date.now()
+  }
+  const result: WechatRunResult = {
+    runId,
+    outcome: 'failed',
+    phase,
+    errors,
+    startedAt: startedAt.toISOString(),
+    finishedAt: '',
+    storeDir: runDir,
+    image: { id: '', tag: '', piVersion: '' },
+    model: { provider: 'youcai', modelId: 'youcai', endpointSource: '', thinking: '', actionThinking: '' },
+    requestText,
+    prompt: '',
+    sandbox: null,
+    attestation: null,
+    session: null,
+    probes: {},
+    turn: { settled: false, reason: null, finalText: '', toolCalls: 0, failedToolCalls: 0, toolsByName: {} },
+    gateway: { modelRequests: 0, talentQueries: 0, talent: [], rejected: 0 },
+    delivery: null,
+    recordFiles: [],
+    readback: null,
+    timingsMs: timings,
+  }
+  const turn = result.turn
+
+  /* 1. 模型设置与回合输入 */
+  const settings = await readReportModelSettings()
+  result.model = { provider: 'youcai', modelId: 'youcai', endpointSource: settings.endpointSource, thinking: settings.thinking, actionThinking: settings.actionThinking }
+  const turnFile = join(inputDir, 'report-turn.json')
+  await writeFile(turnFile, `${JSON.stringify({
+    schema: 'plaza-report-turn/1',
+    runId,
+    startedAt: startedAt.toISOString(),
+    enabled: true,
+    revision: reportRevisionRequested(requestText),
+    requestText: requestText.slice(0, 12000),
+  })}\n`, { mode: 0o644 })
+  await copyFile(turnFile, join(recordsDir, 'report-turn.json'))
+  result.prompt = `/skill:wechat-report ${requestText}${reportRuntimeHint(WECHAT_INSTALLED, '/work', false)}`
+
+  /* 2. 宿主网关：本次运行的短期授权 */
+  const gateway = new Gateway({
+    model: { provider: 'youcai', modelId: 'youcai', upstream: settings.endpoint },
+    limits: options.gatewayLimits,
+    talentRoot: join(runDir, 'gateway', 'talent'),
+  })
+  await gateway.listen()
+  const grant = gateway.authorize(runId)
+  lap('prepare')
+
+  const limits = { ...WECHAT_LIMITS, ...options.limits }
+  let sandbox: SandboxHandle | null = null
+  let bridge: Bridge | null = null
+  let frozen = false
+  let worker: SandboxWorker | null = null
+
+  /* 进程异常或被中断时也要回收沙箱、吊销授权并留下回执 */
+  const abandoned = new Promise<never>((_, reject) => {
+    const abandon = (reason: string) => {
+      errors.push(reason)
+      reject(new Error(reason))
+    }
+    process.once('SIGINT', () => abandon('收到中断信号'))
+    process.once('SIGTERM', () => abandon('收到终止信号'))
+    process.on('uncaughtException', (error: Error) => abandon(`进程异常：${errorMessage(error)}`))
+    process.on('unhandledRejection', (error: unknown) => abandon(`未处理的异步错误：${errorMessage(error)}`))
+  })
+  void abandoned.catch(() => undefined)
+
+  /* 停止写入：关闭 Pi 的 stdin 等它自行退出，容器由入口脚本保活，随后把整个容器冻结 */
+  const quiesce = async (waitMs: number) => {
+    if (!sandbox) return
+    if (sandbox.rpc.isOpen) sandbox.rpc.end()
+    const exited = await Promise.race([sandbox.piExited, delay(waitMs).then(() => null)])
+    if (result.sandbox) result.sandbox.piExitStatus = exited?.exitStatus ?? null
+    await sandbox.freeze()
+    frozen = true
+    lap('quiesce')
+  }
+
+  /* 留存：冻结视图里先保存会话、取数与构建记录；有交付清单时再导出交付物 */
+  const collect = async () => {
+    if (!sandbox) return
+    const paths: string[] = []
+    for (const path of ['.pi-sessions', ...RECORD_FILES]) if (await present(sandbox, path)) paths.push(path)
+    /* 查询工件逐个取：保留结果、清单与摘要，不带体积很大的内部 SQL 证据 */
+    for (const name of await sandbox.listWork('wechat-report/data').catch(() => [])) {
+      if (name.includes('/') && !name.endsWith('/evidence.json')) paths.push(`wechat-report/${name}`)
+    }
+    collected.push(...await collectRecords(sandbox, recordsDir, paths))
+    result.recordFiles = paths.slice()
+    const declared = await sandbox.readWorkFile('delivery.json')
+    if (!declared) return
+    let manifest: unknown
+    try {
+      manifest = JSON.parse(declared.toString('utf8'))
+    } catch {
+      errors.push('delivery.json 不是有效的 JSON')
+      return
+    }
+    const delivery = await collectDelivery(sandbox, deliveries, manifest)
+    const list = manifest as { web?: unknown[]; files?: unknown[] }
+    result.delivery = { id: delivery.id, directory: delivery.directory, bytes: delivery.bytes, files: delivery.files.length, web: list.web?.length ?? 0, downloads: list.files?.length ?? 0 }
+    collected.push(...delivery.files)
+    lap('collect')
+  }
+
+  try {
+    /* 3. runsc 沙箱：业务镜像，只挂只读的回合输入与可写的 /work */
+    phase = 'sandbox-start'
+    const image = await loadImageLock(WECHAT_IMAGE_LOCK_FILE)
+    result.image = { id: image.id, tag: image.tag, piVersion: image.piVersion }
+    worker = new SandboxWorker({ image, inputsRoot: inputDir, socketPath: options.socketPath })
+    sandbox = await worker.start({
+      runId,
+      inputs: [{ hostPath: turnFile, target: TURN_INPUT_TARGET }],
+      limits,
+      shmBytes: WECHAT_SHM_BYTES,
+      env: { PLAZA_SKILL: 'wechat-report', PLAZA_THINKING: settings.thinking, PLAZA_GATEWAY_URL: relayUrl, WECHAT_REPORT_ACTION_THINKING: settings.actionThinking },
+    })
+    const live = sandbox
+    result.attestation = live.attestation
+    result.session = live.session
+    const running = await worker.docker.inspectContainer(live.containerId)
+    result.sandbox = {
+      containerId: live.containerId,
+      runtime: running.HostConfig.Runtime,
+      user: running.Config.User,
+      readonlyRootfs: running.HostConfig.ReadonlyRootfs,
+      networks: Object.keys(running.NetworkSettings.Networks),
+      mounts: running.Mounts.map((mount) => `${mount.Type}:${mount.Type === 'volume' ? mount.Name : basename(mount.Source)}→${mount.Destination}:${mount.RW ? 'rw' : 'ro'}`).sort(),
+      shmBytes: running.HostConfig.ShmSize,
+      limits,
+      piExitStatus: null,
+      result: null,
+    }
+    lap('sandbox-start')
+    live.onEvent((event) => {
+      if (events.length < 20000) events.push(JSON.stringify(compact(event)))
+      if (event.type === 'tool_execution_end') {
+        turn.toolCalls++
+        if (event.isError) turn.failedToolCalls++
+        const name = String(event.toolName ?? '?')
+        turn.toolsByName[name] = (turn.toolsByName[name] ?? 0) + 1
+      }
+    })
+
+    /* 4. 桥接：沙箱里的回环中继经 Worker 接到网关 */
+    phase = 'bridge'
+    bridge = await openBridge(live, gateway, grant)
+    lap('bridge')
+
+    /* 5. 通路探测：经沙箱内的回环地址访问网关的模型列表，不消耗模型调用 */
+    phase = 'probe'
+    const probe = async (label: string, url: string) => {
+      const reply = await live.bash(`node -e 'fetch(process.argv[1],{signal:AbortSignal.timeout(12000)}).then(async r=>console.log(r.status+":"+await r.text())).catch(e=>console.log("ERR "+(e.cause?.code??e.name)))' '${url}'`, { excludeFromContext: true, timeoutMs: 30_000 })
+      result.probes[label] = reply.output.trim().slice(0, 200)
+    }
+    await probe('gateway-models', `${relayUrl}/models`)
+    await probe('host-backend', 'http://127.0.0.1:8767/api/health')
+    await probe('public-internet', 'http://1.1.1.1/')
+    result.probes.interfaces = (await live.bash("awk -F: 'NR>2{gsub(/ /,\"\",$1); printf \"%s,\", $1}' /proc/net/dev", { excludeFromContext: true })).output.trim()
+    if (!result.probes['gateway-models']?.startsWith('200:') || !result.probes['gateway-models'].includes('"youcai"')) {
+      throw new Error(`沙箱经网关取不到已授权的模型：${result.probes['gateway-models']}`)
+    }
+    lap('probe')
+
+    /* 6. 回合：真实模型经网关驱动取数、写作与成图 */
+    phase = 'turn'
+    const settled = new Promise<{ settled: boolean; reason: string | null }>((resolve) => {
+      let finished = false
+      const finish = (value: { settled: boolean; reason: string | null }) => {
+        if (finished) return
+        finished = true
+        clearTimeout(timer)
+        resolve(value)
+      }
+      const timer = setTimeout(() => finish({ settled: false, reason: '等待回合结束超时' }), limits.maxDurationSec * 1000 - 30_000)
+      live.onEvent((event) => {
+        if (event.type === 'agent_settled') finish({ settled: true, reason: null })
+      })
+      void live.rpc.closed.then((reason) => finish({ settled: false, reason: `Pi 的输出流结束：${reason}` }))
+    })
+    await live.rpc.request({ type: 'prompt', message: result.prompt }, { timeoutMs: 120_000 })
+    const end = await settled
+    turn.settled = end.settled
+    turn.reason = end.reason
+    if (live.rpc.isOpen) {
+      const last = await live.rpc.request({ type: 'get_last_assistant_text' }, { timeoutMs: 30_000 }).catch(() => null)
+      turn.finalText = String(last?.text ?? '').slice(0, 4000)
+    }
+    lap('turn')
+
+    /* 7. 停止写入并留存 */
+    phase = 'quiesce'
+    await quiesce(90_000)
+    phase = 'collect'
+    await collect()
+    phase = 'collected'
+  } catch (error) {
+    errors.push(`${phase}：${errorMessage(error)}`)
+    if (errors.some((message) => message.startsWith('收到') || message.startsWith('进程异常') || message.startsWith('未处理'))) {
+      /* 进程已经不可靠：直接回收，不再尝试从沙箱取回文件 */
+      await worker?.reclaim(runId).catch((again: unknown) => errors.push(`回收：${errorMessage(again)}`))
+    } else if (sandbox && !frozen) {
+      /* 回合中途失败时，已写出的会话与取数结果仍然要留下来 */
+      try {
+        await quiesce(30_000)
+        await collect()
+      } catch (again) {
+        errors.push(`留存：${errorMessage(again)}`)
+      }
+    }
+  }
+
+  /* 8. 销毁：无论成败都回收容器与工作卷，再吊销授权 */
+  if (!frozen && !sandbox && worker) await worker.reclaim(runId).catch((error: unknown) => errors.push(`回收：${errorMessage(error)}`))
+  if (sandbox) {
+    try {
+      if (frozen) await sandbox.thaw()
+      bridge?.stop()
+      const ended = frozen ? await sandbox.terminate('collected') : await sandbox.terminate('aborted')
+      if (result.sandbox) result.sandbox.result = { outcome: ended.outcome, exitCode: ended.exitCode, durationMs: ended.durationMs, reclaimed: ended.reclaimed }
+    } catch (error) {
+      errors.push(`销毁：${errorMessage(error)}`)
+    }
+  }
+  gateway.revoke(runId)
+  lap('destroy')
+
+  /* 9. 回读：容器销毁后逐个核对留存文件的字节 */
+  const audit: GatewayAuditEntry[] = gateway.auditFor(runId)
+  const talent = audit.filter((entry) => entry.kind === 'talent').map((entry) => ({ route: entry.route, status: entry.status, ms: entry.ms, ...(entry.detail ?? {}) }))
+  result.gateway = {
+    modelRequests: audit.filter((entry) => entry.kind === 'model' && entry.status === 200).length,
+    talentQueries: talent.filter((entry) => entry.command === 'query' && entry.exitCode === 0).length,
+    talent,
+    rejected: audit.filter((entry) => entry.status >= 400).length,
+  }
+  await gateway.close().catch(() => undefined)
+  if (collected.length) result.readback = await verifyStored(collected)
+
+  const kept = Boolean(result.readback) && result.readback.mismatches.length === 0
+  if (errors.length) result.outcome = 'failed'
+  else if (result.delivery && kept) result.outcome = 'delivered'
+  else if (!turn.settled) result.outcome = 'timeout'
+  else result.outcome = 'incomplete'
+  result.phase = phase
+  result.finishedAt = new Date().toISOString()
+  await writeFile(join(runDir, 'events.jsonl'), `${events.join('\n')}\n`, { mode: 0o600 })
+  await writeFile(join(runDir, 'gateway-audit.json'), `${JSON.stringify(audit, null, 2)}\n`, { mode: 0o600 })
+  await writeFile(join(runDir, 'run.json'), `${JSON.stringify(result, null, 2)}\n`, { mode: 0o600 })
+  return result
+}
