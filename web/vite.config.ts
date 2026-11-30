@@ -14,6 +14,7 @@ const apiProxy = {
     changeOrigin: false,
   },
 }
+const allowedHosts = ['biubiubiu.vip', 'agents.foru-ai.com']
 
 export default defineConfig({
   plugins: [vue(), skillDocsPlugin()],
@@ -23,13 +24,13 @@ export default defineConfig({
   server: {
     // Development serves the source tree. Keep private runs and workspaces behind the API.
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**', '**/*.sqlite*'] },
-    allowedHosts: ['biubiubiu.vip'],
+    allowedHosts,
     host: '127.0.0.1',
     port: 4188,
     proxy: apiProxy,
   },
   preview: {
-    allowedHosts: ['biubiubiu.vip'],
+    allowedHosts,
     host: '127.0.0.1',
     port: 4188,
     proxy: apiProxy,
