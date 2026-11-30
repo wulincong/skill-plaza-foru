@@ -149,7 +149,7 @@ onBeforeUnmount(() => {
         <div class="actions">
           <button v-if="['queued','running'].includes(current.status)" :disabled="controlling" @click="control(current,'pause')">暂停任务</button>
           <button v-if="current.status === 'paused' || current.canResume" :disabled="controlling" @click="control(current,'resume')">续跑任务</button>
-          <button v-if="['queued','running','pausing','paused'].includes(current.status)" :disabled="controlling" @click="control(current,'cancel')">终止任务</button>
+          <button v-if="['queued','running','pausing','paused'].includes(current.status) || current.canResume" :disabled="controlling" @click="control(current,'cancel')">终止任务</button>
           <template v-if="current.hasDelivery">
             <a :href="taskPath(current.id) + '/web/'" target="_blank" rel="noopener noreferrer">查看报告网页</a>
             <a :href="taskPath(current.id) + '/downloads/0'" download>下载图片 ZIP</a>

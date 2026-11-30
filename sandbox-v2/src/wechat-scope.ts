@@ -39,7 +39,7 @@ export function wechatScope(text: string): WechatScope {
   return { region, industries, allIndustries }
 }
 
-export function permitsTalent(scope: WechatScope | undefined, command: string, call: { args?: unknown; request?: unknown }): boolean {
+export function validateTalentScope(scope: WechatScope | undefined, command: string, call: { args?: unknown; request?: unknown }): boolean {
   if (!scope?.region) return false
   if (command === 'resolve') {
     const args = call.args
@@ -47,17 +47,19 @@ export function permitsTalent(scope: WechatScope | undefined, command: string, c
     if (args[1] === 'region') return [scope.region.name, scope.region.province].includes(args[3])
     return args[1] === 'industry' && scope.industries.some(i => i.name === args[3])
   }
-  try {
-    const req = validateRequest(call.request)
-    if (req.output.previewRows || req.output.exports.length || !req.metrics.every((m: string) => metrics.has(m))) return false
-    const allowed = scope.region
-    return req.cohorts.every(({ filters }: { filters: { region: Region; industries: { id: string }[] } }) => {
-      const region = filters.region
-      if (region.level !== allowed.level) return false
-      if (region.level !== 'national' && region.name !== allowed.name) return false
-      if (region.level === 'city' && region.province !== allowed.province) return false
-      if (scope.allIndustries) return true
-      return filters.industries.length > 0 && filters.industries.every(row => scope.industries.some(i => i.id === row.id))
-    })
-  } catch { return false }
+  const req = validateRequest(call.request)
+  if (req.output.previewRows || req.output.exports.length || !req.metrics.every((m: string) => metrics.has(m))) return false
+  const allowed = scope.region
+  return req.cohorts.every(({ filters }: { filters: { region: Region; industries: { id: string }[] } }) => {
+    const region = filters.region
+    if (region.level !== allowed.level) return false
+    if (region.level !== 'national' && region.name !== allowed.name) return false
+    if (region.level === 'city' && region.province !== allowed.province) return false
+    if (scope.allIndustries) return true
+    return filters.industries.length > 0 && filters.industries.every(row => scope.industries.some(i => i.id === row.id))
+  })
+}
+
+export function permitsTalent(...args: Parameters<typeof validateTalentScope>): boolean {
+  try { return validateTalentScope(...args) } catch { return false }
 }

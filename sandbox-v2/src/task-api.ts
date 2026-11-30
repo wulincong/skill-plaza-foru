@@ -7,18 +7,19 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { discardWechatCheckpoint } from './checkpoint.ts'
 import { handleDelivery } from '../../web/server/lib/delivery.ts'
 import { reportTurnIntent } from '../../web/server/lib/reportFollowThrough.ts'
 import { TASK_API_PREFIX } from '../../web/server/lib/taskApiProxy.ts'
 import { errorMessage } from './errors.ts'
 import { identify, tokenOf, type Identity, type IdentitySource } from './identity.ts'
-import { QueueError, SKILLS, TERMINAL_STATUSES, type Task, type TaskEvent, type TaskStore } from './task-store.ts'
+import { QueueError, SKILLS, TERMINAL_STATUSES, type Task, type TaskStore } from './task-store.ts'
 
 export const API_PREFIX = TASK_API_PREFIX
 export const DEFAULT_API_PORT = 8790
 /* 终态事件：订阅方收到后流结束 */
-const TERMINAL_EVENTS = ['task.succeeded', 'task.failed', 'task.cancelled', 'task.interrupted']
+const STOP_EVENTS = ['task.succeeded', 'task.failed', 'task.cancelled', 'task.interrupted', 'task.paused']
 const MAX_BODY_BYTES = 32 * 1024
 const ACCEPTED_FIELDS = ['requestText', 'requestId', 'skill']
 const OWNER_FIELDS = ['ownerId', 'owner', 'owner_id', 'userId', 'user', 'user_id', 'tenantId', 'tenant_id']
@@ -81,6 +82,12 @@ function summary(task: Task): Record<string, unknown> {
     startedAt: task.startedAt,
     finishedAt: task.finishedAt,
     cancelRequestedAt: task.cancelRequestedAt,
+    pauseRequestedAt: task.pauseRequestedAt,
+    phase: task.phase,
+    step: task.step,
+    resumes: task.resumes,
+    hasCheckpoint: Boolean(task.checkpoint),
+    canResume: task.status === 'paused' || (['failed','interrupted'].includes(task.status) && Boolean(task.checkpoint)),
     lastSeq: task.lastSeq,
     error: task.error,
     attemptId: task.attemptId,
@@ -140,7 +147,17 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
   const invitedOwners = options.invitedOwners === undefined ? null : new Set(options.invitedOwners)
   /* 只有配置环境对应的登录 Cookie 会被当作凭据 */
   const cookieNames = options.sources.map((source) => source.cookieName).filter((name): name is string => Boolean(name))
-  const subscribers = new Set<{ taskId: string; cursor: number; res: ServerResponse; lastWrite: number }>()
+  type Subscriber = { taskId: string; cursor: number; res: ServerResponse; lastWrite: number }
+  const subscribers = new Set<Subscriber>()
+  function replay(subscriber: Subscriber): string | undefined {
+    const events = store.events(subscriber.taskId, subscriber.cursor)
+    for (const event of events) {
+      subscriber.res.write(`id: ${event.seq}\nevent: ${event.kind}\ndata: ${JSON.stringify({ seq: event.seq, at: event.at, kind: event.kind, payload: event.payload })}\n\n`)
+      subscriber.cursor = event.seq
+      subscriber.lastWrite = Date.now()
+    }
+    return events.at(-1)?.kind
+  }
   const routes: [RegExp, Handler][] = [
     [/^\/tasks$/, async (who, req, res, url) => {
       if (req.method === 'POST') {
@@ -207,39 +224,32 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
       })
       res.write('retry: 2000\n\n')
       const subscriber = { taskId, cursor: Number(raw), res, lastWrite: Date.now() }
-      const send = (event: TaskEvent) => {
-        res.write(`id: ${event.seq}\nevent: ${event.kind}\ndata: ${JSON.stringify({ seq: event.seq, at: event.at, kind: event.kind, payload: event.payload })}\n\n`)
-        subscriber.cursor = event.seq
-        subscriber.lastWrite = Date.now()
-        return TERMINAL_EVENTS.includes(event.kind)
-      }
-      const pump = (): boolean => {
-        let terminal = false
-        for (const event of store.events(taskId, subscriber.cursor)) if (send(event)) terminal = true
-        return terminal
-      }
-      /* 先补读游标之后的事件；连接断开只是取消订阅，任务照常执行 */
-      if (pump()) {
-        res.end()
-        return
-      }
-      /* 游标已经读到终态事件：没有新事件可补，重连的流直接结束 */
-      if (TERMINAL_STATUSES.includes(task.status) && subscriber.cursor >= task.lastSeq) {
+      const lastKind = replay(subscriber)
+      const idle = task.status === 'paused' || TERMINAL_STATUSES.includes(task.status)
+      if (lastKind ? STOP_EVENTS.includes(lastKind) : idle && subscriber.cursor >= task.lastSeq) {
         res.end()
         return
       }
       subscribers.add(subscriber)
       req.on('close', () => subscribers.delete(subscriber))
     }],
-    [/^\/tasks\/([a-z0-9-]+)\/cancel$/, async (who, req, res, _url, match) => {
+    [/^\/tasks\/([a-z0-9-]+)\/(cancel|pause|resume)$/, async (who, req, res, _url, match) => {
       if (req.method !== 'POST') {
         json(res, 405, { error: '不支持的请求方法' })
         return
       }
-      const task = store.requestCancel(who.ownerId, match[1])
+      let task: Task | null
+      if (match[2] === 'pause') task = store.requestPause(who.ownerId, match[1])
+      else if (match[2] === 'resume') task = store.resume(who.ownerId, match[1])
+      else task = store.requestCancel(who.ownerId, match[1])
       if (!task) {
         json(res, 404, { error: '任务不存在' })
         return
+      }
+      if (task.status === 'cancelled' && task.checkpoint && store.clearCheckpoint(task.id, task.checkpoint.id)) {
+        // 状态已经提交。若宿主此时退出，Worker 下次启动会清理没有引用的快照。
+        await discardWechatCheckpoint(dirname(store.file), task.checkpoint).catch(() => undefined)
+        task.checkpoint = null
       }
       json(res, 202, { task: await detail(task, options.deliveriesDir) })
     }],
@@ -340,12 +350,7 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
     for (const subscriber of subscribers) {
       let terminal = false
       try {
-        for (const event of store.events(subscriber.taskId, subscriber.cursor)) {
-          subscriber.res.write(`id: ${event.seq}\nevent: ${event.kind}\ndata: ${JSON.stringify({ seq: event.seq, at: event.at, kind: event.kind, payload: event.payload })}\n\n`)
-          subscriber.cursor = event.seq
-          subscriber.lastWrite = now
-          if (TERMINAL_EVENTS.includes(event.kind)) terminal = true
-        }
+        terminal = STOP_EVENTS.includes(replay(subscriber) ?? '')
         if (!terminal && now - subscriber.lastWrite >= 15_000) {
           subscriber.res.write(': keep-alive\n\n')
           subscriber.lastWrite = now

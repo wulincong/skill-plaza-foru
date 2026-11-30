@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ACCEPTANCE_REQUEST, shouldContinueReportCollection } from '../src/wechat.ts'
 import { permitsTalent, wechatScope } from '../src/wechat-scope.ts'
 
 test('公众号只接收任务地区、产业和汇总指标，职教子样本沿用同一外层范围', () => {
@@ -27,4 +28,17 @@ test('公众号只接收任务地区、产业和汇总指标，职教子样本�
   }
   assert.equal(permitsTalent(undefined, 'query', {request:valid}), false)
   assert.equal(permitsTalent(scope, 'resolve', {args:['--kind','industry','--name','机器人']}),false)
+})
+
+test('公众号在首次取数前只交回计划时可继续，遇到人工问题、已有取数或其他工具操作时停下', () => {
+  const plan = { settled: true, reason: null, finalText: '需要先确定产业节点再取数。', toolCalls: 1, failedToolCalls: 0, toolsByName: { report_next: 1 } }
+  const check = (turn = plan, status = 'collection_required', question = false, queried = false) =>
+    shouldContinueReportCollection(ACCEPTANCE_REQUEST, turn, status, question, queried)
+  assert.equal(check(), true)
+  assert.equal(check({ ...plan, finalText: '请确认统计口径。' }), false)
+  assert.equal(check(plan, 'collection_required', true), false)
+  assert.equal(check(plan, 'collection_required', false, true), false)
+  assert.equal(check(plan, 'writing_required'), false)
+  assert.equal(check({ ...plan, toolsByName: { bash: 1 } }), false)
+  assert.equal(check({ ...plan, settled: false }), false)
 })

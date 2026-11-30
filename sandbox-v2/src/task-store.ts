@@ -6,14 +6,28 @@ import { createHash, randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, mkdirSync, openSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { CheckpointRef } from './checkpoint.ts'
 
 export const SKILLS = ['wechat-report'] as const
 export type Skill = (typeof SKILLS)[number]
 
-export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted'
+export type TaskStatus =
+  | 'queued'
+  | 'running'
+  /* 已请求暂停，等 Worker 在安全点收尾 */
+  | 'pausing'
+  /* 已在安全点停下并提交了检查点，不占名额 */
+  | 'paused'
+  | 'cancel_requested'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled'
+  | 'interrupted'
 /* 仍占用执行名额的状态 */
-export const ACTIVE_STATUSES: readonly TaskStatus[] = ['running', 'cancel_requested']
+export const ACTIVE_STATUSES: readonly TaskStatus[] = ['running', 'pausing', 'cancel_requested']
 export const TERMINAL_STATUSES: readonly TaskStatus[] = ['succeeded', 'failed', 'cancelled', 'interrupted']
+/* 不占名额、但还没结束的状态 */
+export const IDLE_STATUSES: readonly TaskStatus[] = ['queued', 'paused']
 
 export const QUEUE_ERROR_STATUS = { INVALID: 400, NOT_FOUND: 404, CONFLICT: 409, UNAVAILABLE: 503 } as const
 export type QueueErrorCode = keyof typeof QUEUE_ERROR_STATUS
@@ -47,6 +61,10 @@ export interface TaskResult {
   gateway: { modelRequests: number; talentQueries: number; rejected: number }
   delivery: { id: string; bytes: number; files: number; web: number; downloads: number } | null
   timingsMs: Record<string, number>
+  /* 这次执行的 Pi 会话；续跑时与检查点里的同一个 */
+  session: { sessionId: string } | null
+  /* 这次执行是否从检查点续跑 */
+  resumed: boolean
 }
 
 export interface Task {
@@ -71,6 +89,16 @@ export interface Task {
   startedAt: number | null
   finishedAt: number | null
   lastSeq: number
+  /* 执行阶段与报告业务步骤，随进度事件更新 */
+  phase: string | null
+  step: string | null
+  /* 最近提交的检查点，续跑从它开始 */
+  checkpoint: CheckpointRef | null
+  /* 原回合输入的 JSON 文本。续跑原样沿用，所以 startedAt 不变，数据不会被判定过期而重新取数 */
+  turnInput: string | null
+  pauseRequestedAt: number | null
+  /* 续跑次数 */
+  resumes: number
 }
 
 export interface TaskEvent {
@@ -123,6 +151,12 @@ interface TaskRow {
   started_at: number | null
   finished_at: number | null
   last_seq: number
+  phase: string | null
+  step: string | null
+  checkpoint_ref: string | null
+  turn_input: string | null
+  pause_requested_at: number | null
+  resumes: number
 }
 
 interface EventRow {
@@ -160,7 +194,13 @@ CREATE TABLE IF NOT EXISTS task (
   created_at INTEGER NOT NULL,
   started_at INTEGER,
   finished_at INTEGER,
-  last_seq INTEGER NOT NULL DEFAULT 0
+  last_seq INTEGER NOT NULL DEFAULT 0,
+  phase TEXT,
+  step TEXT,
+  checkpoint_ref TEXT,
+  turn_input TEXT,
+  pause_requested_at INTEGER,
+  resumes INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS task_request ON task(owner_id, request_id);
 CREATE INDEX IF NOT EXISTS task_queue ON task(status, created_at);
@@ -189,6 +229,21 @@ const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${random
 function invalid(message: string): never {
   throw new QueueError('INVALID', message)
 }
+
+/* 任务库里保存的检查点引用只有存储编号、摘要与归属，不含路径：任务库与快照目录一起搬到别处仍能续跑 */
+function parseCheckpoint(text: string): CheckpointRef | null {
+  try {
+    const value = JSON.parse(text) as Partial<CheckpointRef>
+    const hex = (field: unknown, length: number) => typeof field === 'string' && new RegExp(`^[0-9a-f]{${length}}$`).test(field)
+    const text_ = (field: unknown) => typeof field === 'string' && field.length > 0 && field.length <= 200
+    return hex(value.id, 32) && hex(value.digest, 64) && text_(value.ownerId) && text_(value.taskId) && text_(value.attemptId) && text_(value.image) ? (value as CheckpointRef) : null
+  } catch {
+    return null
+  }
+}
+
+/* 可以续跑：已暂停；或中断、失败时手里仍有已提交的检查点。续跑永远是人触发的，不自动重试 */
+const resumable = (row: TaskRow): boolean => row.status === 'paused' || ((row.status === 'interrupted' || row.status === 'failed') && parseCheckpoint(row.checkpoint_ref ?? '') !== null)
 
 /* 另一个 Worker 进程是否还活着：同机同用户时能直接探测；无权限探测时按活着处理 */
 function processAlive(pid: number): boolean {
@@ -222,7 +277,7 @@ export class TaskStore {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;')
     db.exec(SCHEMA)
     const store = new TaskStore(file, db)
-    store.migrateSubmitSeq()
+    store.migrate()
     return store
   }
 
@@ -230,15 +285,24 @@ export class TaskStore {
     this.db.close()
   }
 
-  /* 早期建成的库没有提交次序列：按各自的提交事件补齐。放进写事务，两个进程同时打开旧库也只迁移一次 */
-  private migrateSubmitSeq(): void {
-    const columns = (this.db.prepare('PRAGMA table_info(task)').all() as { name: string }[]).map((column) => column.name)
-    if (columns.includes('submit_seq')) return
+  /* 旧库升级：任务表缺哪一列就补哪一列，已有的任务与事件原样保留。
+     放进写事务，API 与 Worker 两个进程同时打开旧库也只迁移一次 */
+  private migrate(): void {
+    const additions: [string, string][] = [
+      ['submit_seq', 'INTEGER'],
+      ['phase', 'TEXT'],
+      ['step', 'TEXT'],
+      ['checkpoint_ref', 'TEXT'],
+      ['turn_input', 'TEXT'],
+      ['pause_requested_at', 'INTEGER'],
+      ['resumes', 'INTEGER NOT NULL DEFAULT 0'],
+    ]
+    const present = () => (this.db.prepare('PRAGMA table_info(task)').all() as { name: string }[]).map((column) => column.name)
+    if (additions.every(([name]) => present().includes(name))) return
     this.transaction(() => {
-      const current = (this.db.prepare('PRAGMA table_info(task)').all() as { name: string }[]).map((column) => column.name)
-      if (current.includes('submit_seq')) return
-      this.db.exec('ALTER TABLE task ADD COLUMN submit_seq INTEGER')
-      this.db.prepare('UPDATE task SET submit_seq = COALESCE((SELECT min(seq) FROM task_event WHERE task_id = task.id), rowid)').run()
+      const current = present()
+      for (const [name, type] of additions) if (!current.includes(name)) this.db.exec(`ALTER TABLE task ADD COLUMN ${name} ${type}`)
+      this.db.prepare('UPDATE task SET submit_seq = COALESCE(submit_seq, (SELECT min(seq) FROM task_event WHERE task_id = task.id), rowid)').run()
     })
   }
 
@@ -276,6 +340,12 @@ export class TaskStore {
       startedAt: row.started_at,
       finishedAt: row.finished_at,
       lastSeq: row.last_seq,
+      phase: row.phase ?? null,
+      step: row.step ?? null,
+      checkpoint: row.checkpoint_ref ? parseCheckpoint(row.checkpoint_ref) : null,
+      turnInput: row.turn_input ?? null,
+      pauseRequestedAt: row.pause_requested_at,
+      resumes: Number(row.resumes ?? 0),
     }
   }
 
@@ -369,7 +439,7 @@ export class TaskStore {
       const runId = newId('wx')
       this.db.prepare("UPDATE task SET status='running', attempt_id=?, run_id=?, worker_id=?, started_at=?, revision=revision+1 WHERE id=?")
         .run(attemptId, runId, options.workerId, Date.now(), task.id)
-      this.event(task.id, 'task.claimed', { attemptId, runId })
+      this.event(task.id, 'task.claimed', { attemptId, runId, resumed: parseCheckpoint(task.checkpoint_ref ?? '') !== null })
       return this.toTask(this.row(task.id)!)
     })
   }
@@ -380,7 +450,12 @@ export class TaskStore {
       const row = this.row(input.taskId)
       if (!row || !ACTIVE_STATUSES.includes(row.status) || row.attempt_id !== input.attemptId || row.worker_id !== input.workerId) return null
       if (!this.holdsLease(input.workerId)) return null
-      return this.event(input.taskId, input.kind, input.payload)
+      const seq = this.event(input.taskId, input.kind, input.payload)
+      /* 阶段与业务步骤随事件持久化：暂停、重启之后界面仍能说出停在哪里 */
+      const payload = (input.payload ?? null) as { phase?: unknown; status?: unknown } | null
+      if (input.kind === 'task.phase' && typeof payload?.phase === 'string') this.db.prepare('UPDATE task SET phase=? WHERE id=?').run(payload.phase.slice(0, 64), input.taskId)
+      if (input.kind === 'task.tool' && typeof payload?.status === 'string') this.db.prepare('UPDATE task SET step=? WHERE id=?').run(payload.status.slice(0, 64), input.taskId)
+      return seq
     })
   }
 
@@ -390,10 +465,10 @@ export class TaskStore {
       const row = this.db.prepare('SELECT * FROM task WHERE id=? AND owner_id=?').get(taskId, ownerId) as TaskRow | undefined
       if (!row) return null
       const now = Date.now()
-      if (row.status === 'queued') {
+      if (row.status === 'queued' || resumable(row)) {
         this.db.prepare("UPDATE task SET status='cancelled', cancel_requested_at=?, finished_at=?, revision=revision+1 WHERE id=?").run(now, now, row.id)
-        this.event(row.id, 'task.cancelled', { stage: 'queued' })
-      } else if (row.status === 'running') {
+        this.event(row.id, 'task.cancelled', { stage: row.status })
+      } else if (row.status === 'running' || row.status === 'pausing') {
         this.db.prepare("UPDATE task SET status='cancel_requested', cancel_requested_at=?, revision=revision+1 WHERE id=?").run(now, row.id)
         this.event(row.id, 'task.cancel_requested', {})
       } else if (row.status !== 'cancel_requested') {
@@ -407,6 +482,91 @@ export class TaskStore {
   cancelRequested(taskId: string, attemptId: string): boolean {
     const row = this.row(taskId)
     return Boolean(row && row.attempt_id === attemptId && row.status === 'cancel_requested')
+  }
+
+  /* 暂停：排队中的任务立即暂停、不占名额；执行中的任务记下请求，由 Worker 在安全点收尾并保存检查点 */
+  requestPause(ownerId: string, taskId: string): Task | null {
+    return this.transaction(() => {
+      const row = this.db.prepare('SELECT * FROM task WHERE id=? AND owner_id=?').get(taskId, ownerId) as TaskRow | undefined
+      if (!row) return null
+      if (row.status === 'queued') {
+        this.db.prepare("UPDATE task SET status='paused', pause_requested_at=?, revision=revision+1 WHERE id=?").run(Date.now(), row.id)
+        this.event(row.id, 'task.paused', { stage: 'queued' })
+      } else if (row.status === 'running') {
+        this.db.prepare("UPDATE task SET status='pausing', pause_requested_at=?, revision=revision+1 WHERE id=?").run(Date.now(), row.id)
+        this.event(row.id, 'task.pause_requested', {})
+      } else if (row.status !== 'pausing' && row.status !== 'paused') {
+        throw new QueueError('CONFLICT', '任务已经结束，不能再暂停')
+      }
+      return this.toTask(this.row(row.id)!)
+    })
+  }
+
+  /* Worker 在执行期间轮询：只有本次尝试被要求暂停时为真 */
+  pauseRequested(taskId: string, attemptId: string): boolean {
+    const row = this.row(taskId)
+    return Boolean(row && row.attempt_id === attemptId && row.status === 'pausing')
+  }
+
+  /* 续跑：已暂停的任务，或中断时手里仍有已提交检查点的任务，重新排队。
+     重复调用不会多建尝试：已在队列或执行中的任务原样返回。第一个检查点之前中断的任务不能续跑。 */
+  resume(ownerId: string, taskId: string): Task | null {
+    return this.transaction(() => {
+      const row = this.db.prepare('SELECT * FROM task WHERE id=? AND owner_id=?').get(taskId, ownerId) as TaskRow | undefined
+      if (!row) return null
+      if (resumable(row)) {
+        this.db.prepare("UPDATE task SET status='queued', resumes=resumes+1, error=NULL, finished_at=NULL, revision=revision+1 WHERE id=?").run(row.id)
+        this.event(row.id, 'task.resumed', { resumes: Number(row.resumes ?? 0) + 1 })
+      } else if (row.status !== 'queued' && row.status !== 'running' && row.status !== 'pausing') {
+        throw new QueueError('CONFLICT', row.status === 'interrupted' || row.status === 'failed' ? '任务在第一个检查点之前中断，不能续跑，请重新提交' : '任务已经结束，不能续跑')
+      }
+      return this.toTask(this.row(row.id)!)
+    })
+  }
+
+  /* Worker 在安全点保存了检查点、并确认沙箱已回收之后调用：把等待暂停的任务记为已暂停。
+     只有持有租约的当前尝试、任务确实在等暂停、检查点属于这个任务与这次尝试时才成立；
+     其余情况返回空，调用方要回收刚写出的快照。返回被替代的旧检查点，由调用方回收。 */
+  commitPause(input: { taskId: string; attemptId: string; workerId: string; checkpoint: CheckpointRef; turnInput: string }): { task: Task; previous: CheckpointRef | null } | null {
+    return this.transaction(() => {
+      const row = this.row(input.taskId)
+      const checkpoint = input.checkpoint
+      if (!row || row.attempt_id !== input.attemptId || row.worker_id !== input.workerId || row.status !== 'pausing') return null
+      if (checkpoint.taskId !== row.id || checkpoint.ownerId !== row.owner_id || checkpoint.attemptId !== row.attempt_id) return null
+      if (typeof input.turnInput !== 'string' || !input.turnInput || input.turnInput.length > 65536) return null
+      if (!this.holdsLease(input.workerId)) return null
+      const previous = row.checkpoint_ref ? parseCheckpoint(row.checkpoint_ref) : null
+      this.db.prepare("UPDATE task SET status='paused', checkpoint_ref=?, turn_input=?, phase='paused', finished_at=NULL, revision=revision+1 WHERE id=?")
+        .run(JSON.stringify(checkpoint), input.turnInput, row.id)
+      this.event(row.id, 'task.paused', { stage: 'safe-point', checkpoint: checkpoint.id })
+      return { task: this.toTask(this.row(row.id)!), previous }
+    })
+  }
+
+  /* 任务不再可续跑时清掉检查点引用；快照文件由调用方删除。仍有检查点的中断任务保留引用 */
+  clearCheckpoint(taskId: string, checkpointId: string): boolean {
+    return this.transaction(() => {
+      const row = this.row(taskId)
+      if (!row || resumable(row) || row.status === 'running' || row.status === 'pausing' || row.status === 'cancel_requested' || row.status === 'queued') return false
+      const current = row.checkpoint_ref ? parseCheckpoint(row.checkpoint_ref) : null
+      if (!current || current.id !== checkpointId) return false
+      this.db.prepare('UPDATE task SET checkpoint_ref=NULL WHERE id=?').run(row.id)
+      return true
+    })
+  }
+
+  /* 取消或成功落库后进程可能在清理前退出。启动对账时补齐不可续跑任务的引用清理。 */
+  releaseTerminalCheckpoints(): void {
+    this.db.prepare("UPDATE task SET checkpoint_ref=NULL WHERE status IN ('cancelled','succeeded') AND checkpoint_ref IS NOT NULL").run()
+  }
+
+  /* 所有仍被任务引用的检查点编号：清扫孤儿快照时用 */
+  checkpointIds(): string[] {
+    const rows = this.db.prepare('SELECT checkpoint_ref FROM task WHERE checkpoint_ref IS NOT NULL').all() as { checkpoint_ref: string }[]
+    return rows.flatMap((row) => {
+      const checkpoint = parseCheckpoint(row.checkpoint_ref)
+      return checkpoint ? [checkpoint.id] : []
+    })
   }
 
   /* 终态只能由持有租约的当前尝试写入。取消一旦提出，晚到的成功或失败都记为已取消，结果不对外提供。

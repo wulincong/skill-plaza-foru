@@ -146,5 +146,13 @@ test('超出地域的统计请求在宿主调用之前被拒绝', { timeout: 500
     assert.match(reply.toString('utf8'), /^HTTP\/1\.1 403 /)
     assert.equal(gateway.auditFor('scope-review').at(-1)?.detail?.reason, 'out_of_scope')
     socket.destroy()
+
+    query.cohorts[0].filters.region.name = '广东省'
+    query.execution = { freshness: 'latest' }
+    const invalid = await post(gateway, grant, '/talent/query', { request: query })
+    const message = await new Promise((resolve, reject) => { invalid.once('data', resolve); invalid.once('error', reject) })
+    assert.match(message.toString(), /^HTTP\/1\.1 400 /)
+    assert.match(message.toString(), /freshness.*live.*cache-ok/)
+    invalid.destroy()
   } finally { await gateway.close() }
 })

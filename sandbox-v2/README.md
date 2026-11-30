@@ -140,8 +140,9 @@ node sandbox-v2/test/capture-fixtures.mjs     # 重建镜像后重新抓取测�
 PLAZA_TASK_STATE_DIR=/path/to/private-directory npm --prefix sandbox-v2 run task-api
 PLAZA_TASK_STATE_DIR=/path/to/private-directory npm --prefix sandbox-v2 run task-worker
 
-# 可复验入口：临时状态目录、测试身份 A 与 B、真实的模型与岗位数据
-npm --prefix sandbox-v2 run queue:acceptance
+# 可复验入口：临时状态目录、测试身份、真实的模型与岗位数据
+npm --prefix sandbox-v2 run queue:acceptance          # 提交、排队、所有者隔离、API 重启、取消、Worker 重启
+npm --prefix sandbox-v2 run pause:acceptance          # 排队暂停与终止、安全点暂停、续跑、Worker 重启、旧尝试回执
 ```
 
 | 环境变量 | 缺省 | 说明 |
@@ -176,7 +177,9 @@ python3 -I sandbox-v2/bin/task-backup.py "$PLAZA_TASK_STATE_DIR" "$BACKUP_PARENT
 | `POST /tasks` | 提交，`202`。同一 `requestId` 且输入相同返回原任务（`200`），输入不同返回 `409` |
 | `GET /tasks`、`GET /tasks/:id` | 自己的任务列表与详情 |
 | `GET /tasks/:id/events` | 事件流。用 `Last-Event-ID` 或 `?after=` 从游标续读，收到终态事件后流结束 |
-| `POST /tasks/:id/cancel` | 取消。排队中的任务直接结束；执行中的任务先吊销授权，再停止并回收沙箱 |
+| `POST /tasks/:id/cancel` | 终止。排队中、暂停中的任务直接结束；执行中的任务先吊销授权，再停止并回收沙箱 |
+| `POST /tasks/:id/pause` | 暂停。排队中的任务立即暂停、不占名额；执行中的任务在下一个安全点停下并存检查点 |
+| `POST /tasks/:id/resume` | 续跑。已暂停的任务，或中断、失败时仍有检查点的任务，重新排队 |
 | `GET /tasks/:id/web/…`、`GET /tasks/:id/downloads/:n` | 成品。公众号报告是纯图片页，用固定的 `images-only` 策略：保留站点来源、不带脚本，图片请求才带得上登录态 |
 
 ### 约定
@@ -187,6 +190,7 @@ python3 -I sandbox-v2/bin/task-backup.py "$PLAZA_TASK_STATE_DIR" "$BACKUP_PARENT
 - **租约。** 一台机器同一时间只有一个 Worker，旧进程确认退出后才可接管。接管后先把任务库里登记的旧容器回收并确认已停，再把任务记为中断，不自动重跑，也不碰 CLI 入口发起的运行。
 - **执行。** 只调用第二步的 runner，不回退到宿主 Pi。runner 不安装进程级处理，撤销经 `AbortSignal` 传达。
 - **身份。** 所有者写作 `unified:<环境>:<平台账号 id>`，与登录入口共用 `unifiedAuth` 的平台客户端，每次请求都向上游核对令牌。测试身份在 `test:` 命名空间下，与统一登录分开。
+- **暂停与续跑。** 安全点是报告工作流的批次边界：取证刚完成，或一个写作批次已入库而下一批次还没开始。在那里让 Pi 停下，等它正常退出后把会话与工作文件存为检查点，再回收沙箱；Worker 向 Docker 确认回收之后才登记 `paused`。续跑在同一个任务下开新容器，载入同一个 Pi 会话，取数额度为零，回合输入沿用原文。续跑由人触发，不自动重试；重复续跑不会多建尝试。
 
 ## 已知限制
 
@@ -196,7 +200,8 @@ python3 -I sandbox-v2/bin/task-backup.py "$PLAZA_TASK_STATE_DIR" "$BACKUP_PARENT
 - **Worker 异常退出后的回收。** 本机实测强制结束 Worker 后，Pi 容器自行退出。用 `node sandbox-v2/bin/sandbox.ts reclaim <runId>` 可清除该任务遗留的已停止容器和工作卷。
 - **故障测试范围。** 运行时已注册却无法启动容器、Pi 单帧输出超过上限这两项已有单元测试，实机故障注入待验证。
 - **任务库的范围。** 每个状态目录只有一个 Worker，任务库不做分片或多机。被重启对账记为中断的任务不会自动重跑。带 Cookie 的每个请求都会访问一次统一身份服务，包括网页里的每张图片。运行记录与成品目前一直保留，没有清理周期。
-- **未纳入。** T03 业务接入、暂停续跑、上线切流。
+- **安全点只有一种。** 暂停目前只在公众号报告取证完成后的写作批次边界可用，进入构建阶段之后不再有安全点，此时的暂停请求不会生效，任务照常完成。
+- **未纳入。** T03 业务接入、真实平台账号试用、异机备份恢复与上线切流。
 
 ## 参考
 

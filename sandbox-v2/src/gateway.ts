@@ -17,7 +17,7 @@ import { connect, createServer, type Server, type Socket } from 'node:net'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { SandboxError } from './errors.ts'
-import { permitsTalent, type WechatScope } from './wechat-scope.ts'
+import { validateTalentScope, type WechatScope } from './wechat-scope.ts'
 
 export interface GatewayLimits {
   grantLifetimeMs: number
@@ -338,7 +338,15 @@ export class Gateway {
       this.json(res, context, 400, { ok: false, code: 'INVALID_REQUEST', message: '取数命令或参数不符合共享查询契约' }, { command, reason: 'invalid_arguments' })
       return
     }
-    if (!permitsTalent(grant.scope, command, call)) {
+    let permitted: boolean
+    try {
+      permitted = validateTalentScope(grant.scope, command, call)
+    } catch (error) {
+      const message = error instanceof Error ? error.message.slice(0, 240) : '取数参数无效'
+      this.json(res, context, 400, { ok: false, code: 'INVALID_REQUEST', message }, { command, reason: 'invalid_arguments' })
+      return
+    }
+    if (!permitted) {
       this.json(res, context, 403, { ok: false, code: 'OUT_OF_SCOPE', message: '取数范围必须符合本任务的地区、产业及报告汇总指标' }, { command, reason: 'out_of_scope' })
       return
     }

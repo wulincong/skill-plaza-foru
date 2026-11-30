@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { QueueError, TaskStore } from '../src/task-store.ts'
+import { LEASE_STALE_MS, QueueError, TaskStore } from '../src/task-store.ts'
 import { runTaskWorker } from '../src/task-worker.ts'
 
 const TEXT = '广东省人工智能产业人才需求，供高职院校专业负责人阅读'
@@ -223,4 +223,243 @@ test('执行抛出异常时任务记为失败，Worker 继续处理下一个任�
   assert.equal(store.get('test:A', a1.id).error, '模型网关不可达')
   assert.equal(store.events(a1.id).at(-1).kind, 'task.failed')
   await worker.stop()
+})
+
+/* 在状态目录里放一份假的检查点快照 */
+async function fakeCheckpoint(dir, id) {
+  const root = join(dir, 'checkpoints', id)
+  await mkdir(root, { recursive: true, mode: 0o700 })
+  await writeFile(join(root, 'manifest.json'), '{}', { mode: 0o600 })
+  return root
+}
+
+test('暂停后先确认沙箱回收再登记：首次确认失败期间不领取任何新任务，成功后才登记并继续', async (t) => {
+  const { dir, store, submit, status } = await openQueue(t)
+  const a1 = submit('test:A', 'a1')
+  const b1 = submit('test:B', 'b1')
+  const c1 = submit('test:C', 'c1')
+  const order = []
+  const fake = controlled()
+  const checkpoint = { ownerId: 'test:A', taskId: a1.id, attemptId: '', image: 'sha256:' + '0'.repeat(64), id: 'c'.repeat(32), digest: 'a'.repeat(64) }
+  const execute = async (job, control) => {
+    order.push(`execute:${job.taskId}`)
+    if (job.taskId !== a1.id) return fake.run(job, control)
+    /* A1 到达安全点：这时才真正写下检查点 */
+    await until(() => control.pauseRequested())
+    checkpoint.attemptId = job.attemptId
+    await fakeCheckpoint(dir, checkpoint.id)
+    return { status: 'paused', checkpoint, turnInput: '{"startedAt":1}' }
+  }
+  let reclaims = 0
+  const reclaim = async (runId) => {
+    order.push(`reclaim:${runId}`)
+    /* 前三次 Docker 确认不了 */
+    if (++reclaims <= 3) throw new Error('Docker 暂时不可用')
+  }
+  const list = async () => ({ containers: [], volumes: [] })
+  /* 重试间隔放宽到 60 毫秒：三次失败约占 180 毫秒，足以在窗口内观察封锁 */
+  const worker = await runTaskWorker({ store, ...settings, reconcileRetryMs: 60, execute, reclaim, list, confirmTries: 8 })
+  t.after(() => worker.stop())
+  assert.equal(await until(() => fake.started.length === 1 && status(a1) === 'running'), true)
+  assert.equal(status(c1), 'queued', '两个名额都被占着')
+  store.requestPause('test:A', a1.id)
+
+  /* A1 已进入回收确认并受阻；在此之前两个名额都被占着，C1 本来就领不到 */
+  assert.equal(await until(() => order.some((item) => item.startsWith('reclaim:'))), true, 'A1 已开始确认回收')
+  /* B1 结束释放了一个名额，但 A1 的回收还确认不了：这期间 C1 有名额也不能被领取 */
+  fake.release(fake.started[0])
+  assert.equal(await until(() => status(b1) === 'succeeded'), true)
+  await sleep(10)
+  assert.equal(order.includes(`execute:${c1.id}`), false, '回收确认失败期间不领取新任务')
+  assert.equal(status(c1), 'queued')
+  assert.equal(status(a1), 'pausing', '确认回收之前任务仍是等待暂停，继续占着名额')
+  assert.equal(await exists(join(dir, 'checkpoints', checkpoint.id)), true)
+
+  assert.equal(await until(() => status(a1) === 'paused'), true)
+  assert.equal(store.get('test:A', a1.id).checkpoint.id, checkpoint.id)
+  assert.equal(store.get('test:A', a1.id).turnInput, '{"startedAt":1}')
+  assert.equal(await until(() => order.includes(`execute:${c1.id}`)), true, '封锁解除后恢复领取')
+  assert.equal(await exists(join(dir, 'checkpoints', checkpoint.id)), true, '被采纳的快照保留')
+  /* 三次确认失败、第四次成功之前，没有任何新任务开始 */
+  const firstReclaim = order.findIndex((item) => item.startsWith('reclaim:'))
+  const nextStart = order.indexOf(`execute:${c1.id}`)
+  assert.equal(order.slice(firstReclaim, nextStart).length, 4)
+  assert.equal(order.slice(firstReclaim, nextStart).every((item) => item.startsWith('reclaim:')), true)
+  for (const job of fake.started) fake.release(job)
+  assert.equal(await until(() => store.active().length === 0), true)
+  assert.deepEqual(store.events(a1.id).map((event) => event.kind).slice(-2), ['task.pause_requested', 'task.paused'])
+  await worker.stop()
+})
+
+test('两个任务并行暂停：一个确认回收成功不能替另一个解除封锁', async (t) => {
+  const { store, submit, status } = await openQueue(t)
+  const a1 = submit('test:A', 'a1')
+  const b1 = submit('test:B', 'b1')
+  const c1 = submit('test:C', 'c1')
+  const fake = controlled()
+  const order = []
+  const ref = (job, hex) => ({ ownerId: job.ownerId, taskId: job.taskId, attemptId: job.attemptId, image: 'sha256:x', id: hex.repeat(32), digest: 'a'.repeat(64) })
+  /* 定序：B 先进入回收并受阻，A 才从安全点返回。在此之前两个名额都被占着，C1 本来就领不到 */
+  const execute = async (job, control) => {
+    order.push(`execute:${job.taskId}`)
+    if (job.taskId === b1.id) {
+      await until(() => control.pauseRequested())
+      return { status: 'paused', checkpoint: ref(job, 'b'), turnInput: '{}' }
+    }
+    if (job.taskId === a1.id) {
+      await until(() => control.pauseRequested())
+      await until(() => order.includes(`reclaim:${runOf.b1}`))
+      return { status: 'paused', checkpoint: ref(job, 'a'), turnInput: '{}' }
+    }
+    return fake.run(job, control)
+  }
+  /* B 的回收一直确认不了；A 的一次就成功 */
+  const runOf = {}
+  const reclaim = async (runId) => {
+    order.push(`reclaim:${runId}`)
+    if (runId === runOf.b1) throw new Error('Docker 暂时不可用')
+  }
+  const list = async () => ({ containers: [], volumes: [] })
+  const worker = await runTaskWorker({ store, ...settings, reconcileRetryMs: 30, execute, reclaim, list, confirmTries: 6 })
+  t.after(() => worker.stop())
+  assert.equal(await until(() => status(a1) === 'running' && status(b1) === 'running'), true)
+  runOf.a1 = store.get('test:A', a1.id).runId
+  runOf.b1 = store.get('test:B', b1.id).runId
+  store.requestPause('test:A', a1.id)
+  store.requestPause('test:B', b1.id)
+  /* A 的暂停登记完成、释放了一个名额，但 B 的回收仍确认不了：C1 有名额也不能被领取 */
+  assert.equal(await until(() => status(a1) === 'paused'), true)
+  await sleep(40)
+  assert.equal(order.includes(`execute:${c1.id}`), false, '另一个暂停还没确认回收，仍然不能领取新任务')
+  assert.equal(status(c1), 'queued')
+  assert.equal(store.active().length, 1, '只有 B 还占着名额')
+  /* B 的回收始终确认不了：重试用尽后 Worker 停机，B 保持原状 */
+  assert.equal(await until(async () => (await worker.failure) !== null, 8000), true)
+  assert.match(await worker.failure, /回收得不到确认/)
+  assert.equal(status(b1), 'pausing')
+  assert.equal(status(c1), 'queued')
+})
+
+test('取消先于暂停登记：按取消收尾，没被采纳的快照回收', async (t) => {
+  const { dir, store, submit, status } = await openQueue(t)
+  const a1 = submit('test:A', 'a1')
+  const checkpoint = { ownerId: 'test:A', taskId: a1.id, attemptId: '', image: 'sha256:' + '0'.repeat(64), id: 'd'.repeat(32), digest: 'a'.repeat(64) }
+  const root = join(dir, 'checkpoints', checkpoint.id)
+  const execute = async (job) => {
+    await fakeCheckpoint(dir, checkpoint.id)
+    /* runner 已在安全点停下；在 Worker 登记之前，用户取消了任务 */
+    checkpoint.attemptId = job.attemptId
+    store.requestPause('test:A', job.taskId)
+    store.requestCancel('test:A', job.taskId)
+    return { status: 'paused', checkpoint, turnInput: '{}' }
+  }
+  const worker = await runTaskWorker({ store, ...settings, execute, reclaim: async () => {}, list: async () => ({ containers: [], volumes: [] }) })
+  t.after(() => worker.stop())
+  assert.equal(await until(() => status(a1) === 'cancelled'), true)
+  assert.equal(await exists(root), false, '取消胜出，快照没有被采纳，已回收')
+  assert.equal(store.get('test:A', a1.id).checkpoint, null)
+  assert.equal(store.events(a1.id).at(-1).kind, 'task.cancelled')
+  await worker.stop()
+})
+
+test('续跑的尝试重复取数：成品不登记并回收，原检查点保留，可以再次续跑', async (t) => {
+  const { dir, store, submit, status } = await openQueue(t)
+  const a1 = submit('test:A', 'a1')
+  const checkpoint = { ownerId: 'test:A', taskId: a1.id, attemptId: 'old', image: 'sha256:' + '0'.repeat(64), id: 'e'.repeat(32), digest: 'a'.repeat(64) }
+  await fakeCheckpoint(dir, checkpoint.id)
+  store.acquireLease({ workerId: 'w0', pid: process.pid })
+  const first = store.claimNext({ workerId: 'w0', globalSlots: 2, userSlots: 1 })
+  checkpoint.attemptId = first.attemptId
+  store.requestPause('test:A', a1.id)
+  store.commitPause({ taskId: a1.id, attemptId: first.attemptId, workerId: 'w0', checkpoint, turnInput: '{"startedAt":7}' })
+  store.releaseLease('w0')
+  assert.equal(store.resume('test:A', a1.id).status, 'queued')
+
+  const produced = await mkdtemp(join(tmpdir(), 'plaza-fake-delivery-'))
+  let seen = null
+  const execute = async (job) => {
+    seen = job
+    return { status: 'failed', error: '续跑时重复读取了岗位数据，成品不登记', deliveryDirectory: produced }
+  }
+  const worker = await runTaskWorker({ store, ...settings, execute, reclaim: async () => {}, list: async () => ({ containers: [], volumes: [] }) })
+  t.after(() => worker.stop())
+  assert.equal(await until(() => status(a1) !== 'queued' && status(a1) !== 'running'), true)
+  /* 续跑只用任务库里的东西：检查点引用与原回合输入 */
+  assert.equal(seen.checkpoint.id, checkpoint.id)
+  assert.equal(seen.turnInput, '{"startedAt":7}')
+  assert.equal(seen.ownerId, 'test:A')
+  assert.equal(status(a1), 'failed')
+  assert.equal(await until(async () => !(await exists(produced))), true, '没被采纳的成品回收')
+  assert.equal(await exists(join(dir, 'checkpoints', checkpoint.id)), true, '原检查点保留')
+  assert.equal(store.resume('test:A', a1.id).status, 'queued', '可以再次手动续跑')
+  await worker.stop()
+})
+
+test('启动时清扫无人引用的快照与保存到一半的残留；仍被引用的保留', async (t) => {
+  const { dir, store, submit } = await openQueue(t)
+  const a1 = submit('test:A', 'a1')
+  const kept = { ownerId: 'test:A', taskId: a1.id, attemptId: 'x', image: 'sha256:' + '0'.repeat(64), id: '1'.repeat(32), digest: 'a'.repeat(64) }
+  await fakeCheckpoint(dir, kept.id)
+  const orphan = await fakeCheckpoint(dir, '2'.repeat(32))
+  const pending = await fakeCheckpoint(dir, '.pending-orphan')
+  store.acquireLease({ workerId: 'w0', pid: process.pid })
+  const claimed = store.claimNext({ workerId: 'w0', globalSlots: 2, userSlots: 1 })
+  kept.attemptId = claimed.attemptId
+  store.requestPause('test:A', a1.id)
+  store.commitPause({ taskId: a1.id, attemptId: claimed.attemptId, workerId: 'w0', checkpoint: kept, turnInput: '{}' })
+  // 模拟已暂停任务终止后，API 在清理旧检查点引用前退出。
+  const cancelled = submit('test:B', 'b1')
+  const second = store.claimNext({ workerId: 'w0', globalSlots: 2, userSlots: 1 })
+  const unused = { ...kept, id: '3'.repeat(32), ownerId: 'test:B', taskId: cancelled.id, attemptId: second.attemptId }
+  const unusedPath = await fakeCheckpoint(dir, unused.id)
+  store.requestPause('test:B', cancelled.id)
+  store.commitPause({ taskId: cancelled.id, attemptId: second.attemptId, workerId: 'w0', checkpoint: unused, turnInput: '{}' })
+  store.requestCancel('test:B', cancelled.id)
+  store.releaseLease('w0')
+  const worker = await runTaskWorker({ store, ...settings, execute: async () => ({ status: 'failed', error: 'x' }), reclaim: async () => {}, list: async () => ({ containers: [], volumes: [] }) })
+  t.after(() => worker.stop())
+  assert.equal(await until(async () => !(await exists(orphan)) && !(await exists(pending))), true)
+  assert.equal(await exists(join(dir, 'checkpoints', kept.id)), true)
+  assert.equal(store.get('test:A', a1.id).status, 'paused')
+  assert.equal(store.get('test:B', cancelled.id).checkpoint, null)
+  assert.equal(await exists(unusedPath), false)
+  await worker.stop()
+})
+
+test('启动对账慢于租约有效时长：写终态之前续租约，中断状态仍能写入任务库', async (t) => {
+  const { store, submit, status } = await openQueue(t)
+  const a1 = submit('test:A', 'a1')
+  store.acquireLease({ workerId: 'old', pid: process.pid })
+  assert.equal(store.claimNext({ workerId: 'old', globalSlots: 2, userSlots: 1 })?.id, a1.id)
+  store.db.prepare('UPDATE worker_lease SET pid=? WHERE id=1').run(DEAD_PID)
+  /* 只在本测试进程里拨快时钟：回收一步就过去二十秒 */
+  const realNow = Date.now
+  let offset = 0
+  Date.now = () => realNow() + offset
+  t.after(() => {
+    Date.now = realNow
+  })
+  const reclaim = async () => {
+    offset += LEASE_STALE_MS + 5000
+  }
+  const worker = await runTaskWorker({ store, ...settings, reclaim, list: async () => ({ containers: [], volumes: [] }), execute: async () => ({ status: 'failed', error: 'x' }) })
+  t.after(() => worker.stop())
+  assert.equal(status(a1), 'interrupted', '对账耗时超过租约时长，中断状态仍然写入')
+  assert.equal(store.active().length, 0, '名额被释放')
+  Date.now = realNow
+  await worker.stop()
+})
+
+test('启动对账写不进终态时停机报错，不让任务悄悄占着名额', async (t) => {
+  const { store, submit, status } = await openQueue(t)
+  const a1 = submit('test:A', 'a1')
+  store.acquireLease({ workerId: 'old', pid: process.pid })
+  store.claimNext({ workerId: 'old', globalSlots: 2, userSlots: 1 })
+  store.db.prepare('UPDATE worker_lease SET pid=? WHERE id=1').run(DEAD_PID)
+  const worker = await runTaskWorker({ store, ...settings, reclaim: async () => {}, list: async () => ({ containers: [], volumes: [] }), execute: async () => ({ status: 'failed', error: 'x' }) })
+  /* 对账成功之后、通道开始之前，租约被别人拿走：之后的续租约失败，Worker 必须停下 */
+  store.db.prepare("UPDATE worker_lease SET worker_id='other', pid=? WHERE id=1").run(DEAD_PID)
+  assert.equal(await Promise.race([worker.done.then(() => 'done'), sleep(3000).then(() => 'timeout')]), 'done')
+  assert.equal(await worker.failure, null)
+  assert.equal(status(a1), 'interrupted')
 })

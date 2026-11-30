@@ -14,6 +14,7 @@
     "task-api": "node bin/task-api.ts",
     "task-worker": "node bin/task-worker.ts",
     "queue:acceptance": "node bin/queue-acceptance.ts",
+    "pause:acceptance": "node bin/pause-acceptance.ts",
     "build:wechat": "node wechat-image/build.mjs"
   }
 }

@@ -466,3 +466,50 @@ test('独立 API 随广场读取身份环境，显式切换环境时重新选择
   assert.equal(Object.hasOwn(shared, 'OTHER_KEY'), false)
   assert.equal((await identitySettings({ PLAZA_ENV: 'prod' }, file)).platformUrl, undefined)
 })
+
+test('用户可暂停和续跑自己的任务，事件重连跨过旧暂停后继续接收新状态', async t => {
+  const { base } = await setup(t)
+  const created = await fetch(base + '/tasks', { method: 'POST', headers: as(TOKEN_A), body: JSON.stringify({ requestText: TEXT }) })
+  const id = (await created.json()).task.id
+  const path = base + '/tasks/' + id
+  const change = (action, token = TOKEN_A) => fetch(path + '/' + action, { method: 'POST', headers: as(token) })
+  for (const action of ['pause','resume','cancel']) assert.equal((await change(action, TOKEN_B)).status, 404)
+  const paused = (await (await change('pause')).json()).task
+  assert.equal(paused.status, 'paused')
+  assert.equal(paused.canResume, true)
+  assert.equal(paused.hasCheckpoint, false)
+  const older = await fetch(path + '/events', { headers: as(TOKEN_A), signal: AbortSignal.timeout(3000) })
+  assert.match(older.text, /event: task.paused/)
+  const resumed = (await (await change('resume')).json()).task
+  assert.equal(resumed.status, 'queued')
+  assert.equal(resumed.resumes, 1)
+  const stream = openStream(path + '/events', as(TOKEN_A))
+  try {
+    await stream.until(events => events.some(e => e.event === 'task.resumed'))
+    assert.equal((await change('cancel')).status, 202)
+    await stream.until(events => events.some(e => e.event === 'task.cancelled'))
+    assert.equal(stream.events.at(-1).event, 'task.cancelled')
+  } finally { stream.close() }
+})
+
+test('终止已保存的任务会解除检查点引用并回收文件', async t => {
+  const { base, store, dir } = await setup(t)
+  const { task } = store.submit({ ownerId:'test:A', requestId:'checkpoint-cancel', skill:'wechat-report', requestText:TEXT })
+  store.acquireLease({ workerId:'qa', pid:process.pid })
+  const run = store.claimNext({ workerId:'qa', globalSlots:1, userSlots:1 })
+  const root = '1'.repeat(32)
+  const ref = { id:root, digest:'a'.repeat(64), ownerId:task.ownerId, taskId:task.id, attemptId:run.attemptId, image:'fixture' }
+  const marker = join(dir, 'checkpoints', root, 'manifest.json')
+  await mkdir(join(dir, 'checkpoints', root), { recursive:true })
+  await writeFile(marker, '{}')
+  store.requestPause(task.ownerId,task.id)
+  store.commitPause({ taskId:task.id, workerId:'qa', attemptId:run.attemptId, checkpoint:ref, turnInput:'{}' })
+  const path = base + '/tasks/' + task.id + '/cancel'
+  assert.equal((await fetch(path, { method:'POST',headers:as(TOKEN_B) })).status,404)
+  assert.equal(await readFile(marker, 'utf8'), '{}')
+  const cancelled = await (await fetch(path, { method:'POST', headers:as(TOKEN_A) })).json()
+  assert.equal(cancelled.task.status, 'cancelled')
+  assert.equal(cancelled.task.hasCheckpoint,false)
+  assert.equal(store.get('test:A',task.id).checkpoint,null)
+  await assert.rejects(readFile(marker), { code:'ENOENT' })
+})

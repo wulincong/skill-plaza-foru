@@ -131,3 +131,8 @@ export async function restoreWechatCheckpoint(
     throw error
   }
 }
+
+export async function discardWechatCheckpoint(store: string, ref: CheckpointRef | null | undefined): Promise<void> {
+  if (!ref || !/^[0-9a-f]{32}$/.test(ref.id)) return
+  await rm(join(store, 'checkpoints', ref.id), { recursive: true, force: true })
+}

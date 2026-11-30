@@ -314,3 +314,168 @@ test('停止接单跨进程生效，允许原请求回读和已领取任务收�
   api.setDraining(false)
   assert.equal(worker.claimNext(claim).id, second.id)
 })
+
+const ref = (task, attemptId, id = 'f'.repeat(32)) => ({ ownerId: task.ownerId, taskId: task.id, attemptId, image: 'sha256:' + '0'.repeat(64), id, digest: 'a'.repeat(64) })
+
+async function pausedTask(t) {
+  const stores = await openStores(t, 2)
+  const [store] = stores
+  const task = submit(store, 'test:A', 'a1')
+  const options = lease(store)
+  const claimed = store.claimNext(options)
+  assert.equal(store.requestPause('test:A', task.id).status, 'pausing')
+  return { store, other: stores[1], task, options, claimed, checkpoint: ref(task, claimed.attemptId) }
+}
+
+test('暂停：排队中的任务立即暂停且不占名额；执行中的任务由持有租约的当前尝试提交检查点', async (t) => {
+  const { store, task, options, claimed, checkpoint } = await pausedTask(t)
+  const queued = submit(store, 'test:A', 'a2')
+  assert.equal(store.requestPause('test:A', queued.id).status, 'paused')
+  assert.equal(store.hasQueued(), false, '暂停的排队任务不会再被领取')
+  assert.equal(store.requestPause('test:A', queued.id).revision, store.get('test:A', queued.id).revision, '重复暂停不重复记账')
+  assert.equal(store.requestCancel('test:A', queued.id).status, 'cancelled', '暂停中的任务可以终止')
+  assert.equal(store.requestPause('test:B', task.id), null)
+  assert.equal(store.pauseRequested(task.id, claimed.attemptId), true)
+  assert.equal(store.pauseRequested(task.id, 'f'.repeat(24)), false)
+
+  /* 提交检查点的围栏：别的 Worker、别的任务或别的尝试的检查点都不行 */
+  const commit = (change) => store.commitPause({ taskId: task.id, attemptId: claimed.attemptId, workerId: 'w1', checkpoint, turnInput: '{"startedAt":1}', ...change })
+  assert.equal(commit({ workerId: 'w2' }), null)
+  assert.equal(commit({ checkpoint: { ...checkpoint, taskId: queued.id } }), null)
+  assert.equal(commit({ checkpoint: { ...checkpoint, attemptId: 'f'.repeat(24) } }), null)
+  assert.equal(commit({ turnInput: '' }), null)
+  assert.equal(store.get('test:A', task.id).status, 'pausing')
+
+  const committed = commit({})
+  assert.equal(committed.task.status, 'paused')
+  assert.equal(committed.task.checkpoint.id, checkpoint.id)
+  assert.equal(committed.task.turnInput, '{"startedAt":1}')
+  assert.equal(committed.task.phase, 'paused')
+  assert.equal(committed.previous, null)
+  assert.equal(store.active().length, 0, '暂停的任务不占名额')
+  assert.deepEqual(store.events(task.id).map((event) => event.kind), ['task.submitted', 'task.claimed', 'task.pause_requested', 'task.paused'])
+  assert.deepEqual(store.events(task.id).at(-1).payload, { stage: 'safe-point', checkpoint: checkpoint.id })
+
+  /* 暂停之后旧尝试写不回任何东西 */
+  assert.equal(store.finish({ taskId: task.id, attemptId: claimed.attemptId, workerId: 'w1', status: 'succeeded', result: { outcome: 'delivered' } }), null)
+  assert.equal(store.appendEvent({ taskId: task.id, attemptId: claimed.attemptId, workerId: 'w1', kind: 'task.tool', payload: {} }), null)
+  assert.equal(store.get('test:A', task.id).result, null)
+  assert.equal(store.get('test:A', task.id).status, 'paused')
+  void options
+})
+
+test('暂停与完成、取消竞争：完成先到则任务正常完成，取消一旦提出则提交暂停被拒', async (t) => {
+  const { store, task, claimed, checkpoint } = await pausedTask(t)
+  /* 暂停请求之后执行已经走过了所有安全点并交付：任务正常完成 */
+  assert.equal(store.finish({ taskId: task.id, attemptId: claimed.attemptId, workerId: 'w1', status: 'succeeded', result: { outcome: 'delivered' } }).status, 'succeeded')
+  assert.equal(store.commitPause({ taskId: task.id, attemptId: claimed.attemptId, workerId: 'w1', checkpoint, turnInput: '{}' }), null)
+
+  const other = submit(store, 'test:A', 'a2')
+  const second = store.claimNext({ workerId: 'w1', globalSlots: 2, userSlots: 1 })
+  assert.equal(second.id, other.id)
+  assert.equal(store.requestPause('test:A', other.id).status, 'pausing')
+  assert.equal(store.requestCancel('test:A', other.id).status, 'cancel_requested')
+  assert.equal(store.commitPause({ taskId: other.id, attemptId: second.attemptId, workerId: 'w1', checkpoint: ref(other, second.attemptId), turnInput: '{}' }), null, '取消胜出，检查点不登记')
+  const final = store.finish({ taskId: other.id, attemptId: second.attemptId, workerId: 'w1', status: 'succeeded', result: { outcome: 'delivered' } })
+  assert.equal(final.status, 'cancelled')
+  assert.equal(final.result, null)
+  assert.throws(() => store.requestPause('test:A', other.id), (error) => error instanceof QueueError && error.status === 409)
+  assert.throws(() => store.resume('test:A', task.id), (error) => error instanceof QueueError && error.status === 409)
+})
+
+test('续跑：已暂停的任务带着检查点与原回合输入重新排队；重复续跑、排队与执行中续跑都不多建尝试', async (t) => {
+  const { store, other, task, options, claimed, checkpoint } = await pausedTask(t)
+  assert.equal(store.commitPause({ taskId: task.id, attemptId: claimed.attemptId, workerId: 'w1', checkpoint, turnInput: '{"startedAt":1,"requestText":"报告"}' }).task.status, 'paused')
+  const resumed = store.resume('test:A', task.id)
+  assert.equal(resumed.status, 'queued')
+  assert.equal(resumed.resumes, 1)
+  assert.equal(resumed.checkpoint.id, checkpoint.id)
+  assert.equal(resumed.turnInput, '{"startedAt":1,"requestText":"报告"}')
+  assert.equal(store.resume('test:A', task.id).revision, resumed.revision, '排队中重复续跑：原样返回')
+  assert.equal(store.resume('test:B', task.id), null)
+  assert.equal(store.hasQueued(), true)
+
+  const again = other.claimNext(options)
+  assert.equal(again.id, task.id)
+  assert.notEqual(again.attemptId, claimed.attemptId, '续跑是一次新的尝试')
+  assert.notEqual(again.runId, claimed.runId, '续跑用新的运行编号，对应新的容器')
+  assert.equal(again.checkpoint.id, checkpoint.id, '检查点沿用')
+  assert.equal(again.resumes, 1)
+  assert.equal(store.events(task.id).at(-2).kind, 'task.resumed')
+  assert.deepEqual(store.events(task.id).at(-1).payload.resumed, true)
+  assert.equal(store.resume('test:A', task.id).status, 'running', '执行中续跑：原样返回，不多建尝试')
+  assert.equal(store.resume('test:A', task.id).attemptId, again.attemptId)
+  assert.equal(store.active().length, 1)
+})
+
+test('中断之后：手里仍有检查点的任务可以续跑；第一个检查点之前中断的不能续跑', async (t) => {
+  const { store, task, options, claimed, checkpoint } = await pausedTask(t)
+  /* 从未暂停过的任务在第一个检查点之前中断：没有可续跑的东西 */
+  const first = submit(store, 'test:B', 'no-checkpoint')
+  const solo = store.claimNext({ workerId: 'w1', globalSlots: 2, userSlots: 1 })
+  assert.equal(solo.id, first.id)
+  store.interrupt(first.id, solo.attemptId, 'w1', 'Worker 重启，执行中断')
+  assert.throws(() => store.resume('test:B', first.id), /第一个检查点之前中断/)
+  assert.equal(store.get('test:B', first.id).status, 'interrupted')
+
+  store.commitPause({ taskId: task.id, attemptId: claimed.attemptId, workerId: 'w1', checkpoint, turnInput: '{}' })
+  store.resume('test:A', task.id)
+  const again = store.claimNext(options)
+  assert.equal(again.id, task.id)
+  /* 续跑的尝试在完成之前 Worker 失联：重启对账把它记为中断，检查点仍在，可以再次续跑 */
+  assert.equal(store.interrupt(task.id, again.attemptId, 'w1', 'Worker 重启，执行中断').status, 'interrupted')
+  assert.equal(store.get('test:A', task.id).checkpoint.id, checkpoint.id)
+  assert.equal(store.resume('test:A', task.id).status, 'queued')
+  assert.equal(store.get('test:A', task.id).resumes, 2)
+  assert.equal(store.claimNext(options).id, task.id)
+})
+
+test('任务结束后清掉检查点引用；清扫时只保留仍被引用的检查点', async (t) => {
+  const { store, task, options, claimed, checkpoint } = await pausedTask(t)
+  store.commitPause({ taskId: task.id, attemptId: claimed.attemptId, workerId: 'w1', checkpoint, turnInput: '{}' })
+  assert.equal(store.clearCheckpoint(task.id, checkpoint.id), false, '已暂停的任务还要续跑，检查点保留')
+  assert.deepEqual(store.checkpointIds(), [checkpoint.id])
+  store.resume('test:A', task.id)
+  const again = store.claimNext(options)
+  store.finish({ taskId: task.id, attemptId: again.attemptId, workerId: 'w1', status: 'succeeded' })
+  assert.equal(store.clearCheckpoint(task.id, 'c'.repeat(32)), false, '编号不符不清')
+  assert.equal(store.clearCheckpoint(task.id, checkpoint.id), true)
+  assert.equal(store.get('test:A', task.id).checkpoint, null)
+  assert.deepEqual(store.checkpointIds(), [])
+  void options
+})
+
+test('第三步建成的任务库打开时自动补上暂停与续跑需要的列，已有任务与事件不变', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'plaza-task-store-step3-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const legacy = new DatabaseSync(join(dir, 'queue.sqlite'))
+  legacy.exec(`
+    CREATE TABLE task (
+      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, request_id TEXT NOT NULL, skill TEXT NOT NULL, request_text TEXT NOT NULL,
+      input_hash TEXT NOT NULL, submit_seq INTEGER, status TEXT NOT NULL, attempt_id TEXT, run_id TEXT, worker_id TEXT,
+      revision INTEGER NOT NULL DEFAULT 0, cancel_requested_at INTEGER, error TEXT, result TEXT,
+      created_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER, last_seq INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE UNIQUE INDEX task_request ON task(owner_id, request_id);
+    CREATE TABLE task_event (seq INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES task(id), at INTEGER NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL);
+    CREATE TABLE worker_lease (id INTEGER PRIMARY KEY CHECK(id=1), worker_id TEXT NOT NULL, pid INTEGER NOT NULL, started_at INTEGER NOT NULL, heartbeat_at INTEGER NOT NULL);
+  `)
+  legacy.prepare("INSERT INTO task (id, owner_id, request_id, skill, request_text, input_hash, submit_seq, status, result, created_at, finished_at, last_seq) VALUES ('task-old-1', 'test:A', 'old', 'wechat-report', ?, 'h', 1, 'succeeded', '{\"outcome\":\"delivered\"}', 1000, 1001, 2)").run(TEXT)
+  legacy.prepare("INSERT INTO task_event (seq, task_id, at, kind, payload) VALUES (1, 'task-old-1', 1000, 'task.submitted', '{}'), (2, 'task-old-1', 1001, 'task.succeeded', '{}')").run()
+  legacy.close()
+  const [store, other] = [TaskStore.open(dir), TaskStore.open(dir)]
+  t.after(() => [store, other].forEach((item) => item.close()))
+  const kept = store.get('test:A', 'task-old-1')
+  assert.equal(kept.status, 'succeeded')
+  assert.equal(kept.result.outcome, 'delivered')
+  assert.equal(kept.checkpoint, null)
+  assert.equal(kept.turnInput, null)
+  assert.equal(kept.resumes, 0)
+  assert.equal(kept.phase, null)
+  assert.equal(kept.lastSeq, 2)
+  assert.deepEqual(other.events('task-old-1').map((event) => event.kind), ['task.submitted', 'task.succeeded'])
+  assert.throws(() => store.resume('test:A', 'task-old-1'), (error) => error instanceof QueueError && error.status === 409)
+  /* 升级后的库照常接受新的提交与暂停 */
+  const fresh = other.submit({ ownerId: 'test:B', requestId: 'new', skill: 'wechat-report', requestText: TEXT }).task
+  assert.equal(other.requestPause('test:B', fresh.id).status, 'paused')
+})

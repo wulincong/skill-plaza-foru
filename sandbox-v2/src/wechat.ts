@@ -12,8 +12,9 @@ import { chmod, copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { reportRevisionRequested, reportRuntimeHint, reportTurnIntent } from '../../web/server/lib/reportFollowThrough.ts'
+import { continuationMarker, needsReportFollowThrough, reportRevisionRequested, reportRuntimeHint, reportTurnIntent } from '../../web/server/lib/reportFollowThrough.ts'
 import { openBridge, relayUrl, type Bridge } from './bridge.ts'
+import { restoreWechatCheckpoint, saveWechatCheckpoint, type CheckpointRef } from './checkpoint.ts'
 import { collectDelivery, collectRecords, verifyStored, type StoredFile } from './collect.ts'
 import { isNotFound } from './docker.ts'
 import { wechatScope } from './wechat-scope.ts'
@@ -66,15 +67,29 @@ export interface WechatRunOptions {
   signal?: AbortSignal
   /* 阶段与工具进度：只有阶段名、计数和工具名，没有工具输出与消息正文 */
   onProgress?: (update: WechatProgress) => void
+  /* 暂停：requested 返回 true 时，在下一个安全点（取证完成、或一个写作批次已入库而下一批次还没开始）
+     让 Pi 停下，停写冻结后把会话与工作文件存为检查点。owner 把检查点绑定到任务与这次尝试 */
+  pause?: { requested: () => boolean; owner: { ownerId: string; taskId: string; attemptId: string } }
+  /* 续跑：从检查点开始，沿用原回合输入（startedAt 不变），网关不再放行任何取数 */
+  resume?: { checkpoint: CheckpointRef; owner: { ownerId: string; taskId: string; attemptId: string }; turn: string }
 }
 
 export type WechatProgress =
   | { type: 'phase'; phase: string }
   | { type: 'sandbox'; runtime: string; user: string; image: string }
-  | { type: 'tool'; tool: string; isError: boolean }
+  | { type: 'tool'; tool: string; isError: boolean; status?: string }
 
-/* aborted：调用方撤销了本次执行 */
-export type WechatOutcome = 'delivered' | 'incomplete' | 'timeout' | 'failed' | 'aborted'
+/* delivered：成品已登记；aborted：调用方撤销了本次执行；paused：在安全点停下并存了检查点 */
+export type WechatOutcome = 'delivered' | 'incomplete' | 'timeout' | 'failed' | 'aborted' | 'paused'
+
+/* 检查点副本在沙箱里的只读挂载点 */
+export const CHECKPOINT_TARGET = '/input/checkpoint'
+/* 这三个工具正常结束时，若下一步是写作，就是一个可以停下的安全点 */
+const SAFE_POINT_TOOLS = new Set(['report_next', 'report_submit', 'report_core'])
+const workflowStatus = (event: RpcEvent): string => {
+  const status = (event.result as { details?: { status?: unknown } } | undefined)?.details?.status
+  return typeof status === 'string' ? status.slice(0, 64) : ''
+}
 
 class RunAborted extends Error {
   constructor() {
@@ -118,6 +133,22 @@ export interface WechatRunResult {
   recordFiles: string[]
   readback: { files: number; bytes: number; mismatches: string[] } | null
   timingsMs: Record<string, number>
+  /* paused：在安全点保存的检查点 */
+  checkpoint: CheckpointRef | null
+  /* 写进沙箱的回合输入原文。续跑原样沿用，任务库把它保存下来 */
+  turnInput: string
+  /* 这次执行是否从检查点续跑 */
+  resumed: boolean
+}
+
+/** 首次取数之前，模型有时只读取下一步就返回计划。后续写作、取数及人工决策沿用原处理。 */
+export function shouldContinueReportCollection(requestText: string, turn: WechatRunResult['turn'], nextStatus: string, askedUser: boolean, hasTalentRequest: boolean): boolean {
+  if (!turn.settled || nextStatus !== 'collection_required' || hasTalentRequest || turn.toolCalls === 0 ||
+      turn.toolsByName.report_next !== turn.toolCalls || turn.failedToolCalls > 0) return false
+  return needsReportFollowThrough({
+    skill: 'wechat-report', request: requestText, answer: turn.finalText, hasDelivery: false, attempts: 0,
+    hasQuestion: askedUser || /[？?]|请(?:您)?(?:确认|选择|补充|提供)/.test(turn.finalText),
+  })
 }
 
 /* 事件只留取证需要的字段，不保存工具输出与消息正文 */
@@ -212,6 +243,9 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     recordFiles: [],
     readback: null,
     timingsMs: timings,
+    checkpoint: null,
+    turnInput: '',
+    resumed: Boolean(options.resume),
   }
   const turn = result.turn
   progress({ type: 'phase', phase })
@@ -219,24 +253,32 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
   /* 1. 模型设置与回合输入 */
   const settings = await readReportModelSettings()
   result.model = { provider: 'youcai', modelId: 'youcai', endpointSource: settings.endpointSource, thinking: settings.thinking, actionThinking: settings.actionThinking }
+  /* 续跑沿用原回合输入：数据是否过期、构建是否属于本轮都按它原来的 startedAt 判断，所以不会重新取数 */
+  result.turnInput = options.resume
+    ? `${options.resume.turn.trim()}\n`
+    : `${JSON.stringify({
+      schema: 'plaza-report-turn/1',
+      runId,
+      startedAt: startedAt.getTime(),
+      enabled: true,
+      revision: reportRevisionRequested(requestText),
+      requestText: requestText.slice(0, 12000),
+    })}\n`
+  const originalTurn = JSON.parse(result.turnInput) as { schema?: string; startedAt?: number; requestText?: string }
+  if (originalTurn.schema !== 'plaza-report-turn/1' || !Number.isFinite(originalTurn.startedAt)) throw new Error('回合输入不是 plaza-report-turn/1，无法开始或续跑')
   const turnFile = join(inputDir, 'report-turn.json')
-  await writeFile(turnFile, `${JSON.stringify({
-    schema: 'plaza-report-turn/1',
-    runId,
-    startedAt: startedAt.getTime(),
-    enabled: true,
-    revision: reportRevisionRequested(requestText),
-    requestText: requestText.slice(0, 12000),
-  })}\n`, { mode: 0o600 })
+  await writeFile(turnFile, result.turnInput, { mode: 0o600 })
   await copyFile(turnFile, join(recordsDir, 'report-turn.json'))
   // 宿主父目录为 0700。单独挂入容器的文件须能由固定的 UID 65532 读取。
   await chmod(turnFile, 0o444)
-  result.prompt = `/skill:wechat-report ${requestText}${reportRuntimeHint(WECHAT_INSTALLED, '/work', false)}`
+  result.prompt = options.resume
+    ? `继续完成刚才同一个报告（${requestText}），已核对数据在本会话工作区。直接调用 report_next，完成当前写作批次和成图。`
+    : `/skill:wechat-report ${requestText}${reportRuntimeHint(WECHAT_INSTALLED, '/work', false)}\nplan.json 可省略 execution。需要实时查询时使用 execution.freshness=live。`
 
-  /* 2. 宿主网关：本次运行的短期授权 */
+  /* 2. 宿主网关：本次运行的短期授权。续跑时取数额度为零：数据已在检查点里，不再访问岗位库 */
   const gateway = new Gateway({
     model: { provider: 'youcai', modelId: 'youcai', upstream: settings.endpoint },
-    limits: options.gatewayLimits,
+    limits: options.resume ? { ...options.gatewayLimits, talentQueries: 0, talentPlans: 0, talentResolves: 0 } : options.gatewayLimits,
     talentRoot: join(runDir, 'gateway', 'talent'),
   })
   await gateway.listen()
@@ -273,7 +315,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     collected.push(...await collectRecords(sandbox, recordsDir, paths))
     result.recordFiles = collected.map((file) => relative(recordsDir, file.path))
     if (result.sandbox?.piExitStatus !== 0 || !turn.settled) return
-    const list = readWechatDelivery(recordsDir, startedAt.getTime())
+    const list = readWechatDelivery(recordsDir, originalTurn.startedAt!)
     if (!list) return
     const script = fileURLToPath(new URL('../bin/verify-wechat-files.py', import.meta.url))
     const delivery = await collectDelivery(sandbox, deliveries, list, async (staging) => {
@@ -292,10 +334,17 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     enter('sandbox-start')
     const image = await loadImageLock(WECHAT_IMAGE_LOCK_FILE)
     result.image = { id: image.id, tag: image.tag, piVersion: image.piVersion }
+    /* 续跑：核对检查点的归属、摘要与每个文件，复制出一份只读副本挂进新容器 */
+    let restored: { directory: string; session: { sessionId: string; sessionFile: string } } | null = null
+    if (options.resume) {
+      enter('restore')
+      restored = await restoreWechatCheckpoint(store, { ...options.resume.owner, image: image.id }, options.resume.checkpoint, inputDir)
+      lap('restore')
+    }
     worker = new SandboxWorker({ image, inputsRoot: inputDir, socketPath: options.socketPath })
     sandbox = await worker.start({
       runId,
-      inputs: [{ hostPath: turnFile, target: TURN_INPUT_TARGET }],
+      inputs: [{ hostPath: turnFile, target: TURN_INPUT_TARGET }, ...(restored ? [{ hostPath: restored.directory, target: CHECKPOINT_TARGET }] : [])],
       limits,
       shmBytes: WECHAT_SHM_BYTES,
       env: { PLAZA_SKILL: 'wechat-report', PLAZA_THINKING: settings.thinking, PLAZA_GATEWAY_URL: relayUrl, WECHAT_REPORT_ACTION_THINKING: settings.actionThinking },
@@ -318,14 +367,38 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
     }
     progress({ type: 'sandbox', runtime: result.sandbox.runtime, user: result.sandbox.user, image: image.id })
     lap('sandbox-start')
+    if (restored) {
+      /* 把检查点副本放进可写的工作区，再让 Pi 切到原来的会话，并核对会话编号 */
+      enter('restore-session')
+      const copy = await live.bash('cp -R /input/checkpoint/. /work/ && chmod -R u+rwX /work/wechat-report /work/.pi-sessions', { excludeFromContext: true })
+      if (copy.exitCode !== 0) throw new Error('检查点副本无法复制进工作区')
+      const switched = await live.rpc.request({ type: 'switch_session', sessionPath: restored.session.sessionFile }, { timeoutMs: 30_000 }) as { cancelled?: boolean }
+      if (switched?.cancelled) throw new Error('Pi 没有切换到检查点里的会话')
+      const state = await live.rpc.request({ type: 'get_state' }, { timeoutMs: 30_000 }) as { sessionId?: string }
+      if (state.sessionId !== restored.session.sessionId) throw new Error('恢复后的 Pi 会话与检查点不符')
+      live.session = { sessionId: restored.session.sessionId, sessionFile: restored.session.sessionFile }
+      result.session = live.session
+      lap('restore-session')
+    }
+    /* 安全点：取证完成、或一个写作批次已入库而下一批次还没开始。此时让 Pi 停下，恢复后从工作区文件续上 */
+    let pauseHit = false
+    let nextStatus = ''
+    let askedUser = false
     live.onEvent((event) => {
       if (events.length < 20000) events.push(JSON.stringify(compact(event)))
+      if (event.type === 'extension_ui_request' && ['confirm', 'input', 'select', 'editor'].includes(String(event.method))) askedUser = true
       if (event.type === 'tool_execution_end') {
         turn.toolCalls++
         if (event.isError) turn.failedToolCalls++
         const name = String(event.toolName ?? '?')
         turn.toolsByName[name] = (turn.toolsByName[name] ?? 0) + 1
-        progress({ type: 'tool', tool: name, isError: Boolean(event.isError) })
+        const status = workflowStatus(event)
+        if (name === 'report_next') nextStatus = status
+        progress({ type: 'tool', tool: name, isError: Boolean(event.isError), ...(status ? { status } : {}) })
+        if (!pauseHit && SAFE_POINT_TOOLS.has(name) && !event.isError && status === 'writing_required' && options.pause?.requested()) {
+          pauseHit = true
+          void live.rpc.request({ type: 'abort' }, { timeoutMs: 20_000 }).catch(() => undefined)
+        }
       }
     })
 
@@ -352,36 +425,58 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
 
     /* 6. 回合：真实模型经网关驱动取数、写作与成图 */
     enter('turn')
-    const settled = new Promise<{ settled: boolean; reason: string | null }>((resolve) => {
-      let finished = false
-      const finish = (value: { settled: boolean; reason: string | null }) => {
-        if (finished) return
-        finished = true
-        clearTimeout(timer)
-        resolve(value)
-      }
-      const timer = setTimeout(() => finish({ settled: false, reason: '等待回合结束超时' }), limits.maxDurationSec * 1000 - 30_000)
-      live.onEvent((event) => {
-        if (event.type === 'agent_settled') finish({ settled: true, reason: null })
+    const deadline = startedAt.getTime() + limits.maxDurationSec * 1000 - 30_000
+    const promptPi = async (message: string) => {
+      if (signal.aborted) throw new RunAborted()
+      let timer: NodeJS.Timeout | undefined
+      let unsubscribe = () => {}
+      const settled = new Promise<{ settled: boolean; reason: string | null }>((resolve) => {
+        unsubscribe = live.onEvent((event) => {
+          if (event.type === 'agent_settled') resolve({ settled: true, reason: null })
+        })
+        timer = setTimeout(() => resolve({ settled: false, reason: '等待回合结束超时' }), Math.max(0, deadline - Date.now()))
+        void live.rpc.closed.then((reason) => resolve({ settled: false, reason: `Pi 的输出流结束：${reason}` }))
       })
-      void live.rpc.closed.then((reason) => finish({ settled: false, reason: `Pi 的输出流结束：${reason}` }))
-    })
-    await abortable(live.rpc.request({ type: 'prompt', message: result.prompt }, { timeoutMs: 120_000 }))
-    const end = await abortable(settled)
-    turn.settled = end.settled
-    turn.reason = end.reason
-    if (live.rpc.isOpen) {
-      const last = await live.rpc.request({ type: 'get_last_assistant_text' }, { timeoutMs: 30_000 }).catch(() => null)
-      turn.finalText = String(last?.text ?? '').slice(0, 4000)
+      try {
+        await abortable(live.rpc.request({ type: 'prompt', message }, { timeoutMs: 120_000 }))
+        const end = await abortable(settled)
+        turn.settled = end.settled
+        turn.reason = end.reason
+        if (live.rpc.isOpen) {
+          const last = await abortable(live.rpc.request({ type: 'get_last_assistant_text' }, { timeoutMs: 30_000 })).catch(() => null)
+          turn.finalText = String(last?.text ?? '').slice(0, 4000)
+        }
+      } finally {
+        clearTimeout(timer)
+        unsubscribe()
+      }
+    }
+    await promptPi(result.prompt)
+    // 启动阶段模型有时只读下一步就交回计划。仅在尚未取数、写作或询问用户时，沿用当前会话补一次指令。
+    if (!options.resume && !pauseHit && live.rpc.isOpen && Date.now() < deadline &&
+        shouldContinueReportCollection(requestText, turn, nextStatus, askedUser, gateway.auditFor(runId).some((entry) => entry.kind === 'talent'))) {
+      events.push(JSON.stringify({ type: 'report_follow_through', reason: 'collection_required' }))
+      await promptPi(continuationMarker(runId) + '\n请按已确定的范围，在当前工作区实际执行刚才的取数计划，完成写作并生成报告。缺少必需信息时请向用户说明。')
     }
     lap('turn')
 
-    /* 7. 停止写入并留存 */
-    enter('quiesce')
-    await quiesce(90_000)
-    enter('collect')
-    await collect()
-    enter('collected')
+    if (pauseHit) {
+      /* 7a. 暂停：Pi 已在安全点停下。等它正常退出后冻结，把会话与工作文件存为检查点；沙箱在下一步回收 */
+      enter('quiesce')
+      await quiesce(30_000)
+      if (result.sandbox?.piExitStatus !== 0 || !live.session) throw new Error('Pi 没有在安全点正常退出，不能保存检查点')
+      enter('checkpoint')
+      result.checkpoint = await saveWechatCheckpoint(store, { ...options.pause!.owner, image: image.id }, live.session, live)
+      result.outcome = 'paused'
+      enter('paused')
+    } else {
+      /* 7. 停止写入并留存 */
+      enter('quiesce')
+      await quiesce(90_000)
+      enter('collect')
+      await collect()
+      enter('collected')
+    }
   } catch (error) {
     if (error instanceof RunAborted) {
       /* 调用方撤销：授权当场失效，沙箱在下一步被停止并回收，不保留阶段成果 */
@@ -417,6 +512,11 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
   }
   gateway.revoke(runId)
   lap('destroy')
+  /* 暂停只有在沙箱确实回收之后才算数：容器或工作卷还在就不能报告已暂停、不能让出名额 */
+  if (result.outcome === 'paused' && !(result.sandbox?.result && result.sandbox.result.reclaimed.containers >= 1 && result.sandbox.result.reclaimed.volumes >= 1 && !errors.some((message) => message.startsWith('销毁')))) {
+    errors.push('暂停后未能确认沙箱已回收')
+    result.outcome = 'failed'
+  }
 
   /* 9. 回读：容器销毁后逐个核对留存文件的字节 */
   const audit: GatewayAuditEntry[] = gateway.auditFor(runId)
@@ -431,7 +531,7 @@ export async function runWechatReport(options: WechatRunOptions): Promise<Wechat
   if (collected.length) result.readback = await verifyStored(collected)
 
   const kept = result.readback?.mismatches.length === 0
-  if (result.outcome !== 'aborted') {
+  if (result.outcome !== 'aborted' && result.outcome !== 'paused') {
     if (errors.length) result.outcome = 'failed'
     else if (result.delivery && kept) result.outcome = 'delivered'
     else if (!turn.settled) result.outcome = 'timeout'

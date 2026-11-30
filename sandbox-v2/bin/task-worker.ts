@@ -32,9 +32,10 @@ async function main(): Promise<number> {
       )
     })
   }
-  await worker.done
+  const failure = await worker.failure
   store.close()
-  return 0
+  /* 无法确认沙箱回收而停机时以失败退出：任务保持原状并占着名额，重启后的对账会先把它收尾 */
+  return failure ? 1 : 0
 }
 
 if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
