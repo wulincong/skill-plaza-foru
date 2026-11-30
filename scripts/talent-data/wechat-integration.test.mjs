@@ -37,17 +37,19 @@ const installed=fileURLToPath(new URL('../../.agents/skills/wechat-report/',impo
 const queryCli=fileURLToPath(new URL('../talent-data-query.mjs',import.meta.url))
 const python=join(installed,'.venv/bin/python')
 async function setup(t,extra={},options={}) {
-  const cwd=await mkdtemp(join(tmpdir(),'wechat query integration-'))
-  t.after(()=>rm(cwd,{recursive:true,force:true}))
-  await cp(join(installed,'scripts'),join(cwd,'scripts'),{recursive:true})
-  await mkdir(join(cwd,'assets'))
-  for(const name of ['brand.json','themes.json','echarts.min.js'])await cp(join(installed,'assets',name),join(cwd,'assets',name))
+  const workspace=await mkdtemp(join(tmpdir(),'wechat query integration-'))
+  t.after(()=>rm(workspace,{recursive:true,force:true}))
+  const cwd=join(workspace,'wechat-report')
+  run(workspace,'report.py',['--workdir',cwd,'init'])
   const f=result(extra,options)
   await persistResult(f.result,{schema:'talent-evidence/1',queries:f.execution.logs},cwd,[])
   return {...f,cwd}
 }
 function run(cwd,name,args=[],expected=0,env={}) {
-  const proc=spawnSync(name.endsWith('.mjs')?process.execPath:python,[name.endsWith('.mjs')?name:join(cwd,'scripts',name),...args],{cwd,encoding:'utf8',timeout:15000,env:{...process.env,...env},maxBuffer:4*1024*1024})
+  const isNode=name.endsWith('.mjs')
+  const executable=isNode?process.execPath:python
+  const script=isNode?name:join(installed,'scripts',name)
+  const proc=spawnSync(executable,[script,...args],{cwd,encoding:'utf8',timeout:15000,env:{...process.env,WECHAT_REPORT_WORKDIR:cwd,...env},maxBuffer:4*1024*1024})
   assert.equal(proc.status,expected,proc.stderr+proc.stdout)
   return proc
 }
@@ -68,6 +70,7 @@ async function analyze(f) {
     s.title=`合成样本的${s.key.replaceAll('_',' ')}结构需复核`
     s.interpretation=`对${s.key}合成分布的解释仅限已声明的统计对象，样本差异需要与总体规模和字段覆盖一起考察。`
     s.action=`围绕${s.key}配置独立的岗位复核任务，将样本条件交给合作企业确认后再形成课程案例。`
+    if (s.key==='vocational') s.action='按同一组学历与经验条件筛选算法研发岗位，阅读岗位职责，并请合作企业核对这些入门岗位涉及的具体工作。'
     s.validation=`核查${s.key}相关记录的统计口径与企业实际岗位条件，保存访谈结果并记录未能解释的差异。`
   }
   draft.limitations=['该数据为合成测试夹具，仅验证分析协议与报告生成，不能作为真实产业或院校培养结论。']
