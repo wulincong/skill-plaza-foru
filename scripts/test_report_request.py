@@ -4,6 +4,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from report_request import classify,region_request,scope_matches,filter_intent_problems
 
 class ScopeTests(unittest.TestCase):
+ def test_workspace_is_not_a_district(self):
+  self.assertEqual(region_request('服务广东省人工智能产业，请在工作区核对数据。')['region']['name'], '广东省')
+  self.assertEqual(region_request('广州天河区人工智能产业，请在工作区核对数据。')['status'], 'unsupported')
  def test_city_alias_and_parent_not_province(self):
   for text in ['生成广州的人工智能报告','广东省广州市人工智能报告','来一份广州AI报告']:
    with self.subTest(text=text):

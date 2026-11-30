@@ -1,0 +1,41 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "id": "wechat-report",
+  "name": "微信公众号报告",
+  "description": "用真实地区岗位数据和本地官方资料生成有分析的纯图片报告，交付网页与图片压缩包。",
+  "skills": ["wechat-report", "talent-data-query"],
+  "extensions": [
+    "/opt/plaza/sandbox/provider-gateway.js",
+    "/opt/plaza/web/server/pi/tool-purpose.js",
+    "/opt/plaza/web/server/pi/report-workflow.js"
+  ],
+  "instructions": ["/opt/plaza/sandbox/wechat-instructions.md"],
+  "launchNotes": false,
+  "thinking": "report",
+  "limits": { "cpus": 2, "memoryMiB": 3072, "pids": 640, "tasks": 256, "maxDurationSec": 1500, "tmpMiB": 512, "workMiB": 1024, "workFiles": 20000 },
+  "shmBytes": 268435456,
+  "capabilities": { "talent": true, "web": true, "knowledge": true },
+  "talent": { "metrics": "report", "mode": "workflow" },
+  "prompt": "/skill:wechat-report {{requestText}}",
+  "input": "report-turn.json",
+  "records": [
+    ".pi-sessions",
+    "report-tool-contract.jsonl",
+    "wechat-report/plan.json",
+    "wechat-report/report_data.json",
+    "wechat-report/report_binding.json",
+    "wechat-report/report_research.json",
+    "wechat-report/output/report/manifest.json",
+    "wechat-report/output/report/quality.json",
+    "wechat-report/output/report/build_receipt.json",
+    "wechat-report/data/tq-*/result.json",
+    "wechat-report/data/tq-*/manifest.json",
+    "wechat-report/data/tq-*/summary.md"
+  ],
+  "pause": {
+    "safePoint": { "tools": ["report_next", "report_submit", "report_core"], "status": "writing_required", "phase": "writing_required" },
+    "checkpoint": { "schema": "wechat-checkpoint/1", "phase": "writing", "roots": [".pi-sessions", "wechat-report"], "requires": ["wechat-report/report_binding.json"] }
+  },
+  "hooks": "../src/wechat.ts",
+  "resources": ["scripts/report-request.mjs", "scripts/report_request.py", "scripts/data"]
+}

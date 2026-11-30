@@ -10,11 +10,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { dirname, join } from 'node:path'
 import { discardWechatCheckpoint } from './checkpoint.ts'
 import { handleDelivery } from '../../web/server/lib/delivery.ts'
-import { reportTurnIntent } from '../../web/server/lib/reportFollowThrough.ts'
+import { loadSkillRegistry } from './skill-registry.ts'
 import { TASK_API_PREFIX } from '../../web/server/lib/taskApiProxy.ts'
 import { errorMessage } from './errors.ts'
 import { identify, tokenOf, type Identity, type IdentitySource } from './identity.ts'
-import { QueueError, SKILLS, TERMINAL_STATUSES, type Task, type TaskStore } from './task-store.ts'
+import { QueueError, TERMINAL_STATUSES, type Task, type TaskStore } from './task-store.ts'
 
 export const API_PREFIX = TASK_API_PREFIX
 export const DEFAULT_API_PORT = 8790
@@ -145,6 +145,7 @@ async function detail(task: Task, deliveriesDir: string): Promise<Record<string,
 
 export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
   const store = options.store
+  const registry = await loadSkillRegistry()
   const allowedOrigins = new Set(options.allowedOrigins ?? [])
   const invitedOwners = options.invitedOwners === undefined ? null : new Set(options.invitedOwners)
   /* 只有配置环境对应的登录 Cookie 会被当作凭据 */
@@ -176,6 +177,10 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
     handleDelivery(req, res, options.deliveriesDir, ownerOnly ? 'private-static' : 'default', true)
   }
   const routes: [RegExp, Handler][] = [
+    [/^\/skills$/, async (_who, req, res) => {
+      if (req.method !== 'GET') return json(res, 405, { error: '只允许读取技能目录' })
+      json(res, 200, { skills: registry.listed().map(({ id, name, description }) => ({ id, name, description })) })
+    }],
     [/^\/tasks$/, async (who, req, res, url) => {
       if (req.method === 'POST') {
         let body: unknown
@@ -191,12 +196,13 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
         if (extra.length) throw new QueueError('INVALID', `不支持的字段：${extra.join('、')}`)
         const requestText = input.requestText
         if (typeof requestText !== 'string') throw new QueueError('INVALID', 'requestText 必须是字符串')
-        const skill = SKILLS.includes(input.skill as Task['skill']) ? (input.skill as Task['skill']) : 'wechat-report'
-        if (input.skill !== undefined && input.skill !== skill) throw new QueueError('INVALID', '不支持的技能')
-        if (!reportTurnIntent(requestText, false, []).enabled) throw new QueueError('INVALID', '这段话没有被识别为一次报告请求')
+        const skill = input.skill === undefined ? 'wechat-report' : input.skill
+        const spec = typeof skill === 'string' ? registry.get(skill) : null
+        if (!spec) throw new QueueError('INVALID', '未登记的智能体')
+        if (spec.hooks.accepts && !spec.hooks.accepts(requestText)) throw new QueueError('INVALID', '任务内容与所选智能体不匹配')
         /* 客户端不带 requestId 时由服务端生成并返回；需要重试去重的调用方应自己固定 requestId */
         const requestId = input.requestId === undefined ? randomBytes(12).toString('hex') : input.requestId
-        const { task, created } = store.submit({ ownerId: who.ownerId, requestId: requestId as string, skill, requestText })
+        const { task, created } = store.submit({ ownerId: who.ownerId, requestId: requestId as string, skill: spec.id, requestText })
         json(res, created ? 202 : 200, { task: await detail(task, options.deliveriesDir) })
         return
       }
@@ -256,7 +262,13 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
         return
       }
       let task: Task | null
-      if (match[2] === 'pause') task = store.requestPause(who.ownerId, match[1])
+      if (match[2] === 'pause') {
+        const current = store.get(who.ownerId, match[1])
+        if (current?.status === 'running' && !registry.get(current.skill)?.pause) {
+          return json(res, 409, {error: '该智能体仅支持排队时暂停'})
+        }
+        task = store.requestPause(who.ownerId, match[1])
+      }
       else if (match[2] === 'resume') task = store.resume(who.ownerId, match[1])
       else task = store.requestCancel(who.ownerId, match[1])
       if (!task) {

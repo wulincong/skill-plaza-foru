@@ -158,7 +158,7 @@ test('没有身份的请求一律 401；客户端不能指定所有者；输入�
   assert.equal((await fetch(`${base}/health`)).status, 200)
   assert.equal((await fetch(`${base}/tasks`, { method: 'POST', headers: { ...as(TOKEN_A), origin: 'https://evil.example' }, body: JSON.stringify({ requestText: TEXT }) })).status, 403, '缺省拒绝所有带 Origin 的请求')
 
-  for (const body of [{ requestText: TEXT, ownerId: 'test:B' }, { requestText: TEXT, owner: 'test:B' }, { requestText: TEXT, userId: 'x' }, { requestText: TEXT, tenantId: 'x' }, { requestText: TEXT, extra: 1 }, { requestText: 42 }, { requestText: '帮我写一首诗' }, { requestText: TEXT, skill: 'training-program-design' }, '{not json', [TEXT]]) {
+  for (const body of [{ requestText: TEXT, ownerId: 'test:B' }, { requestText: TEXT, owner: 'test:B' }, { requestText: TEXT, userId: 'x' }, { requestText: TEXT, tenantId: 'x' }, { requestText: TEXT, extra: 1 }, { requestText: 42 }, { requestText: '帮我写一首诗' }, { requestText: TEXT, skill: 'not-registered' }, '{not json', [TEXT]]) {
     const response = await fetch(`${base}/tasks`, { method: 'POST', headers: as(TOKEN_A), body: typeof body === 'string' ? body : JSON.stringify(body) })
     assert.equal(response.status, 400, JSON.stringify(body))
   }
@@ -542,4 +542,31 @@ test('所有者显式发布单份网页，可匿名读取其资产，撤回使�
   assert.equal((await fetch(page)).status, 404)
   assert.equal((await fetch(page + 'assets/page_01.png')).status, 404)
   assert.notEqual((await (await manageAs('POST', TOKEN_A)).json()).path, published.path)
+})
+
+test('从受信目录选择不同智能体，提交和重试共用同一任务入口', async t => {
+  const { base } = await setup(t)
+  assert.equal((await fetch(base + '/skills')).status, 401)
+  const { skills } = await (await fetch(base + '/skills', { headers: as(TOKEN_A) })).json()
+  assert.ok(skills.some(s => s.id === 'training-program-design'))
+  assert.ok(skills.some(s => s.id === 'wechat-report'))
+  const post = (skill, requestText) => fetch(base + '/tasks', { method: 'POST', headers: as(TOKEN_A), body: JSON.stringify({ skill, requestId: 'one-id', requestText }) })
+  const first = await post('training-program-design', '为广东省人工智能专业编制培养方案')
+  assert.equal(first.status, 202)
+  assert.equal((await first.json()).task.skill, 'training-program-design')
+  assert.equal((await post('training-program-design', '为广东省人工智能专业编制培养方案')).status, 200)
+  assert.equal((await post('wechat-report', TEXT)).status, 409)
+})
+
+test('只对需要成品且停在开场计划的空回合补发一次执行提示', async () => {
+  const { followUpOf, loadSkillRegistry } = await import('../src/skill-registry.ts')
+  const registry = await loadSkillRegistry()
+  const program = registry.get('training-program-design')
+  const state = { turn: { settled: true, reason: null, finalText: '我将先读取培养方案。', toolCalls: 0 }, askedUser: () => false }
+  assert.equal(followUpOf(program, state)?.reason, 'no_tools_after_plan')
+  assert.equal(followUpOf(program, { ...state, askedUser: () => true }), null)
+  for (const turn of [{ toolCalls: 1 }, { finalText: '请提供专业代码，我会继续。' }, { settled: false }]) {
+    assert.equal(followUpOf(program, { ...state, turn: { ...state.turn, ...turn } }), null)
+  }
+  assert.equal(followUpOf(registry.get('industry-education-policy'), state), null)
 })

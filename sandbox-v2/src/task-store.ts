@@ -8,8 +8,10 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { CheckpointRef } from './checkpoint.ts'
 
-export const SKILLS = ['wechat-report'] as const
-export type Skill = (typeof SKILLS)[number]
+/* 技能名只认小写字母、数字与连字符；是否已登记由任务 API 对照受信技能登记判断，任务库不认识具体技能 */
+export const SKILL_ID = /^[a-z0-9][a-z0-9-]{1,62}$/
+export type Skill = string
+const MAX_INPUTS_BYTES = 1024 * 1024
 
 export type TaskStatus =
   | 'queued'
@@ -50,6 +52,7 @@ export const LEASE_STALE_MS = 15_000
 
 /* 一次执行结束后对用户可见的摘要：只含计数、版本与阶段，不含宿主路径 */
 export interface TaskResult {
+  skill?: string
   outcome: string
   phase: string
   errors: string[]
@@ -58,7 +61,7 @@ export interface TaskResult {
   sandbox: { containerId: string; runtime: string; user: string; readonlyRootfs: boolean; networks: string[]; mounts: string[]; shmBytes: number } | null
   attestation: { uid: string; kernel: string; nodeVersion: string } | null
   turn: { settled: boolean; reason: string | null; finalText: string; toolCalls: number; failedToolCalls: number; toolsByName: Record<string, number> }
-  gateway: { modelRequests: number; talentQueries: number; rejected: number }
+  gateway: { modelRequests: number; talentQueries: number; rejected: number; web?: number; knowledge?: number }
   delivery: { id: string; bytes: number; files: number; web: number; downloads: number } | null
   timingsMs: Record<string, number>
   /* 这次执行的 Pi 会话；续跑时与检查点里的同一个 */
@@ -94,8 +97,10 @@ export interface Task {
   step: string | null
   /* 最近提交的检查点，续跑从它开始 */
   checkpoint: CheckpointRef | null
-  /* 原回合输入的 JSON 文本。续跑原样沿用，所以 startedAt 不变，数据不会被判定过期而重新取数 */
+  /* 技能声明的那个回合输入的 JSON 文本（没有声明时是平台的 task-input.json）。续跑原样沿用，所以 startedAt 不变，数据不会被判定过期而重新取数 */
   turnInput: string | null
+  /* 首轮写进工作区的全部回合输入（文件名 → 内容）。公众号报告的早期任务只有 turnInput，续跑时由它补出这一份 */
+  inputs: Record<string, string> | null
   pauseRequestedAt: number | null
   /* 续跑次数 */
   resumes: number
@@ -155,6 +160,7 @@ interface TaskRow {
   step: string | null
   checkpoint_ref: string | null
   turn_input: string | null
+  inputs: string | null
   pause_requested_at: number | null
   resumes: number
 }
@@ -199,6 +205,7 @@ CREATE TABLE IF NOT EXISTS task (
   step TEXT,
   checkpoint_ref TEXT,
   turn_input TEXT,
+  inputs TEXT,
   pause_requested_at INTEGER,
   resumes INTEGER NOT NULL DEFAULT 0
 );
@@ -244,6 +251,18 @@ function parseCheckpoint(text: string): CheckpointRef | null {
     const hex = (field: unknown, length: number) => typeof field === 'string' && new RegExp(`^[0-9a-f]{${length}}$`).test(field)
     const text_ = (field: unknown) => typeof field === 'string' && field.length > 0 && field.length <= 200
     return hex(value.id, 32) && hex(value.digest, 64) && text_(value.ownerId) && text_(value.taskId) && text_(value.attemptId) && text_(value.image) ? (value as CheckpointRef) : null
+  } catch {
+    return null
+  }
+}
+
+/* 保存下来的回合输入：不是合法对象时当作没有，续跑会退回到只用 turnInput 的那一份 */
+function parseInputs(text: string | null): Record<string, string> | null {
+  if (!text) return null
+  try {
+    const value = JSON.parse(text) as Record<string, unknown>
+    if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length || !Object.values(value).every((item) => typeof item === 'string')) return null
+    return value as Record<string, string>
   } catch {
     return null
   }
@@ -301,6 +320,7 @@ export class TaskStore {
       ['step', 'TEXT'],
       ['checkpoint_ref', 'TEXT'],
       ['turn_input', 'TEXT'],
+      ['inputs', 'TEXT'],
       ['pause_requested_at', 'INTEGER'],
       ['resumes', 'INTEGER NOT NULL DEFAULT 0'],
     ]
@@ -351,6 +371,7 @@ export class TaskStore {
       step: row.step ?? null,
       checkpoint: row.checkpoint_ref ? parseCheckpoint(row.checkpoint_ref) : null,
       turnInput: row.turn_input ?? null,
+      inputs: parseInputs(row.inputs),
       pauseRequestedAt: row.pause_requested_at,
       resumes: Number(row.resumes ?? 0),
     }
@@ -374,7 +395,7 @@ export class TaskStore {
     if (!ownerId || ownerId.length > 200) invalid('所有者标识无效')
     if (typeof input.requestId !== 'string' || !REQUEST_ID.test(input.requestId)) invalid('requestId 只能是 1–128 位字母、数字、点、下划线、冒号或连字符')
     const skill = input.skill
-    if (!SKILLS.includes(skill)) invalid('不支持的技能')
+    if (typeof skill !== 'string' || !SKILL_ID.test(skill) || skill.includes('--')) invalid('技能名无效')
     const requestText = typeof input.requestText === 'string' ? input.requestText.trim() : ''
     if (!requestText || requestText.length > MAX_REQUEST_TEXT) invalid(`任务内容不能为空，且不超过 ${MAX_REQUEST_TEXT} 字`)
     const inputHash = sha256(JSON.stringify([skill, requestText]))
@@ -443,7 +464,7 @@ export class TaskStore {
       `).get(...ACTIVE_STATUSES, options.userSlots) as TaskRow | undefined
       if (!task) return null
       const attemptId = randomBytes(12).toString('hex')
-      const runId = newId('wx')
+      const runId = newId('run')
       this.db.prepare("UPDATE task SET status='running', attempt_id=?, run_id=?, worker_id=?, started_at=?, revision=revision+1 WHERE id=?")
         .run(attemptId, runId, options.workerId, Date.now(), task.id)
       this.event(task.id, 'task.claimed', { attemptId, runId, resumed: parseCheckpoint(task.checkpoint_ref ?? '') !== null })
@@ -534,17 +555,25 @@ export class TaskStore {
   /* Worker 在安全点保存了检查点、并确认沙箱已回收之后调用：把等待暂停的任务记为已暂停。
      只有持有租约的当前尝试、任务确实在等暂停、检查点属于这个任务与这次尝试时才成立；
      其余情况返回空，调用方要回收刚写出的快照。返回被替代的旧检查点，由调用方回收。 */
-  commitPause(input: { taskId: string; attemptId: string; workerId: string; checkpoint: CheckpointRef; turnInput: string }): { task: Task; previous: CheckpointRef | null } | null {
+  commitPause(input: { taskId: string; attemptId: string; workerId: string; checkpoint: CheckpointRef; turnInput: string; inputs?: Record<string, string> }): { task: Task; previous: CheckpointRef | null } | null {
     return this.transaction(() => {
       const row = this.row(input.taskId)
       const checkpoint = input.checkpoint
       if (!row || row.attempt_id !== input.attemptId || row.worker_id !== input.workerId || row.status !== 'pausing') return null
       if (checkpoint.taskId !== row.id || checkpoint.ownerId !== row.owner_id || checkpoint.attemptId !== row.attempt_id) return null
       if (typeof input.turnInput !== 'string' || !input.turnInput || input.turnInput.length > 65536) return null
+      /* 带了完整输入时一并保存；文件名与体积按执行器的约定核对，存不下的快照不登记 */
+      let inputs: string | null = null
+      if (input.inputs) {
+        const names = Object.keys(input.inputs)
+        if (!names.length || names.length > 16 || names.some((name) => !/^[a-z0-9][a-z0-9-]{0,48}\.json$/.test(name))) return null
+        inputs = JSON.stringify(input.inputs)
+        if (inputs.length > MAX_INPUTS_BYTES) return null
+      }
       if (!this.holdsLease(input.workerId)) return null
       const previous = row.checkpoint_ref ? parseCheckpoint(row.checkpoint_ref) : null
-      this.db.prepare("UPDATE task SET status='paused', checkpoint_ref=?, turn_input=?, phase='paused', finished_at=NULL, revision=revision+1 WHERE id=?")
-        .run(JSON.stringify(checkpoint), input.turnInput, row.id)
+      this.db.prepare("UPDATE task SET status='paused', checkpoint_ref=?, turn_input=?, inputs=?, phase='paused', finished_at=NULL, revision=revision+1 WHERE id=?")
+        .run(JSON.stringify(checkpoint), input.turnInput, inputs, row.id)
       this.event(row.id, 'task.paused', { stage: 'safe-point', checkpoint: checkpoint.id })
       return { task: this.toTask(this.row(row.id)!), previous }
     })

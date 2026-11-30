@@ -7,6 +7,23 @@ type Region = { level: string; name?: string; province?: string }
 type Industry = { id: string; name: string }
 const catalogFile = new URL('../../.agents/skills/talent-data-query/data/position-catalog.json', import.meta.url)
 const catalog: Industry[] = JSON.parse(readFileSync(catalogFile, 'utf8')).industries
+const regionCatalog: (Region & { aliases?: string[] })[] = JSON.parse(readFileSync(new URL('../../scripts/data/report-regions.json', import.meta.url), 'utf8')).regions
+
+/** Resolve exact catalogue aliases within the authorized level before checking filters or issuing SQL. */
+export function canonicalTalentRequest(scope: WechatScope | undefined, input: unknown) {
+  const request = validateRequest(input)
+  const target = scope?.region
+  if (!target || target.level === 'national') return request
+  const place = regionCatalog.find(r => r.level === target.level && r.name === target.name && (!target.province || r.province === target.province))
+  const parent = target.province && regionCatalog.find(r => r.level === 'province' && r.name === target.province)
+  for (const cohort of request.cohorts) {
+    const region = cohort.filters.region
+    if (region.level !== target.level) continue
+    if (place?.aliases?.includes(region.name)) region.name = target.name
+    if (parent && parent.aliases?.includes(region.province)) region.province = target.province
+  }
+  return request
+}
 const reportMetrics = Object.values(SECTION_METRICS).flat()
 export interface WechatScope {
   region?: Region

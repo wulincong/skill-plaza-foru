@@ -18,7 +18,7 @@ import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { CapabilityError, queryKnowledge, queryWeb, type TaskCapabilities } from './shared-capabilities.ts'
 import { SandboxError } from './errors.ts'
-import { validateTalentScope, type WechatScope } from './wechat-scope.ts'
+import { canonicalTalentRequest, validateTalentScope, type WechatScope } from './wechat-scope.ts'
 
 export interface GatewayLimits {
   grantLifetimeMs: number
@@ -366,6 +366,7 @@ export class Gateway {
     }
     let permitted: boolean
     try {
+      if (command !== 'resolve') call.request = canonicalTalentRequest(grant.scope, call.request)
       permitted = validateTalentScope(grant.scope, command, call, grant.capabilities.metrics)
     } catch (error) {
       const message = error instanceof Error ? error.message.slice(0, 240) : '取数参数无效'

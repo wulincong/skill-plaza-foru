@@ -2,7 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSession } from '../composables/session'
 
+interface Skill { id: string; name: string; description: string }
+interface Delivery { webPaths: string[]; downloadPaths: string[]; downloadNames: string[] }
 interface Task {
+  skill: string
+  result?: { delivery: Delivery | null; turn?: { finalText: string } } | null
   id: string
   requestText: string
   status: string
@@ -17,6 +21,10 @@ const labels: Record<string, string> = {
 }
 const active = ['queued', 'running', 'pausing', 'cancel_requested']
 const { user, loading, openLogin } = useSession()
+const skills = ref<Skill[]>([])
+const chosenSkill = ref('wechat-report')
+const detail = ref<Task | null>(null)
+const publications = ref<(string | null)[]>([])
 const tasks = ref<Task[]>([])
 const selected = ref('')
 const current = computed(() => tasks.value.find(t => t.id === selected.value))
@@ -35,9 +43,9 @@ let authVersion = 0
 
 const taskPath = (id: string) => prefix + '/' + encodeURIComponent(id)
 
-async function request<T>(url: string, payload?: unknown): Promise<T> {
+async function request<T>(url: string, payload?: unknown, method = payload === undefined ? 'GET' : 'POST'): Promise<T> {
   const response = await fetch(url, {
-    method: payload === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store',
+    method, credentials: 'same-origin', cache: 'no-store',
     headers: payload === undefined ? {} : { 'Content-Type': 'application/json' },
     body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(20000),
   })
@@ -62,8 +70,13 @@ async function refresh() {
   if (!user.value || needsLogin.value || disposed) return
   const generation = ++reads
   try {
-    const { tasks: rows } = await request<{ tasks: Task[] }>(prefix)
+    const [{ tasks: rows }, catalog] = await Promise.all([
+      request<{ tasks: Task[] }>(prefix),
+      skills.value.length ? Promise.resolve({ skills: skills.value }) : request<{ skills: Skill[] }>('/api/auth/sandbox/skills'),
+    ])
     if (generation !== reads || disposed) return
+    skills.value = catalog.skills
+    if (!skills.value.some(s => s.id === chosenSkill.value)) chosenSkill.value = skills.value[0]?.id || ''
     tasks.value = rows
     if (!rows.some(t => t.id === selected.value)) selected.value = rows[0]?.id ?? ''
     available.value = true
@@ -79,12 +92,13 @@ async function submit() {
   if (!requestText || !available.value || submitting.value) return
   const version = authVersion
   submitting.value = true
-  if (!retryId || requestText !== retryText) {
+  const retryKey = JSON.stringify([chosenSkill.value, requestText])
+  if (!retryId || retryKey !== retryText) {
     retryId = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('')
-    retryText = requestText
+    retryText = retryKey
   }
   try {
-    const { task } = await request<{ task: Task }>(prefix, { requestId: retryId, skill: 'wechat-report', requestText })
+    const { task } = await request<{ task: Task }>(prefix, { requestId: retryId, skill: chosenSkill.value, requestText })
     if (version !== authVersion || disposed) return
     selected.value = task.id
     input.value = ''
@@ -105,7 +119,33 @@ async function control(task: Task, action: 'pause' | 'resume' | 'cancel') {
     if (version === authVersion) message.value = e instanceof Error ? e.message : '操作失败，请刷新任务。'
   } finally { controlling.value = false }
 }
+watch([selected, () => current.value?.status], async ([id, status], _, onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
+  detail.value = null
+  publications.value = []
+  if (!id || status !== 'succeeded') return
+  try {
+    const { task } = await request<{ task: Task }>(taskPath(id))
+    if (stale) return
+    const pages = task.result?.delivery?.webPaths || []
+    const shares = await Promise.all(pages.map((_p, i) => request<{ path: string | null }>(taskPath(id) + '/publications/' + i)))
+    if (!stale) { detail.value = task; publications.value = shares.map(s => s.path) }
+  } catch (e) { if (!stale) message.value = e instanceof Error ? e.message : '成品读取失败。' }
+})
+async function sharePage(id: string, index: number) {
+  if (controlling.value) return
+  controlling.value = true
+  try {
+    const result = await request<{ path: string | null }>(taskPath(id) + '/publications/' + index, undefined, publications.value[index] ? 'DELETE' : 'POST')
+    if (selected.value === id) publications.value[index] = result.path
+  } catch (e) { message.value = e instanceof Error ? e.message : '分享操作失败。' }
+  finally { controlling.value = false }
+}
 watch(() => user.value?.id, () => {
+  skills.value = []
+  publications.value = []
+  detail.value = null
   authVersion++
   reads++
   clearTimeout(timer)
@@ -126,17 +166,19 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="task-page">
-    <header><h1>微信公众号报告</h1><RouterLink :to="{ name: 'experience' }">返回在线对话</RouterLink></header>
+    <header><h1>智能体任务</h1><RouterLink :to="{ name: 'experience' }">返回在线对话</RouterLink></header>
     <p v-if="loading">正在读取账号…</p>
     <button v-else-if="!user || needsLogin" class="primary" @click="openLogin">登录广场</button>
     <template v-else>
       <form @submit.prevent="submit">
-        <label for="report-request">报告需求</label>
-        <textarea id="report-request" v-model="input" rows="3" maxlength="12000" :disabled="submitting" placeholder="例如，分析广东省人工智能产业的人才需求，供高职院校专业负责人阅读。" />
-        <button class="primary" :disabled="!available || !input.trim() || submitting">{{ submitting ? '提交中…' : '生成报告' }}</button>
+        <label for="task-skill">智能体</label>
+        <select id="task-skill" v-model="chosenSkill" :disabled="submitting"><option v-for="skill in skills" :key="skill.id" :value="skill.id">{{ skill.name }}</option></select>
+        <label for="report-request">任务需求</label>
+        <textarea id="report-request" v-model="input" rows="3" maxlength="12000" :disabled="submitting" placeholder="输入任务要求和期望的交付物" />
+        <button class="primary" :disabled="!available || !chosenSkill || !input.trim() || submitting">{{ submitting ? '提交中…' : '提交任务' }}</button>
       </form>
       <div class="list-title"><h2>我的任务</h2><button @click="refresh">刷新</button></div>
-      <p v-if="!tasks.length && available">尚无报告任务。</p>
+      <p v-if="!tasks.length && available">尚无任务。</p>
       <ul>
         <li v-for="task in tasks" :key="task.id">
           <button class="row" :aria-pressed="task.id === selected" @click="selected = task.id">
@@ -150,10 +192,15 @@ onBeforeUnmount(() => {
           <button v-if="['queued','running'].includes(current.status)" :disabled="controlling" @click="control(current,'pause')">暂停任务</button>
           <button v-if="current.status === 'paused' || current.canResume" :disabled="controlling" @click="control(current,'resume')">续跑任务</button>
           <button v-if="['queued','running','pausing','paused'].includes(current.status) || current.canResume" :disabled="controlling" @click="control(current,'cancel')">终止任务</button>
-          <template v-if="current.hasDelivery">
-            <a :href="taskPath(current.id) + '/web/'" target="_blank" rel="noopener noreferrer">查看报告网页</a>
-            <a :href="taskPath(current.id) + '/downloads/0'" download>下载图片 ZIP</a>
+          <template v-if="detail?.result?.delivery">
+            <div v-for="(path, i) in detail.result.delivery.webPaths" :key="path" class="assets">
+              <a :href="path" target="_blank" rel="noopener noreferrer">查看网页{{ detail.result.delivery.webPaths.length > 1 ? ' ' + (i + 1) : '' }}</a>
+              <button :disabled="controlling" @click="sharePage(current.id, i)">{{ publications[i] ? '撤回分享' : '分享网页' }}</button>
+              <a v-if="publications[i]" :href="publications[i]!" target="_blank" rel="noopener noreferrer">打开分享链接</a>
+            </div>
+            <a v-for="(path, i) in detail.result.delivery.downloadPaths" :key="path" :href="path" download>{{ detail.result.delivery.downloadNames[i] }}</a>
           </template>
+          <p v-else-if="detail?.result?.turn?.finalText">{{ detail.result.turn.finalText }}</p>
         </div>
       </section>
     </template>
@@ -166,6 +213,8 @@ onBeforeUnmount(() => {
 header, .list-title, .row, .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px }
 header { margin-bottom: 28px } h1 { font-size: clamp(24px,4vw,34px) } h2 { font-size: 19px }
 form { display: grid; gap: 10px } label { font-weight: 600 }
+select { padding: 10px 12px; font: inherit; border: 1px solid var(--sk-input-border); border-radius: 12px; color: inherit; background: var(--surface-card) }
+.assets { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 textarea { resize: vertical; padding: 12px; border: 1px solid var(--sk-input-border); border-radius: 12px; font: inherit; background: var(--surface-card); color: inherit }
 button, .actions a { padding: 9px 16px; border-radius: 999px; background: var(--sk-fill); font: inherit; color: var(--sk-ink-1); cursor: pointer }
 button:disabled { opacity: .5; cursor: default } button.primary { justify-self: end; background: var(--sk-btn); color: white }

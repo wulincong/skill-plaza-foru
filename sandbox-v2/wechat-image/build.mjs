@@ -62,7 +62,7 @@ export async function buildWechatImage() {
     for (const file of files) copy(join(repository, file), join(context, 'repo', file))
     for (const [name, target] of RUNTIME) copy(join(sandboxRoot, 'runtime', name), join(context, 'repo', target))
     copy(join(sandboxRoot, 'runtime', 'talent-query-gateway.mjs'), join(context, 'talent-query-gateway.mjs'))
-    copy(join(sandboxRoot, 'runtime', 'task-entrypoint.sh'), join(context, 'task-entrypoint.sh'))
+    copy(join(here, 'task-entrypoint.sh'), join(context, 'task-entrypoint.sh'))
     copy(join(here, 'requirements.lock'), join(context, 'requirements.lock'))
     copy(join(here, 'report-fonts.conf'), join(context, 'report-fonts.conf'))
     copy(join(here, 'Dockerfile'), join(context, 'Dockerfile'))

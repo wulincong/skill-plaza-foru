@@ -1,10 +1,10 @@
 # 离线 runsc 沙箱：固定版本的 Pi 与受信 Worker
 
-真实 Pi 在 gVisor（`runsc`）容器里启动，由受信 Worker 核对 Docker 实际回报后才使用。本目录包含离线隔离基线和公众号报告的单任务入口，使用独立的运行目录。
+真实 Pi 在 gVisor（`runsc`）容器里启动，由受信 Worker 核对 Docker 实际回报后才使用。同一 Worker 按受信声明装载不同业务技能。通用任务通过独立的 API 和队列运行；单任务 CLI 也可用于验收。
 
 ## 设计原则
 
-- **只认登记的镜像。** Worker 用 `image.lock.json` 里的镜像 ID 启动，启动前把本机镜像与登记逐项比对；标签、不存在的摘要、与登记不符的镜像都在创建任何资源之前被拒绝。
+- **只认登记的镜像。** Worker 用业务登记的镜像 ID 启动（通用技能使用 `skills-image.lock.json`，离线基线使用 `image.lock.json`），启动前把本机镜像与登记逐项比对；标签、不存在的摘要、与登记不符的镜像都在创建任何资源之前被拒绝。
 - **只认 runsc。** Worker 不接受其他运行时，包括 Docker 已注册的 `runc`。运行时未注册、或注册了却无法启动容器，都是明确失败，不回退。
 - **核对回报而不是核对请求。** 容器创建后、启动前，Worker 从 Docker 读回运行时、挂载清单与读写权限、用户、capability、网络、限额、环境与标签，逐项与约定比对，任何一处不符就不启动。
 - **失败时不扩大损失。** 一次启动只释放自己创建的容器与工作卷。同一 `runId` 在任何 Worker 上同时最多成功一个，被拒的一方不碰胜者的资源。
@@ -123,6 +123,23 @@ node sandbox-v2/test/capture-fixtures.mjs     # 重建镜像后重新抓取测�
 
 本机构建不保证逐字节可复现，每次构建后镜像 ID 都会重新登记，Worker 只认登记的 ID。
 
+## 在同一基座登记智能体
+
+1. 把业务入口及资源放在 `.agents/skills/<id>/`，包括 `SKILL.md` 与 `docs/index.md`，将镜像所需文件纳入 Git。
+2. 在 `sandbox-v2/skills/<id>.json` 登记 `plaza-sandbox-skill/1`。最小示例见 `skills/industry-education-policy.json`。在 `skills` 列出主技能和伴生技能，`capabilities` 自动装配相应共享工具与数据查询上下文。`extensions` 只需填写业务额外扩展。通用静态网页和文件由工作区的 `delivery.json` 登记。只需文字答复的技能使用 `delivery.required=false`。
+3. 需要运行中暂停的长任务声明安全点、要保存的工作区路径及必需文件。续跑使用同一任务、Pi 会话、不可变镜像和已保存的输入。排队中的任务可直接暂停。变更镜像前先处理待续跑的旧检查点。
+4. 本机先确保已登记的 Pi 与报告依赖镜像存在，运行 `npm --prefix sandbox-v2 run build:skills`。构建器按声明打包，额外的本地语料只从明确列出的 `data/` 目录读取。完成后在候选任务排空时重启 `skill-plaza-task-api.service` 与 `skill-plaza-task-worker.service`。普通新增业务无需改 Worker、API 或容器启动器。
+
+使用身份目录接口 `GET /api/auth/sandbox/skills` 取得可选智能体，向 `POST /api/auth/sandbox/tasks` 发送含 `skill`、`requestText`、`requestId` 的 JSON。省略 skill 的旧客户端沿用公众号报告。新技能可以直接指定任意已登记标识。网页发布、撤回和文件读取独立于具体智能体。
+
+| 共享能力 | 业务侧入口 | 宿主控制 |
+| --- | --- | --- |
+| 网页交付与分享 | `delivery.json` 的 web 条目 | 通过 `/tasks/:id/pages/:n/` 私读；所有者对 `/tasks/:id/publications/:n` 发 POST 或 DELETE。GET 查询分享状态 |
+| 文件下载 | 同一清单的 files 条目 | 私有下载地址由任务详情的 `result.delivery.downloadPaths` 返回 |
+| 公开检索与正文 | `web_search`、`web_fetch` | `capabilities.web`、公网地址检查、单任务额度 |
+| 平台岗位数据 | `talent_query`、`talent_inspect` | `capabilities.talent`、业务区域产业、允许指标和查询预算 |
+| WeKnora 知识库 | `weknora_retrieve` 的 documents/search/chunks | `capabilities.knowledge` 与 Worker 环境 `PLAZA_TASK_KB_GRANTS` 的账号/库映射；团队上游凭据由宿主受限配置提供 |
+
 ## 任务队列、内部 API 与常驻 Worker
 
 上面的入口一次只跑一轮。下面几部分把它变成可排队的常驻服务，API 与 Worker 是两个进程，只通过任务库（SQLite）交换状态。
@@ -174,12 +191,14 @@ python3 -I sandbox-v2/bin/task-backup.py "$PLAZA_TASK_STATE_DIR" "$BACKUP_PARENT
 
 | 方法与路径 | 说明 |
 | --- | --- |
+| `GET /skills` | 当前服务登记的智能体目录 |
 | `POST /tasks` | 提交，`202`。同一 `requestId` 且输入相同返回原任务（`200`），输入不同返回 `409` |
 | `GET /tasks`、`GET /tasks/:id` | 自己的任务列表与详情 |
 | `GET /tasks/:id/events` | 事件流。用 `Last-Event-ID` 或 `?after=` 从游标续读，收到终态事件后流结束 |
 | `POST /tasks/:id/cancel` | 终止。排队中、暂停中的任务直接结束；执行中的任务先吊销授权，再停止并回收沙箱 |
 | `POST /tasks/:id/pause` | 暂停。排队中的任务立即暂停、不占名额；执行中的任务在下一个安全点停下并存检查点 |
 | `POST /tasks/:id/resume` | 续跑。已暂停的任务，或中断、失败时仍有检查点的任务，重新排队 |
+| `POST /tasks/:id/publications/:n`、`DELETE /tasks/:id/publications/:n` | 所有者发布或撤回该页；分享链接仅开放该页目录 |
 | `GET /tasks/:id/web/…`、`GET /tasks/:id/downloads/:n` | 成品。公众号报告是纯图片页，用固定的 `images-only` 策略：保留站点来源、不带脚本，图片请求才带得上登录态 |
 
 ### 约定
@@ -188,9 +207,9 @@ python3 -I sandbox-v2/bin/task-backup.py "$PLAZA_TASK_STATE_DIR" "$BACKUP_PARENT
 - **排队次序与名额。** 按提交事件的单调序号领取；全局与每人名额在同一个写事务里核对，由 SQL 直接选出提交最早且名额未满的任务，所以同一毫秒内的次序也是真实的提交顺序，一个人排队再多也不会挡住别人。
 - **围栏。** 领取、进度事件和终态都要求活动租约且尝试号相符。取消一旦提出，晚到的成功或失败都记为已取消，结果不提供。
 - **租约。** 一台机器同一时间只有一个 Worker，旧进程确认退出后才可接管。接管后先把任务库里登记的旧容器回收并确认已停，再把任务记为中断，不自动重跑，也不碰 CLI 入口发起的运行。
-- **执行。** 只调用第二步的 runner，不回退到宿主 Pi。runner 不安装进程级处理，撤销经 `AbortSignal` 传达。
+- **执行。** 调用登记智能体的通用 runner，不回退到宿主 Pi。runner 不安装进程级处理，撤销经 `AbortSignal` 传达。
 - **身份。** 所有者写作 `unified:<环境>:<平台账号 id>`，与登录入口共用 `unifiedAuth` 的平台客户端，每次请求都向上游核对令牌。测试身份在 `test:` 命名空间下，与统一登录分开。
-- **暂停与续跑。** 安全点是报告工作流的批次边界：取证刚完成，或一个写作批次已入库而下一批次还没开始。在那里让 Pi 停下，等它正常退出后把会话与工作文件存为检查点，再回收沙箱；Worker 向 Docker 确认回收之后才登记 `paused`。续跑在同一个任务下开新容器，载入同一个 Pi 会话，取数额度为零，回合输入沿用原文。续跑由人触发，不自动重试；重复续跑不会多建尝试。
+- **暂停与续跑。** 每个智能体声明安全点。公众号的安全点是报告工作流的批次边界：取证刚完成，或一个写作批次已入库而下一批次还没开始。在那里让 Pi 停下，等它正常退出后把会话与工作文件存为检查点，再回收沙箱；Worker 向 Docker 确认回收之后才登记 `paused`。续跑在同一个任务下开新容器，载入同一个 Pi 会话，取数额度为零，回合输入沿用原文。续跑由人触发，不自动重试；重复续跑不会多建尝试。
 
 ## 已知限制
 
@@ -200,8 +219,8 @@ python3 -I sandbox-v2/bin/task-backup.py "$PLAZA_TASK_STATE_DIR" "$BACKUP_PARENT
 - **Worker 异常退出后的回收。** 本机实测强制结束 Worker 后，Pi 容器自行退出。用 `node sandbox-v2/bin/sandbox.ts reclaim <runId>` 可清除该任务遗留的已停止容器和工作卷。
 - **故障测试范围。** 运行时已注册却无法启动容器、Pi 单帧输出超过上限这两项已有单元测试，实机故障注入待验证。
 - **任务库的范围。** 每个状态目录只有一个 Worker，任务库不做分片或多机。被重启对账记为中断的任务不会自动重跑。带 Cookie 的每个请求都会访问一次统一身份服务，包括网页里的每张图片。运行记录与成品目前一直保留，没有清理周期。
-- **安全点只有一种。** 暂停目前只在公众号报告取证完成后的写作批次边界可用，进入构建阶段之后不再有安全点，此时的暂停请求不会生效，任务照常完成。
-- **未纳入。** T03 业务接入、真实平台账号试用、异机备份恢复与上线切流。
+- **运行中暂停时机。** 公众号在写作批次边界、T03 在模型成功执行构建命令后、政策参考在读取资料后保存。错过最后一个安全点时任务可以先完成。
+- **待外部验收。** 真实平台账号试用、异机备份恢复与上线切流。
 
 ## 参考
 

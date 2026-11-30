@@ -61,8 +61,7 @@ export function validateDemand(raw,{messages=[]}={}) {
 
 export async function prepareDemand(raw,options={}) {
   const request=validateDemand(raw,options)
-  const ctx=await context(options)
-  const resolver=new EntityResolver({...ctx,deadlineAt:Date.now()+Math.min(15000,options.remainingMs??15000)})
+  const resolver=options.resolver ?? new EntityResolver({...await context(options),deadlineAt:Date.now()+Math.min(15000,options.remainingMs??15000)})
   for(const cohort of request.cohorts) {
     for(const selector of cohort.filters.industries) {
       const match=await resolver.search('industry',selector.name)
@@ -112,7 +111,8 @@ export async function queryDemand(raw,{workspace,turn,signal,onProgress,...optio
     request.execution.deadlineMs=remaining-(Date.now()-started)
     request.execution.timeoutMs=Math.min(120000,request.execution.deadlineMs)
     state.inFlight=true;state.batches++;save();invoked=true
-    const result=await query(request,{...options,workspace,signal,onStage:record})
+    const execute=options.executeQuery ?? query
+    const result=await execute(request,{...options,workspace,signal,onStage:record})
     state.result=result.artifacts.result;state.demandHash=demandHash
     if(result.status==='failed'||result.errors?.some(e=>['QUERY_TIMEOUT','DEADLINE_EXCEEDED','QUERY_ABORTED','DATABASE_ERROR'].includes(e.code)))state.stopped=true
     record({stage:'handoff',state:result.status,result:result.artifacts.result,requestId:result.requestId,

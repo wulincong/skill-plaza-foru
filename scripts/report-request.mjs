@@ -18,7 +18,7 @@ export function requestedRegion(text='') {
  const cities=unique.filter(r=>r.level==='city'),provinces=unique.filter(r=>r.level==='province')
  let rest=text
  for(const h of [...chosen].sort((a,b)=>b.start-a.start))rest=rest.slice(0,h.start)+' '.repeat(h.end-h.start)+rest.slice(h.end)
- if(/[\u4e00-\u9fff]{2,8}(?:区|县|街道)(?!块|域|分|别|间)/.test(rest.replaceAll('地区','')))return {status:'unsupported'}
+ if(/[\u4e00-\u9fff]{2,8}(?:区|县|街道)(?!块|域|分|别|间)/.test(rest.replaceAll('地区',' ').replaceAll('工作区',' ')))return {status:'unsupported'}
  if(chosen.some(a=>chosen.some(b=>a.start===b.start&&a.end===b.end&&a.region.level!==b.region.level)))return {status:'ambiguous'}
  if(cities.length===1&&provinces.every(r=>r.name===cities[0].province))return {status:'ready',region:{level:'city',province:cities[0].province,name:cities[0].name}}
  if(!cities.length&&provinces.length===1)return {status:'ready',region:{level:'province',name:provinces[0].name}}

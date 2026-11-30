@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ACCEPTANCE_REQUEST, shouldContinueReportCollection } from '../src/wechat.ts'
-import { permitsTalent, wechatScope } from '../src/wechat-scope.ts'
+import { canonicalTalentRequest, permitsTalent, wechatScope } from '../src/wechat-scope.ts'
 
 test('公众号只接收任务地区、产业和汇总指标，职教子样本沿用同一外层范围', () => {
   const scope = wechatScope('广东省人工智能产业人才需求，供高职院校专业负责人阅读')
@@ -12,6 +12,12 @@ test('公众号只接收任务地区、产业和汇总指标，职教子样本�
   const valid = { schema: 'talent-query/1', sourceId: 'talent-main', cohorts: [cohort, vocational], metrics: ['positions.count'], output: { previewRows: 0, exports: [] } }
   const works = request => permitsTalent(scope, 'query', { request })
   assert(works(valid))
+  const short = structuredClone(valid)
+  short.cohorts[0].filters.region.name = '广东'
+  assert(works(canonicalTalentRequest(scope, short)))
+  assert.equal(short.cohorts[0].filters.region.name, '广东')
+  short.cohorts[0].filters.region.name = '江苏'
+  assert.equal(works(canonicalTalentRequest(scope, short)), false)
   assert.deepEqual(wechatScope('广东省，不分析机器人，统计人工智能产业').industries.map(i => i.name), ['人工智能'])
   assert.equal(wechatScope('广东省全行业，排除人工智能').allIndustries, false)
   for (const modify of [

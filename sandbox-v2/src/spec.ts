@@ -30,16 +30,17 @@ const MAX_INPUTS = 16
 const TARGET_PATTERN = /^\/input\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 /* 本次执行的回合输入：只读文件，固定挂在会话根下，技能扩展从这里读取本轮要求 */
 export const TURN_INPUT_TARGET = '/work/report-turn.json'
+/* 回合输入一律挂在会话根下：/work/<名称>.json。名称来自受信的技能登记，这里只认小写字母、数字与连字符 */
+export const WORK_INPUT_TARGET = /^\/work\/[a-z0-9][a-z0-9-]{0,48}\.json$/
 /* Docker 默认给 /dev/shm 的 tmpfs 大小 */
 export const DEFAULT_SHM_BYTES = 64 * 1024 * 1024
-/* 运行可以附加的环境变量：只接受技能档案需要的几个名字，取值形态逐个限定，不含任何凭据 */
+/* 运行可以附加的环境变量：只有平台自己的三个名字，取值形态逐个限定，不含任何凭据。
+   技能自己的开关不在这里给：它们写在挂进容器的启动清单里，由容器内的启动器按同一规则校验后交给 Pi */
 const THINKING_LEVEL = /^(off|minimal|low|medium|high|xhigh|max)$/
 export const RUN_ENV_RULES: Record<string, RegExp> = {
   PLAZA_SKILL: /^[a-z0-9][a-z0-9-]{0,39}$/,
   PLAZA_THINKING: THINKING_LEVEL,
   PLAZA_GATEWAY_URL: /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/v1$/,
-  WECHAT_REPORT_ACTION_THINKING: THINKING_LEVEL,
-  WECHAT_REPORT_BROWSER: /^\/[A-Za-z0-9._/-]{1,120}$/,
 }
 
 export interface SandboxLimits {
@@ -242,7 +243,7 @@ export async function resolveInputs(inputs: SandboxInput[], inputsRoot: string):
   const resolved: ResolvedInput[] = []
   const targets = new Set<string>()
   for (const input of inputs) {
-    const turnInput = input?.target === TURN_INPUT_TARGET
+    const turnInput = input?.target === TURN_INPUT_TARGET || WORK_INPUT_TARGET.test(input?.target ?? '')
     if (!input || (!turnInput && !TARGET_PATTERN.test(input.target ?? ''))) {
       throw new SandboxError('INVALID_SPEC', `输入目标路径只能是 /input/<名称>：${String(input?.target)}`)
     }
@@ -256,7 +257,7 @@ export async function resolveInputs(inputs: SandboxInput[], inputsRoot: string):
       throw new SandboxError('INVALID_SPEC', `输入不存在或无法解析：${input.hostPath}`)
     }
     if (!isInside(root, source)) throw new SandboxError('INVALID_SPEC', `输入不在输入根目录内：${input.hostPath}`)
-    if (turnInput && !source.endsWith('/report-turn.json')) throw new SandboxError('INVALID_SPEC', `回合输入必须是 report-turn.json：${input.hostPath}`)
+    if (turnInput && !source.endsWith(`/${path.basename(input.target)}`)) throw new SandboxError('INVALID_SPEC', `回合输入的文件名必须与挂载目标一致：${input.hostPath}`)
     const info = await stat(source)
     const kind = info.isDirectory() ? 'directory' : info.isFile() ? 'file' : null
     if (!kind) throw new SandboxError('INVALID_SPEC', `输入不是普通文件或目录：${input.hostPath}`)

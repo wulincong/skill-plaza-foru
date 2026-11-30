@@ -36,3 +36,8 @@ test('negative scope-change wording never changes Guangzhou into Guangdong',()=>
   assert.equal(exactRegionMatches({level:'province',name:'广东省'},text),false)
  }
 })
+
+test('工作区中的文件操作不改变地域范围，实际行政区仍受限', () => {
+  assert.deepEqual(requestedRegion('服务广东省人工智能产业，请在工作区核对数据。').region, {level:'province', name:'广东省'})
+  assert.equal(requestedRegion('广州天河区人工智能产业，请在工作区核对数据。').status, 'unsupported')
+})

@@ -3,30 +3,35 @@
    - 重启对账：接管后先回收旧尝试留下的容器与工作卷，确认都已停止才开始领取。
    - 围栏：领取、进度事件与终态都按活动租约和 attemptId 核对，旧 Worker 迟到的回执写不进去。
    - 取消：执行期间轮询任务库，收到取消请求就撤销本次尝试——先吊销网关授权，再停止并回收沙箱。
-   执行只走 sandbox-v2 的 runner，不回退到宿主 Pi。这里不安装进程级的异常处理：
-   进程崩溃就退出，留下的执行由下一次启动时的对账收尾。 */
+   Worker 只消费统一的执行契约：任务带着技能名，执行器按受信技能登记决定装什么、能拿什么能力、停在哪。
+   这里没有按技能名的分支。执行只走 sandbox-v2 的执行器，不回退到宿主 Pi。
+   不安装进程级的异常处理：进程崩溃就退出，留下的执行由下一次启动时的对账收尾。 */
 
 import { randomBytes } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { discardWechatCheckpoint as removeCheckpoint, type CheckpointRef } from './checkpoint.ts'
+import { discardCheckpoint as removeCheckpoint, type CheckpointRef } from './checkpoint.ts'
 import { errorMessage } from './errors.ts'
+import { loadSkillRegistry, type SkillLaunch, type SkillSpec } from './skill-registry.ts'
 import { loadImageLock, SandboxWorker } from './sandbox.ts'
 import { QueueError, type Task, type TaskResult, type TaskStore } from './task-store.ts'
-import { WECHAT_IMAGE_LOCK_FILE, runWechatReport, type WechatProgress, type WechatRunResult } from './wechat.ts'
+import { runSkill, type RunProgress, type RunResult } from './runner.ts'
 
 export interface AttemptJob {
   taskId: string
   attemptId: string
   runId: string
   workerId: string
-  /* 任务归属：检查点与它绑定 */
+  /* 任务归属：检查点与网关授权与它绑定 */
   ownerId: string
+  /* 受信技能登记里的技能名 */
+  skill: string
   requestText: string
   /* 续跑时的起点；首次执行为空 */
   checkpoint: CheckpointRef | null
-  /* 原回合输入原文；续跑时沿用 */
+  /* 首轮写进工作区的回合输入；续跑时原样沿用 */
   turnInput: string | null
+  inputs: Record<string, string> | null
 }
 
 export interface AttemptControl {
@@ -46,6 +51,7 @@ export interface AttemptOutcome {
   result?: TaskResult | null
   checkpoint?: CheckpointRef | null
   turnInput?: string
+  inputs?: Record<string, string>
   /* 本次尝试写进私有存储的成品目录；结果没有被采纳时由 Worker 删除 */
   deliveryDirectory?: string
 }
@@ -54,7 +60,7 @@ export interface TaskWorkerOptions {
   store: TaskStore
   globalSlots?: number
   userSlots?: number
-  /* 一次尝试的执行；缺省调用 wechat-report 的 runner，状态目录与任务库同在一处 */
+  /* 一次尝试的执行；缺省按技能登记调用通用执行器，状态目录与任务库同在一处 */
   execute?: (job: AttemptJob, control: AttemptControl, stateDir: string) => Promise<AttemptOutcome>
   /* 回收某个 runId 的全部沙箱资源，确认已清空后才算完成 */
   reclaim?: (runId: string) => Promise<void>
@@ -89,10 +95,11 @@ const slots = (value: number | undefined, fallback: number) => {
 }
 
 /* 对用户可见的执行摘要：不带宿主路径 */
-function summarize(result: WechatRunResult): TaskResult {
+function summarize(result: RunResult): TaskResult {
   const sandbox = result.sandbox
   return {
     outcome: result.outcome,
+    skill: result.skill,
     phase: result.phase,
     errors: result.errors.slice(0, 20).map((error) => error.slice(0, 500)),
     image: result.image,
@@ -102,7 +109,7 @@ function summarize(result: WechatRunResult): TaskResult {
       : null,
     attestation: result.attestation,
     turn: result.turn,
-    gateway: { modelRequests: result.gateway.modelRequests, talentQueries: result.gateway.talentQueries, rejected: result.gateway.rejected },
+    gateway: { modelRequests: result.gateway.modelRequests, talentQueries: result.gateway.talentQueries, rejected: result.gateway.rejected, web: result.gateway.web, knowledge: result.gateway.knowledge },
     delivery: result.delivery ? { id: result.delivery.id, bytes: result.delivery.bytes, files: result.delivery.files, web: result.delivery.web, downloads: result.delivery.downloads } : null,
     timingsMs: result.timingsMs,
     session: result.session ? { sessionId: result.session.sessionId } : null,
@@ -110,31 +117,38 @@ function summarize(result: WechatRunResult): TaskResult {
   }
 }
 
-function progressEvent(update: WechatProgress): [string, unknown] {
+function progressEvent(update: RunProgress): [string, unknown] {
   if (update.type === 'phase') return ['task.phase', { phase: update.phase }]
   if (update.type === 'tool') return ['task.tool', update.status ? { tool: update.tool, isError: update.isError, status: update.status } : { tool: update.tool, isError: update.isError }]
   return ['task.sandbox', { runtime: update.runtime, user: update.user, image: update.image }]
 }
 
-async function executeWechat(job: AttemptJob, control: AttemptControl, stateDir: string): Promise<AttemptOutcome> {
+/* 按任务带来的技能名取受信登记，交给通用执行器。执行器不认识具体技能；暂停、续跑与产物的取舍在这里统一处理 */
+async function executeSkill(job: AttemptJob, control: AttemptControl, stateDir: string): Promise<AttemptOutcome> {
+  const spec = (await loadSkillRegistry()).get(job.skill)
+  if (!spec) return { status: 'failed', error: `技能 ${job.skill} 没有登记，无法执行` }
   const owner = { ownerId: job.ownerId, taskId: job.taskId, attemptId: job.attemptId }
-  const result = await runWechatReport({
+  /* 续跑只用任务库里的东西：检查点引用和首轮写进工作区的输入，不依赖上一次运行的目录。
+     早期的公众号任务只存了一个输入文件，按登记的输入文件名补齐 */
+  const inputs = job.inputs ?? (job.turnInput ? { [spec.declaration.input ?? 'task-input.json']: job.turnInput } : null)
+  const result = await runSkill({
+    spec,
     requestText: job.requestText,
     runId: job.runId,
     store: stateDir,
     signal: control.signal,
     onProgress: (update) => control.progress(...progressEvent(update)),
-    pause: { requested: control.pauseRequested, owner },
-    /* 续跑只用任务库里的东西：检查点引用和原回合输入，不依赖上一次运行的目录 */
-    resume: job.checkpoint && job.turnInput ? { checkpoint: job.checkpoint, owner, turn: job.turnInput } : undefined,
+    pause: { requested: control.pauseRequested },
+    owner,
+    resume: job.checkpoint && inputs ? { checkpoint: job.checkpoint, inputs } : undefined,
   })
   /* 这次执行新存下的检查点与写出的成品：没被采纳时由 Worker 回收 */
   const produced = { checkpoint: result.checkpoint, deliveryDirectory: result.delivery?.directory }
-  if (result.outcome === 'paused') return { status: 'paused', turnInput: result.turnInput, ...produced }
+  if (result.outcome === 'paused') return { status: 'paused', turnInput: result.turnInput, inputs: result.inputs, ...produced }
   if (result.outcome === 'delivered' && result.delivery && job.checkpoint && result.gateway.talentQueries > 0) {
     return { status: 'failed', error: '续跑时重复读取了岗位数据，成品不登记', result: summarize(result), ...produced }
   }
-  if (result.outcome === 'delivered' && result.delivery) return { status: 'succeeded', result: summarize(result) }
+  if ((result.outcome === 'delivered' && result.delivery) || result.outcome === 'answered') return { status: 'succeeded', result: summarize(result) }
   if (result.outcome === 'aborted') return { status: control.reason() === 'stop' ? 'interrupted' : 'cancelled', error: control.reason() === 'stop' ? 'Worker 停止，执行中断' : '任务已取消', ...produced }
   return { status: 'failed', error: result.errors.join('；') || result.outcome, result: summarize(result), ...produced }
 }
@@ -142,7 +156,9 @@ async function executeWechat(job: AttemptJob, control: AttemptControl, stateDir:
 /* 按运行标签回收与列出沙箱资源；只对任务库里登记过的 runId 调用，不碰其他入口的运行 */
 function dockerReclaim(): { reclaim: (runId: string) => Promise<void>; list: (runId: string) => Promise<{ containers: string[]; volumes: string[] }> } {
   let sandbox: Promise<SandboxWorker> | null = null
-  const worker = () => (sandbox ??= loadImageLock(WECHAT_IMAGE_LOCK_FILE).then((image) => new SandboxWorker({ image })))
+  /* 回收与列出只按运行标签找资源，与镜像无关；用登记里的第一份镜像登记构造查询器即可 */
+  const worker = () => (sandbox ??= loadImageLock()
+    .then((image) => new SandboxWorker({ image })))
   return {
     reclaim: async (runId) => {
       await (await worker()).reclaim(runId)
@@ -156,7 +172,7 @@ export async function runTaskWorker(options: TaskWorkerOptions): Promise<TaskWor
   const workerId = options.workerId ?? randomBytes(8).toString('hex')
   const claim = { workerId, globalSlots: slots(options.globalSlots, 2), userSlots: slots(options.userSlots, 1) }
   const stateDir = dirname(store.file)
-  const execute = options.execute ?? executeWechat
+  const execute = options.execute ?? executeSkill
   const docker = dockerReclaim()
   const reclaim = options.reclaim ?? docker.reclaim
   const list = options.list ?? docker.list
@@ -256,8 +272,8 @@ export async function runTaskWorker(options: TaskWorkerOptions): Promise<TaskWor
     try {
       outcome = await execute(
         {
-          taskId: task.id, attemptId, runId: task.runId!, workerId, ownerId: task.ownerId, requestText: task.requestText,
-          checkpoint: task.checkpoint, turnInput: task.turnInput,
+          taskId: task.id, attemptId, runId: task.runId!, workerId, ownerId: task.ownerId, skill: task.skill, requestText: task.requestText,
+          checkpoint: task.checkpoint, turnInput: task.turnInput, inputs: task.inputs,
         },
         {
           signal: controller.signal,
@@ -299,7 +315,9 @@ export async function runTaskWorker(options: TaskWorkerOptions): Promise<TaskWor
       }
       unconfirmed.delete(task.runId!)
       /* 沙箱确已回收。只有任务仍在等待暂停、且这次尝试仍持有租约时才登记；登记不上的快照回收 */
-      const committed = outcome.checkpoint ? store.commitPause({ taskId: task.id, attemptId, workerId, checkpoint: outcome.checkpoint, turnInput: outcome.turnInput ?? '' }) : null
+      const committed = outcome.checkpoint
+        ? store.commitPause({ taskId: task.id, attemptId, workerId, checkpoint: outcome.checkpoint, turnInput: outcome.turnInput ?? '', inputs: outcome.inputs })
+        : null
       if (!committed) {
         await removeCheckpoint(stateDir, outcome.checkpoint)
         /* 竞态以取消为先：登记之前任务已被要求取消，就按取消收尾 */
@@ -314,7 +332,7 @@ export async function runTaskWorker(options: TaskWorkerOptions): Promise<TaskWor
         return
       }
       if (committed.previous) await removeCheckpoint(stateDir, committed.previous)
-      log(`任务 ${task.id} 已在安全点暂停（尝试 ${attemptId.slice(0, 8)}，运行 ${task.runId}）`)
+      log(`任务 ${task.id}（${task.skill}）已在安全点暂停（尝试 ${attemptId.slice(0, 8)}，运行 ${task.runId}）`)
       return
     }
     const final = store.finish({ taskId: task.id, attemptId, workerId, status: outcome.status, error: outcome.error ?? null, result: outcome.result ?? null })
@@ -333,7 +351,7 @@ export async function runTaskWorker(options: TaskWorkerOptions): Promise<TaskWor
     }
     /* 这次执行新存下却没有被采纳的快照（例如回收没能确认、或暂停请求来得太晚）一并回收 */
     if (outcome.checkpoint && outcome.checkpoint.id !== final.checkpoint?.id) await removeCheckpoint(stateDir, outcome.checkpoint)
-    log(`任务 ${task.id} ${final.status}${final.error ? `：${final.error}` : ''}（尝试 ${attemptId.slice(0, 8)}，运行 ${task.runId}）`)
+    log(`任务 ${task.id}（${task.skill}）${final.status}${final.error ? `：${final.error}` : ''}（尝试 ${attemptId.slice(0, 8)}，运行 ${task.runId}）`)
   }
 
   const lane = async (): Promise<void> => {

@@ -33,7 +33,7 @@ def region_request(text):
     cities=[x for x in unique.values() if x['level']=='city'];provinces=[x for x in unique.values() if x['level']=='province']
     rest=text
     for a,b,_ in sorted(hits,reverse=True,key=lambda h:h[0]):rest=rest[:a]+' '*(b-a)+rest[b:]
-    if re.search(r'[\u4e00-\u9fff]{2,8}(?:区|县|街道)(?!块|域|分|别|间)',rest.replace('地区','')):
+    if re.search(r'[\u4e00-\u9fff]{2,8}(?:区|县|街道)(?!块|域|分|别|间)',rest.replace('地区',' ').replace('工作区',' ')):
         return {'status':'unsupported','message':'目前支持全国、省和城市范围，请明确要分析的城市；不会自行扩大到所在省。'}
     if any(a==c and b==d and x['level']!=y['level'] for a,b,x in hits for c,d,y in hits):return {'status':'ambiguous','message':'这个名称同时是省名和市名，请明确使用省或市全称。'}
     if len(cities)==1 and all(x['name']==cities[0]['province'] for x in provinces):

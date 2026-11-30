@@ -1,0 +1,19 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "id": "industry-education-policy",
+  "name": "产教融合政策与文案参考",
+  "description": "从官方政策原文核对产教融合、双高建设与专业学位教育术语，给出可直接采用的中文表述。只读技能：不取数、不联网，答复直接写在回复里。",
+  "hidden": true,
+  "skills": ["industry-education-policy"],
+  "extensions": ["/opt/plaza/sandbox/provider-gateway.js", "/opt/plaza/web/server/pi/tool-purpose.js"],
+  "instructions": ["/opt/plaza/sandbox/sandbox-instructions.md"],
+  "limits": { "maxDurationSec": 900 },
+  "capabilities": { "talent": false, "web": false, "knowledge": false },
+  "prompt": "/skill:industry-education-policy {{requestText}}",
+  "delivery": { "required": false },
+  "pause": {
+    "safePoint": { "tools": ["read"], "phase": "reference_read" },
+    "checkpoint": { "roots": [".pi-sessions"], "requires": [] }
+  },
+  "records": [".pi-sessions"]
+}

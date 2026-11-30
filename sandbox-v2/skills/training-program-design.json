@@ -1,0 +1,38 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "id": "training-program-design",
+  "name": "产教培养方案设计",
+  "description": "基于平台岗位库，按岗位能力模型拆解典型工作任务与能力要求，对照国家专业教学标准与同类方案，为高职院校生成人才培养方案，交付网页、可编辑 Word、依据附录与课程开发任务包。",
+  "skills": ["training-program-design", "talent-data-query", "chart-visualization", "report-rendering", "weknora-retrieval"],
+  "extensions": [
+    "/opt/plaza/web/server/pi/tool-purpose.js"
+  ],
+  "instructions": ["/opt/plaza/sandbox/sandbox-instructions.md"],
+  "limits": { "cpus": 2, "memoryMiB": 3072, "pids": 640, "tasks": 256, "maxDurationSec": 5400, "tmpMiB": 1024, "workMiB": 2048, "workFiles": 40000 },
+  "shmBytes": 268435456,
+  "gateway": { "grantLifetimeMs": 7200000, "modelRequests": 600, "talentQueries": 6 },
+  "capabilities": { "talent": true, "web": true, "knowledge": true },
+  "talent": { "metrics": "registered" },
+  "prompt": "/skill:training-program-design 本次用户委托保存在 /work/program-input.json 的 message 字段。请先用工具读取并执行；如委托包含标有材料开始的长附件，先读取材料标记之前的请求说明，再按说明处理附件，避免在对话中重复打印文件数据。{{turnRules}}",
+  "values": { "turnRules": { "module": "../../web/server/lib/skills.ts", "export": "TRAINING_PROGRAM_TURN_SUFFIX" } },
+  "seeds": {
+    "program-input.json": { "runId": "{{runId}}", "message": "{{requestText}}", "earlierMessages": [], "uploads": [] }
+  },
+  "delivery": { "required": true },
+  "records": [
+    ".pi-sessions",
+    "program.json",
+    "delivery.json",
+    "data/tq-*/result.json",
+    "data/tq-*/manifest.json",
+    "data/tq-*/summary.md",
+    "output/program-*/validation.json",
+    "output/program-*/program-files.json",
+    "work/page.json"
+  ],
+  "pause": {
+    "safePoint": { "tools": ["bash"], "command": "program\\.py\\s+build", "phase": "built" },
+    "checkpoint": { "roots": [".pi-sessions", "program.json", "data", "output", "work"], "requires": ["program.json"] }
+  },
+  "resources": [{ "path": "data/人才培养方案", "untracked": true }]
+}

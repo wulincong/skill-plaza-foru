@@ -1,0 +1,57 @@
+{
+  "name": "plaza-sandbox-skills",
+  "tag": "plaza-sandbox-skills:0.87.1",
+  "id": "sha256:ea34b7e79ee3c2c9a4f868191b37c0b947fefc3c80cf0afa9f70ce236b0e942a",
+  "repoDigest": null,
+  "piVersion": "0.87.1",
+  "piIntegrity": "sha512-m8ArJUtVcQMSe1lLE/Ei7vX/JV7O39sWmWBsXV2NOU70F0qCp8GubA24pT3LnwTmM6LL2xV80/h6sQg85n69ew==",
+  "nodeVersion": "22.23.5",
+  "baseReference": "public.ecr.aws/docker/library/node:22-bookworm-slim",
+  "baseDigest": "sha256:170fab707454b1350981adcdc2f536ec21f24d06d7f008e8d40064afeacb8a94",
+  "user": "65532:65532",
+  "entrypoint": [
+    "/usr/bin/tini",
+    "-g",
+    "--",
+    "/usr/local/sbin/plaza-sandbox-task"
+  ],
+  "layers": [
+    "sha256:606229031e76a82c486df00d2565c45a89bb848a4df0fb315d9c4c47b3682530",
+    "sha256:8f1ffe0922351af296205bb913d3c7e7a5026e3ef1544a86c3dfead5a2c718bf",
+    "sha256:f9d033038087595b1135e991f321c5e3df568e8d564de9b919d24d8dc1a1551d",
+    "sha256:7188c0df13412cf7f417235d4f1d9451997e32c56dc06c11e49eccb423757160",
+    "sha256:816aa737dfe5a742f211b6ebb4feb55b4718e1bb878f27f4ffd82c1d6e4aabc9",
+    "sha256:b4bb69e9e474123393e497e0aaa9761b13b6508c529e9d45b7e79970c13630c6",
+    "sha256:cd34395cc551921beaabebc4bb33de53dd1265d20ca4f7db5d2b401517bc8e4d",
+    "sha256:28678ec1bab68febfefd6d13f414ffdef9a7aa89af6b9c2ce83aab6caf023a49",
+    "sha256:79c7dea7e2b6d2bba1f58d69eb0c8e430129fe2e5d38b47dde56e94acedd0af6",
+    "sha256:b1929c2ac115b98490f2e724649a2e602da05ec2b24b04781af8b2bc8d90cd0e",
+    "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+    "sha256:516512d8d68a7c69148ed77fec7b4d825b21808324828606b314f7de3c70cabd",
+    "sha256:a8456de63e809e72363ff6f2a6213736be8c34a098051f176ea90676e5947c87",
+    "sha256:e43850006b45388f067b57c5a0d85e7fd8ce333d4a07297f3ae8b8f297115e2e",
+    "sha256:bcd89213b726202bee2ef9ce17f671e45f49e16460710ea4d150eb5f6a0e2f46",
+    "sha256:8be5c5f93ac86f87554ef49e26f720e848a82b3bf29565e1d61433a75b34b627",
+    "sha256:fe8e52444de72b0ac2bb9f836b8f4f26326fe5e7eb7503415e3e066e89bbce14",
+    "sha256:d2066bcc3c1ff175cc404a35f26ba8691257799d945b4ab0913d9842822c7882",
+    "sha256:e61eec809c8f9768b15421f9dc671c9329672f879639d3446ea79c05fd00c37a",
+    "sha256:f5486caaae82f5a8a128c621df788e730481e3d5fa92a779c3681d6a25eac37e",
+    "sha256:6ececa6995242855bfe04243c088805eb4e77ea5610e86ed1249132b201f3250",
+    "sha256:279f14269295c7575b25ae8be4d4fb64a6faf807bdbc59e8b9bc469c7953cded",
+    "sha256:5b30e5fdea78f3456d3580ac35e692b82ed6a32b081b6e4cbbe26ad0a629ea82"
+  ],
+  "profile": "skills",
+  "parent": {
+    "id": "sha256:10526a07c80db2a45c9baf795dff1c33d4ef8ac9ff62ebbf984963bdeca76704",
+    "layers": 20
+  },
+  "bundle": {
+    "sha256": "4747388a8f5db54ae5a7cba57b8b7321f0998aa0995c721a695eb61aa769d77a",
+    "files": 1044,
+    "skills": [
+      "industry-education-policy",
+      "training-program-design",
+      "wechat-report"
+    ]
+  }
+}
