@@ -3,7 +3,9 @@ import SiteHead from './components/SiteHead.vue'
 import SiteFoot from './components/SiteFoot.vue'
 import { toasts } from './composables/toast'
 import { useRoute } from 'vue-router'
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
+
+const SandboxTasks = defineAsyncComponent(() => import('./pages/SandboxTasksPage.vue'))
 
 const route = useRoute()
 const admin = computed(() => route.meta.admin === true)
@@ -173,7 +175,7 @@ const hideFoot = computed(() => admin.value || route.name === 'experience' || ro
   <main id="main" tabindex="-1">
     <RouterView v-slot="{ Component }">
       <Transition name="page" mode="out-in">
-        <component :is="Component" />
+        <component :is="route.name === 'experience' && route.query.sandbox === '1' ? SandboxTasks : Component" />
       </Transition>
     </RouterView>
     <noscript>
