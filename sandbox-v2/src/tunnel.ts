@@ -4,6 +4,11 @@
 import { type Socket } from 'node:net'
 import type { AttachedStreams } from './docker.ts'
 
+// 每一帧是中继输出的一块 TCP 数据，正常块远小于一 MiB。
+const MAX_FRAME_CHARS = 1024 * 1024
+const MAX_PEERS = 32
+const MAX_PENDING_BYTES = 1024 * 1024
+
 export interface TunnelStats {
   opened: number
   closed: number
@@ -15,6 +20,7 @@ interface Peer {
   socket: Socket | null
   /* 上游连上之前沙箱已经发来的数据 */
   pending: Buffer[]
+  pendingBytes: number
   /* 沙箱一侧已结束写入 */
   ended: boolean
 }
@@ -26,6 +32,7 @@ export class Tunnel {
   private readonly link: AttachedStreams
   private readonly connectUpstream: () => Promise<Socket>
   private readonly peers = new Map<number, Peer>()
+  private readonly blocked = new Set<Peer>()
   private buffer = ''
   private stopped = false
   private resolveReady: (port: number) => void = () => undefined
@@ -38,6 +45,8 @@ export class Tunnel {
       this.resolveReady = resolve
       this.rejectReady = reject
     })
+    // 允许调用方在中继就绪前直接 stop()；等待 ready 的调用方仍会收到失败。
+    void this.ready.catch(() => undefined)
     link.stdout.on('data', (chunk: Buffer) => this.ingest(chunk))
     link.stdout.on('end', () => {
       this.rejectReady(new Error('沙箱中继的输出流已结束'))
@@ -54,13 +63,16 @@ export class Tunnel {
   }
 
   private ingest(chunk: Buffer) {
+    if (this.stopped) return
     this.buffer += chunk.toString('utf8')
     let newline: number
     while ((newline = this.buffer.indexOf('\n')) >= 0) {
+      if (newline > MAX_FRAME_CHARS) return this.stop()
       const line = this.buffer.slice(0, newline)
       this.buffer = this.buffer.slice(newline + 1)
       if (line) void this.handle(line)
     }
+    if (this.buffer.length > MAX_FRAME_CHARS) this.stop()
   }
 
   private async handle(line: string) {
@@ -70,15 +82,20 @@ export class Tunnel {
     } catch {
       return
     }
+    if (!frame || typeof frame !== 'object') return
     if (frame.t === 'ready') {
       if (typeof frame.port === 'number') this.resolveReady(frame.port)
       return
     }
-    if (typeof frame.c !== 'number') return
+    if (typeof frame.c !== 'number' || !Number.isSafeInteger(frame.c) || frame.c < 1) return
     const id = frame.c
     if (frame.t === 'open') {
       if (this.stopped || this.peers.has(id)) return
-      const peer: Peer = { socket: null, pending: [], ended: false }
+      if (this.peers.size >= MAX_PEERS) {
+        this.send({ t: 'close', c: id })
+        return
+      }
+      const peer: Peer = { socket: null, pending: [], pendingBytes: 0, ended: false }
       this.peers.set(id, peer)
       this.stats.opened++
       await this.attach(id, peer)
@@ -89,20 +106,31 @@ export class Tunnel {
     if (frame.t === 'data' && typeof frame.b === 'string') {
       const data = Buffer.from(frame.b, 'base64')
       this.stats.bytesUp += data.length
-      if (peer.socket && !peer.ended) peer.socket.write(data)
-      /* 上游连上之前先暂存，条数设上限，避免无人读取时无界堆积 */
-      else if (!peer.socket && !peer.ended && peer.pending.length < 64) peer.pending.push(data)
+      if (!data.length || peer.ended || peer.socket?.destroyed) return
+      if (peer.socket) {
+        if (!peer.socket.write(data)) this.block(peer)
+      } else {
+        peer.pendingBytes += data.length
+        if (peer.pendingBytes > MAX_PENDING_BYTES) return this.finish(id, peer)
+        peer.pending.push(data)
+        if (peer.pendingBytes >= MAX_PENDING_BYTES / 4) this.block(peer)
+      }
       return
     }
     if (frame.t === 'close') {
       peer.ended = true
       if (peer.socket) peer.socket.end()
-      else {
-        /* 上游还没连上沙箱就断开了：连接不再需要 */
-        if (this.peers.delete(id)) this.stats.closed++
-        peer.pending.length = 0
-      }
+      else if (peer.pendingBytes === 0) this.finish(id, peer)
     }
+  }
+
+  private block(peer: Peer) {
+    this.blocked.add(peer)
+    this.link.stdout.pause()
+  }
+
+  private unblock(peer: Peer) {
+    if (this.blocked.delete(peer) && !this.blocked.size) this.link.stdout.resume()
   }
 
   private async attach(id: number, peer: Peer) {
@@ -110,7 +138,7 @@ export class Tunnel {
     try {
       socket = await this.connectUpstream()
     } catch {
-      if (this.peers.delete(id)) this.stats.closed++
+      this.finish(id, peer)
       return
     }
     if (this.peers.get(id) !== peer || this.stopped) {
@@ -128,6 +156,7 @@ export class Tunnel {
         void this.link.drained().then(() => socket.resume())
       }
     })
+    socket.on('drain', () => this.unblock(peer))
     socket.on('close', () => this.finish(id, peer))
     socket.on('error', () => this.finish(id, peer))
     // 握手后上游暂停读取，等本连接的响应处理器就绪再恢复。
@@ -136,11 +165,16 @@ export class Tunnel {
       if (socket.destroyed) break
       socket.write(data)
     }
+    peer.pendingBytes = 0
+    if (socket.writableNeedDrain) this.block(peer)
+    else this.unblock(peer)
     if (peer.ended) socket.end()
   }
 
   private finish(id: number, peer: Peer) {
-    if (this.peers.delete(id)) {
+    if (this.peers.get(id) === peer) {
+      this.peers.delete(id)
+      this.unblock(peer)
       this.stats.closed++
       this.send({ t: 'close', c: id })
     }
@@ -150,11 +184,16 @@ export class Tunnel {
   private dropAll() {
     for (const peer of this.peers.values()) peer.socket?.destroy()
     this.peers.clear()
+    this.blocked.clear()
+    this.link.stdout.resume()
   }
 
   /* 通知中继退出并关闭全部上游连接 */
   stop() {
+    if (this.stopped) return
     this.stopped = true
+    this.buffer = ''
+    this.rejectReady(new Error('沙箱中继已停止'))
     this.send({ t: 'stop' })
     this.dropAll()
   }

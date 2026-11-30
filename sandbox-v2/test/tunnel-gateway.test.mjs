@@ -112,3 +112,20 @@ test('被撤销的查询进程退出，过期的授权无法再次连接', { tim
     await rm(repository, { recursive: true, force: true })
   }
 })
+
+
+test('连接上限和未完整的超长帧会关闭对应中继，释放慢握手占用', async () => {
+  const stdout = new PassThrough()
+  const sent = []
+  const pending = Promise.withResolvers()
+  const tunnel = new Tunnel({ stdout, write: async data => { sent.push(JSON.parse(data)) } }, () => pending.promise)
+  for (let id = 1; id <= 33; id++) stdout.write(JSON.stringify({ t: 'open', c: id }) + '\n')
+  assert.equal(tunnel.active, 32)
+  assert.deepEqual(sent, [{ t: 'close', c: 33 }])
+  stdout.write(Buffer.alloc(1024 * 1024 + 1, 32))
+  assert.equal(tunnel.active, 0)
+  assert.deepEqual(sent.at(-1), { t: 'stop' })
+  await assert.rejects(tunnel.ready)
+  pending.reject(new Error('test finished'))
+  stdout.destroy()
+})
