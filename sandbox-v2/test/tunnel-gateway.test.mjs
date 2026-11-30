@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
 import { PassThrough } from 'node:stream'
+import { createServer } from 'node:http'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import { Gateway } from '../src/gateway.ts'
 import { Tunnel } from '../src/tunnel.ts'
@@ -36,5 +41,74 @@ test('回环中继在网关握手后取得完整的模型列表并关闭临时�
     tunnel.stop()
     stdout.destroy()
     await gateway.close()
+  }
+})
+
+
+async function post(gateway, grant, path, payload) {
+  const socket = await gateway.connect(grant)
+  const body = JSON.stringify(payload)
+  socket.on('error', () => {})
+  socket.resume()
+  socket.write(`POST ${path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
+  return socket
+}
+
+test('撤销一个任务中途的模型调用，同时保留其他任务的授权', { timeout: 5000 }, async () => {
+  const received = Promise.withResolvers()
+  const disconnected = Promise.withResolvers()
+  const upstream = createServer((_req, res) => {
+    res.once('close', () => disconnected.resolve())
+    received.resolve()
+  })
+  await new Promise(resolve => upstream.listen(0, '127.0.0.1', resolve))
+  const gateway = new Gateway({ model: { provider: 'test', modelId: 'fixture', upstream: 'http://127.0.0.1:' + upstream.address().port } })
+  try {
+    await gateway.listen()
+    const first = gateway.authorize('first')
+    const other = gateway.authorize('other')
+    const client = await post(gateway, first, '/v1/chat/completions', { model: 'fixture', messages: [] })
+    await received.promise
+    gateway.revoke('first')
+    await disconnected.promise
+    await assert.rejects(gateway.connect(first))
+    const stillAuthorized = await gateway.connect(other)
+    stillAuthorized.destroy()
+    client.destroy()
+  } finally {
+    upstream.closeAllConnections()
+    await gateway.close()
+    await new Promise(resolve => upstream.close(resolve))
+  }
+})
+
+test('被撤销的查询进程退出，过期的授权无法再次连接', { timeout: 5000 }, async () => {
+  const repository = await mkdtemp(join(tmpdir(), 'plaza-query-cancel-'))
+  const scripts = join(repository, 'scripts')
+  const talentRoot = join(repository, 'work')
+  const gateway = new Gateway({ repository, talentRoot, model: { provider: 'test', modelId: 'fixture', upstream: 'http://127.0.0.1:1' }, limits: { grantLifetimeMs: 1000 } })
+  try {
+    await mkdir(scripts)
+    await writeFile(join(scripts, 'talent-data-query.mjs'), "import {writeFileSync} from 'node:fs'; writeFileSync('pid',String(process.pid)); setInterval(()=>{},1000)")
+    await gateway.listen()
+    const grant = gateway.authorize('query-cancel')
+    const socket = await post(gateway, grant, '/talent/resolve', { args: ['--kind', 'industry', '--name', '人工智能'] })
+    let pid = 0
+    for (let attempt = 0; attempt < 75 && !pid; attempt++) {
+      pid = Number(await readFile(join(talentRoot, grant.runId, 'resolve-1/pid'), 'utf8').catch(() => ''))
+      if (!pid) await delay(10)
+    }
+    assert(pid > 0)
+    gateway.revoke(grant.runId)
+    await gateway.close()
+    assert.throws(() => process.kill(pid, 0), {code: 'ESRCH'})
+    socket.destroy()
+    await gateway.listen()
+    const expires = gateway.authorize('expires')
+    await delay(1100)
+    await assert.rejects(gateway.connect(expires))
+  } finally {
+    await gateway.close()
+    await rm(repository, { recursive: true, force: true })
   }
 })

@@ -6,6 +6,7 @@
    - 其余路径一律 404。审计只记状态、耗时与字节，不记密钥、请求头和 SQL。 */
 
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -18,6 +19,7 @@ import type { ReadableStream } from 'node:stream/web'
 import { SandboxError } from './errors.ts'
 
 export interface GatewayLimits {
+  grantLifetimeMs: number
   modelRequests: number
   modelRequestBytes: number
   /** 上游连续多久没有返回任何字节就中止这次调用 */
@@ -28,6 +30,7 @@ export interface GatewayLimits {
 }
 
 export const DEFAULT_GATEWAY_LIMITS: GatewayLimits = {
+  grantLifetimeMs: 25 * 60_000,
   modelRequests: 200,
   modelRequestBytes: 16 * 1024 * 1024,
   modelIdleMs: 180_000,
@@ -75,6 +78,8 @@ export interface GatewayOptions {
 }
 
 interface Grant {
+  cancellation: AbortController
+  expiry: NodeJS.Timeout
   token: string
   runId: string
   model: number
@@ -99,6 +104,8 @@ export class Gateway {
   private readonly grants = new Map<string, Grant>()
   /* 已通过握手的连接 → 令牌 */
   private readonly sockets = new Map<Socket, string>()
+  private readonly connections = new Set<Socket>()
+  private readonly requests = new Set<Promise<void>>()
   private readonly front: Server
   private readonly http: ReturnType<typeof createHttpServer>
   private port = 0
@@ -110,7 +117,9 @@ export class Gateway {
     this.ownsTalentRoot = !options.talentRoot
     this.talentRoot = options.talentRoot ?? mkdtempSync(join(tmpdir(), 'plaza-sandbox-gateway-'))
     this.http = createHttpServer((req, res) => {
-      void this.handle(req, res)
+      const request = this.handle(req, res).catch(() => res.destroy()).then(() => undefined)
+      this.requests.add(request)
+      void request.finally(() => this.requests.delete(request))
     })
     this.front = createServer({ allowHalfOpen: true }, (socket) => this.handshake(socket))
   }
@@ -129,13 +138,23 @@ export class Gateway {
 
   authorize(runId: string): GatewayGrant {
     const token = randomBytes(32).toString('hex')
-    this.grants.set(token, { token, runId, model: 0, talent: { resolve: 0, plan: 0, query: 0 } })
+    const expiry = setTimeout(() => this.revokeToken(token), this.limits.grantLifetimeMs)
+    expiry.unref()
+    this.grants.set(token, { token, runId, expiry, cancellation: new AbortController(), model: 0, talent: { resolve: 0, plan: 0, query: 0 } })
     return { token, runId }
   }
 
-  /* 吊销后该运行不能再建立新的连接；已建立的连接随沙箱销毁一起断开 */
+  private revokeToken(token: string): void {
+    const grant = this.grants.get(token)
+    if (!grant) return
+    this.grants.delete(token)
+    clearTimeout(grant.expiry)
+    grant.cancellation.abort()
+    for (const [socket, identity] of this.sockets) if (identity === token) socket.destroy()
+  }
+
   revoke(runId: string): void {
-    for (const [token, grant] of this.grants) if (grant.runId === runId) this.grants.delete(token)
+    for (const [token, grant] of this.grants) if (grant.runId === runId) this.revokeToken(token)
   }
 
   auditFor(runId: string): GatewayAuditEntry[] {
@@ -165,6 +184,7 @@ export class Gateway {
         resolve()
       }
       const onError = () => fail('无法连接宿主网关')
+      socket.once('close', () => reject(new SandboxError('START_FAILED', '网关握手连接已关闭')))
       socket.on('error', onError)
       socket.on('data', onData)
       socket.write(`AUTH ${grant.token}\n`)
@@ -173,7 +193,14 @@ export class Gateway {
   }
 
   private handshake(socket: Socket) {
-    socket.on('close', () => this.sockets.delete(socket))
+    this.connections.add(socket)
+    socket.on('error', () => socket.destroy())
+    const handshakeDeadline = setTimeout(() => socket.destroy(), 5000)
+    socket.on('close', () => {
+      clearTimeout(handshakeDeadline)
+      this.sockets.delete(socket)
+      this.connections.delete(socket)
+    })
     let seen = Buffer.alloc(0)
     const onData = (chunk: Buffer) => {
       seen = Buffer.concat([seen, chunk])
@@ -192,6 +219,7 @@ export class Gateway {
         socket.end('ERR\n')
         return
       }
+      clearTimeout(handshakeDeadline)
       this.sockets.set(socket, grant.token)
       socket.pause()
       socket.write('OK\n', () => {
@@ -259,6 +287,7 @@ export class Gateway {
     }
     grant.model++
     const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, grant.cancellation.signal])
     const idle = setTimeout(() => controller.abort(), this.limits.modelIdleMs)
     res.on('close', () => controller.abort())
     let responseBytes = 0
@@ -268,7 +297,7 @@ export class Gateway {
         headers: { 'content-type': 'application/json', accept: '*/*', ...this.model.headers },
         body,
         redirect: 'error',
-        signal: controller.signal,
+        signal,
       })
       // 上游的错误页可能回显请求内容，只把状态码交给沙箱
       if (!upstream.ok || !upstream.body) {
@@ -281,7 +310,7 @@ export class Gateway {
         idle.refresh()
         responseBytes += chunk.length
         if (res.destroyed) break
-        if (!res.write(chunk)) await new Promise<void>((resolve) => res.once('drain', resolve))
+        if (!res.write(chunk)) await once(res, 'drain', { signal })
       }
       res.end()
       this.log(context, upstream.status, responseBytes, detail)
@@ -315,7 +344,8 @@ export class Gateway {
     const run = join(this.talentRoot, grant.runId, `${command}-${grant.talent[command]}`)
     await mkdir(run, { recursive: true, mode: 0o700 })
     if (command !== 'resolve') await writeFile(join(run, 'request.json'), JSON.stringify(call.request))
-    const outcome = await runCli(join(this.repository, 'scripts', 'talent-data-query.mjs'), args, run, join(this.talentRoot, grant.runId, 'state'), talentTimeout(call.request))
+    const outcome = await runCli(join(this.repository, 'scripts', 'talent-data-query.mjs'), args, run, join(this.talentRoot, grant.runId, 'state'), talentTimeout(call.request), grant.cancellation.signal)
+    grant.cancellation.signal.throwIfAborted()
     const files = outcome.stdout ? await collectArtifacts(run) : []
     const artifactBytes = files.reduce((total, file) => total + Buffer.byteLength(file.data, 'base64'), 0)
     if (artifactBytes > MAX_ARTIFACT_BYTES) {
@@ -337,10 +367,11 @@ export class Gateway {
   }
 
   async close(): Promise<void> {
-    this.grants.clear()
-    for (const socket of this.sockets.keys()) socket.destroy()
+    for (const token of this.grants.keys()) this.revokeToken(token)
+    for (const socket of this.connections) socket.destroy()
     await new Promise<void>((resolve) => this.front.close(() => resolve()))
     this.http.close()
+    await Promise.allSettled(this.requests)
     if (this.ownsTalentRoot) await rm(this.talentRoot, { recursive: true, force: true })
   }
 }
@@ -382,9 +413,12 @@ function talentTimeout(request: unknown): number {
   return budget + 60_000
 }
 
-async function runCli(cli: string, args: string[], cwd: string, stateDir: string, timeoutMs: number) {
+async function runCli(cli: string, args: string[], cwd: string, stateDir: string, timeoutMs: number, signal: AbortSignal) {
+  signal.throwIfAborted()
   return new Promise<{ stdout: string; exitCode: number | null; timedOut?: boolean; spawnError?: boolean }>((resolve) => {
     const child = spawn(process.execPath, [cli, ...args], { cwd, env: { ...process.env, TALENT_QUERY_STATE_DIR: stateDir }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const abort = () => { child.kill('SIGKILL') }
+    signal.addEventListener('abort', abort, { once: true })
     const out: Buffer[] = []
     let bytes = 0
     let timedOut = false
@@ -405,6 +439,7 @@ async function runCli(cli: string, args: string[], cwd: string, stateDir: string
       resolve({ stdout: '', exitCode: null, spawnError: true })
     })
     child.once('close', (exitCode) => {
+      signal.removeEventListener('abort', abort)
       clearTimeout(timer)
       resolve({ stdout: bytes > MAX_STDOUT_BYTES ? '' : Buffer.concat(out).toString('utf8'), exitCode, ...(timedOut ? { timedOut: true } : {}) })
     })
