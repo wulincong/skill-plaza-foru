@@ -75,7 +75,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 127 | talent-data-query 1.4：受控 JD 原文抽样 description.samples 与单点脱敏 | 已实现（单测/真库 live/inspect/缓存/脱敏扫描通过；城市口径超时为既有现状） | [127-talent-jd-sampling.md](references/127-talent-jd-sampling.md) |
 | 128 | course-development：产教课程开发技能、T05 任务包消费与课程包硬校验 | 已实现（17 项单测/docs/vue-tsc/接口验证通过；真实 Pi 端到端待运行） | [128-course-development-skill.md](references/128-course-development-skill.md) |
 
-| 096 | 公众号报告直接图片交付、统一选图与渲染质检 | 首轮已实现；用户指出分析与图型不足，新规范见099 | [096-wechat-images-direct-delivery.md](references/096-wechat-images-direct-delivery.md) |
+| 096 | 公众号报告直接图片交付、统一选图与渲染质检 | 已实现，11-30 在 runsc 修正城市图轴标题后重建，16 页图片、网页和 ZIP 回读通过 | [096-wechat-images-direct-delivery.md](references/096-wechat-images-direct-delivery.md) |
 | 097 | 已验证报告成品库、公众号自然消息与草稿确认桥 | 已实现（真实草稿受IP白名单限制） | [097-report-library-and-wechat-drafts.md](references/097-report-library-and-wechat-drafts.md) |
 | 099 | 多维图片报告、总分总论证与官方参考资料 | 代码与真实Pi构建已验证；文案持续加强、用户待验收 | [099-multivariate-report-evidence-and-references.md](references/099-multivariate-report-evidence-and-references.md) |
 | 100 | 受信报告入口、Pi短批次工具、修订与完成判定 | Pi生成/修订与双入口复验通过；真实草稿受限 | [100-native-report-writing-and-trusted-runtime.md](references/100-native-report-writing-and-trusted-runtime.md) |

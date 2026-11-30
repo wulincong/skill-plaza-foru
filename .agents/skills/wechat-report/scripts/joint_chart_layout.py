@@ -28,10 +28,10 @@ def chart_js(cfg,el,theme):
     if kind=='city_combo':
         labels=[row[0] for row in data]
         salary_top=math.ceil(max([row[3] for row in data] or [1])*1.25*2)/2
-        opt.update(grid=[{'left':75,'right':35,'top':80,'height':280},{'left':75,'right':35,'top':470,'height':210}],
+        opt.update(grid=[{'left':108,'right':35,'top':80,'height':280},{'left':108,'right':35,'top':470,'height':210}],
             xAxis=[dict(axis,type='category',data=labels,gridIndex=0,axisLabel={'show':False}),dict(axis,type='category',data=labels,gridIndex=1)],
-            yAxis=[dict(axis,type='value',min=0,max=salary_top,name='薪酬中位数（K/月）',gridIndex=0,nameLocation='middle',nameGap=55,nameTextStyle={'fontSize':23},splitLine={'lineStyle':{'color':'#E5E7EB'}}),
-                   dict(axis,type='value',name='本科要求比例（%）',gridIndex=1,min=0,max=100,nameLocation='middle',nameGap=55,nameTextStyle={'fontSize':23},splitLine={'lineStyle':{'color':'#E5E7EB'}})],
+            yAxis=[dict(axis,type='value',min=0,max=salary_top,name='薪酬中位数（K/月）',gridIndex=0,nameLocation='middle',nameGap=78,nameTextStyle={'fontSize':23},splitLine={'lineStyle':{'color':'#E5E7EB'}}),
+                   dict(axis,type='value',name='本科要求比例（%）',gridIndex=1,min=0,max=100,nameLocation='middle',nameGap=78,nameTextStyle={'fontSize':23},splitLine={'lineStyle':{'color':'#E5E7EB'}})],
             series=[{'type':'bar','xAxisIndex':0,'yAxisIndex':0,'barMaxWidth':52,'data':[row[3] for row in data],
                      'itemStyle':{'color':primary,'borderRadius':[7,7,0,0]},'label':{'show':True,'position':'top','fontSize':22,'lineHeight':27,'color':text}},
                     {'type':'scatter','xAxisIndex':1,'yAxisIndex':1,'symbolSize':23,'data':[[i,row[4]] for i,row in enumerate(data)],
