@@ -14,6 +14,9 @@ const shape = (checks: Record<string, Check>): Check => (v, p) => {
 }
 const texts = (min: number, max: number) => list(str, min, max)
 const levels = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED']
+const levelAliases = new Map([
+  ['初级', 'BEGINNER'], ['中级', 'INTERMEDIATE'], ['高级', 'ADVANCED'],
+])
 const domains = ['tools', 'technical', 'quality', 'general', 'management']
 const groups = ['创新开拓', '基本素质', '人际互动', '团队管理', '学习能力', '抗压能力']
 const checkDraft = shape({
@@ -47,7 +50,7 @@ const checkDraft = shape({
 })
 
 export const draftInstructions = `
-只输出 JSON 对象，键必须精确符合如下结构（将类型占位替换为具体内容）：
+只输出 JSON 对象。不要输出工具调用、命令或解释。键必须精确符合如下结构（将类型占位替换为具体内容）：
 {
  educationRequirement, experienceRequ, trainingOrientation: 核心|拓展|观察, inclusionBasis: string[1~3],
  relatedCompanies: string[2~5], positionGroup, occupationName,
@@ -62,13 +65,18 @@ export const draftInstructions = `
  fitSettings: {overallTarget: 整数, evaluationRequirements, domains: {
  tools: {target: 整数, weight: 整数}, technical: 同结构, quality: 同结构, general: 同结构, management: 同结构}},
  abilities: [{name, description, category: KNOWLEDGE|PROFESSIONAL_SKILL|GENERAL_SKILL|QUALITY_ATTITUDE,
- targetLevel: BEGINNER|INTERMEDIATE|ADVANCED, levels: [{level, responsibilityComplexity, skillDepth,
- decisionAutonomy, assessmentCriteria, gradingBasis, knowledgeNames: string[1~6]}] (初中高各一)}] (4~6 项),
+ targetLevel: BEGINNER|INTERMEDIATE|ADVANCED, levels: [{level: BEGINNER|INTERMEDIATE|ADVANCED, responsibilityComplexity, skillDepth,
+ decisionAutonomy, assessmentCriteria, gradingBasis, knowledgeNames: string[1~6]}] (三个英文枚举各一)}] (4~6 项),
  requirementGroups: [{groupName, percentage: 整数}] (创新开拓、基本素质、人际互动、团队管理、学习能力、抗压能力各一)
 }
 未指定的值是非空字符串，分数和权重为 0~100 整数，五个 weight 合计 100。
 注意：abilities、requirementGroups 和 fitSettings 是三个同级顶层键。fitSettings 只包含 overallTarget、evaluationRequirements、domains 三个键。
 `
+
+function normalizeLevel(entry: any, key: 'targetLevel' | 'level') {
+  const canonical = levelAliases.get(entry?.[key])
+  if (canonical) entry[key] = canonical
+}
 
 export function parseDraft(response: string) {
   const draft = JSON.parse(response.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, '$1'))
@@ -80,6 +88,14 @@ export function parseDraft(response: string) {
       if (Object.hasOwn(settings, key) && !Object.hasOwn(draft, key)) {
         draft[key] = settings[key]
         delete settings[key]
+      }
+    }
+  }
+  if (Array.isArray(draft?.abilities)) {
+    for (const ability of draft.abilities) {
+      normalizeLevel(ability, 'targetLevel')
+      if (Array.isArray(ability?.levels)) {
+        for (const level of ability.levels) normalizeLevel(level, 'level')
       }
     }
   }
