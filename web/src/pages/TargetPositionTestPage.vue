@@ -7,8 +7,6 @@ const example = JSON.stringify({
   professionId: 1709,
   positionName: '设备维护与管理',
   targetPositionId: '102145344845906568',
-  requQuantity: 615,
-  salaryRange: '6500–11000 元/月',
 }, null, 2)
 const statusLabels = { queued: '排队中', running: '生成中', succeeded: '已完成', failed: '失败' }
 
