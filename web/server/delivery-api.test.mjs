@@ -15,6 +15,7 @@ const fixture = String.raw`#!/usr/bin/env node
 import {createInterface} from 'node:readline';
 import {mkdirSync,writeFileSync,readFileSync,existsSync,chmodSync} from 'node:fs';
 if(process.argv.includes('--version')) {console.log('delivery-test');process.exit(0)}
+if(process.env.TARGET_POSITION_API_KEYS) throw Error('target position credentials inherited by Pi');
 const [provider,id]=process.argv[process.argv.indexOf('--model')+1].split('/');
 let model={provider,id,contextWindow:1000};
 const stateFile='.pi-sessions/fixture.json';
@@ -89,6 +90,7 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     ...options, headers: { Cookie:cookie, 'Content-Type':'application/json', 'X-Plaza-Admin':'1' },
   })
   const cli = join(temp, 'pi.mjs'), store = join(temp, 'deliveries')
+  const targetKey = randomBytes(24).toString('hex')
   writeFileSync(cli, fixture, { mode: 0o755 })
   const probe = createServer()
   await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve))
@@ -100,7 +102,8 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
   t.after(stop)
   const start = async () => {
     child = spawn(process.execPath, [join(serverDir, 'index.ts')], {
-      cwd: dirname(serverDir), env: { ...process.env, ADMIN_STATE_DIR:stateDir, WEKNORA_API_KEY:'fixture-do-not-inherit', PORT: String(port), PI_MODEL: 'deepseek/deepseek-v4-pro', PI_CLI: cli, PI_SANDBOX_USER: '', PI_IDLE_MS: '1000', DELIVERY_PUBLIC_BASE_URL: base, DELIVERIES_DIR: store, TRACES_DIR: join(temp, 'traces') },
+      cwd: dirname(serverDir), env: { ...process.env, TARGET_POSITION_API_KEYS: JSON.stringify({ iai: targetKey }),
+        ADMIN_STATE_DIR:stateDir, WEKNORA_API_KEY:'fixture-do-not-inherit', PORT: String(port), PI_MODEL: 'deepseek/deepseek-v4-pro', PI_CLI: cli, PI_SANDBOX_USER: '', PI_IDLE_MS: '1000', DELIVERY_PUBLIC_BASE_URL: base, DELIVERIES_DIR: store, TRACES_DIR: join(temp, 'traces') },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.stdout.on('data', d => { logs += d }); child.stderr.on('data', d => { logs += d })
@@ -112,6 +115,14 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     throw new Error('server not ready: ' + logs)
   }
   await start()
+  await t.test('target position tasks require their own credentials', async () => {
+    const tasks = base + '/v1/target-position-generation/tasks'
+    assert.equal((await fetch(tasks, { method: 'POST' })).status, 401)
+    assert.equal((await fetch(tasks + '/00000000-0000-0000-0000-000000000000/result')).status, 401)
+    const invalid = await fetch(tasks, { method: 'POST', headers: { Authorization: 'Bearer ' + targetKey }, body: '{}' })
+    assert.equal(invalid.status, 400)
+    assert.equal((await invalid.json()).error, 'INVALID_INPUT')
+  })
   const login = await fetch(base + '/api/admin/login', {method:'POST', headers:{ 'Content-Type':'application/json','X-Plaza-Admin':'1' },
     body:JSON.stringify({username:'admin', password})})
   assert.equal(login.status,200)

@@ -24,6 +24,7 @@ const routes = [
   } },
   { path: '/docs/:slug?/:topic?', name: 'skillDocs', component: () => import('../pages/SkillDocsPage.vue'), meta: { nav: 'guide' } },
   { path: '/guide', redirect: '/docs/guide' },
+  { path: '/target-position-test', name: 'targetPositionTest', component: () => import('../pages/TargetPositionTestPage.vue'), meta: { title: '目标岗位接口测试' } },
   { path: '/unavailable', name: 'unavailable', component: MissingPage, meta: { title: '智能体暂不可用 · 产教融合智能体广场' } },
   { path: '/:pathMatch(.*)*', name: 'missing', component: MissingPage, meta: { title: '没有这个地址 · 产教融合智能体广场', nav: 'skills' } },
 ]
