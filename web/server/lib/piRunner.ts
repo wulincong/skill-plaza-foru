@@ -138,6 +138,7 @@ function sumUsage(prev?: UsageSummary, add?: UsageSummary): UsageSummary {
 const PI_IDLE_MS = Number(process.env.PI_IDLE_MS || 30 * 60_000)
 
 interface PiSessionOptions {
+  disableTools?: boolean
   skill?: string
   model?: PiModelRef
   thinking?: string
@@ -557,6 +558,7 @@ export class PiRunner extends AgentRunner {
          resolvePromptInput）；会话 AGENTS.md 由 workspaceDirFor 建目录时生成 */
       '--append-system-prompt', join(workspaceDir, 'AGENTS.md'),
     ]
+    if (opts.disableTools) args.push('--no-tools')
     if (opts.skill && INSTALLED_SKILLS.has(opts.skill)) args.push('--skill', skillDir(opts.skill))
     if (opts.skill === 'industry-education-report') {
       args.push('--skill', skillDir('talent-data-query'), '--skill', skillDir('chart-visualization'), '--skill', skillDir('report-rendering'))
@@ -583,7 +585,11 @@ export class PiRunner extends AgentRunner {
     this.wireChannel(channel)
     this.startSweeper()
     /* 就绪确认：pi 启动完成才会应答；spawn 失败（命令不存在等）在这里暴露 */
-    const state = await this.request({ type: 'get_state' }, sid)
+    const startupTimer = opts.disableTools ? setTimeout(() => this.disposeSession(sid), 30_000) : undefined
+    const state = await this.request({ type: 'get_state' }, sid).catch(error => {
+      this.disposeSession(sid)
+      throw error
+    }).finally(() => clearTimeout(startupTimer))
     const s = this.sessions.get(sid)
     if (s) {
       if (state?.sessionId) s.piSessionId = String(state.sessionId)

@@ -275,3 +275,7 @@ curl -N http://127.0.0.1:8767/api/chat \
 2. 需要附件时：`POST /api/upload`（可先不传 sessionId，从响应里拿）。
 3. `POST /api/chat`（带 `sessionId` 与 `attachments`），逐条处理 SSE：拼 `text` 增量、存 `session` 的 sessionId、等 `done`/`error`。
 4. career-guidance 场景：用 `done.reportUrl`（或直接 `GET /api/reports/{runId}`）取报告。
+
+## IAi 目标岗位模拟数据任务
+
+IAi 的后台调用使用独立的 `/v1/target-position-generation/tasks` 接口。请求提交后返回任务编号，调用方轮询状态并取得业务 JSON。详见 [IAi 对接接口文档](iai-target-position-api.md)。
