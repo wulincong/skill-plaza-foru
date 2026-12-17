@@ -13,7 +13,13 @@ export async function handleAdmin(
   store: AdminStore,
   send: Send,
   read: (req: IncomingMessage, limit: number) => Promise<Buffer>,
+  tasks: (req: IncomingMessage, res: ServerResponse, path: string, client: string) => Promise<void>,
   runs: (req: IncomingMessage, res: ServerResponse, seg: string[]) => Promise<void>,
+  courseTasks?: (req: IncomingMessage, res: ServerResponse, path: string, client: string) => Promise<void>,
+  standardTasks?: (req: IncomingMessage, res: ServerResponse, path: string, client: string) => Promise<void>,
+  mapTasks?: (req: IncomingMessage, res: ServerResponse, path: string, client: string) => Promise<void>,
+  packageTasks?: (req: IncomingMessage, res: ServerResponse, path: string, client: string) => Promise<void>,
+  graphTasks?: (req: IncomingMessage, res: ServerResponse, path: string, client: string) => Promise<void>,
 ) {
   try {
     const path = seg.slice(2).join('/')
@@ -64,6 +70,30 @@ export async function handleAdmin(
       return
     }
     if (!username) throw new InputError('请登录管理后台', 401)
+    if (seg[2] === 'course-graph-tasks' && graphTasks) {
+      await graphTasks(req,res,'/v1/course-association-graph-generation/tasks' + (seg.length > 3 ? '/' + seg.slice(3).join('/') : ''),'iai')
+      return
+    }
+    if (seg[2] === 'course-package-tasks' && packageTasks) {
+      await packageTasks(req,res,'/v1/course-package-generation/tasks' + (seg.length > 3 ? '/' + seg.slice(3).join('/') : ''),'iai')
+      return
+    }
+    if (seg[2] === 'course-map-tasks' && mapTasks) {
+      await mapTasks(req,res,'/v1/course-map-generation/tasks' + (seg.length > 3 ? '/' + seg.slice(3).join('/') : ''),'iai')
+      return
+    }
+    if (seg[2] === 'course-standards-tasks' && standardTasks) {
+      await standardTasks(req,res,'/v1/course-standards-generation/tasks' + (seg.length > 3 ? '/' + seg.slice(3).join('/') : ''),'iai')
+      return
+    }
+    if (seg[2] === 'course-overview-tasks' && courseTasks) {
+      await courseTasks(req,res,'/v1/course-overview-generation/tasks' + (seg.length > 3 ? '/' + seg.slice(3).join('/') : ''),'iai')
+      return
+    }
+    if (seg[2] === 'target-position-tasks') {
+      await tasks(req, res, '/v1/target-position-generation/tasks' + (seg.length > 3 ? '/' + seg.slice(3).join('/') : ''), 'iai')
+      return
+    }
     if (seg[2] === 'runs') {
       await runs(req, res, ['api', 'runs', ...seg.slice(3)])
       return

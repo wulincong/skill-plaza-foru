@@ -29,7 +29,7 @@ function sectionsContract(sections: readonly string[]): string {
 
 function reportFileProtocol(chartRule: string): string {
   return (
-    '报告文件协议：必须在当前会话 workspace 根目录写入 report.html。报告必须是完整 HTML 文档，包含 <!doctype html>、<html>、<head>、<body>，图表使用带 data-chart-skill 的内联 SVG；' +
+    '报告文件协议：必须在当前会话 workspace 根目录写入 report.html。报告必须是完整 HTML 文档，包含 <!doctype html>、<html>、<head>、<body>，图表使用带 data-chart-skill 的 Recharts 离线图块及数值表；' +
     chartRule +
     '。写入后只做最小的存在性/结构检查，不要再次读取 report.html 全文。最终回复只输出简短完成说明，例如“报告已生成，请点击查看。”；写入或校验失败时说明原因并明确报告未生成，不得伪造链接，不得复制 HTML、SVG、Markdown、JSON 或文件内容。'
   )
@@ -46,7 +46,7 @@ export const CAREER_GUIDANCE_REPORT_SECTIONS = [
 ] as const
 
 const CAREER_GUIDANCE_FILE_PROTOCOL = reportFileProtocol(
-  '中国目标地点按热点图规则生成 heatmap-chart，查询失败、超时或资源未注册时写明“热点图未评估”和原因，国外地点省略',
+  '中国目标地点按同口径城市查询生成原技能支持的排名图，不要求地图或 CH_CITY，查询失败时说明原因',
 )
 
 const CAREER_GUIDANCE_USER_REPORT_CONTRACT =
@@ -71,7 +71,7 @@ export const TECH_FORECAST_REPORT_SECTIONS = [
 ] as const
 
 const TECH_FORECAST_FILE_PROTOCOL = reportFileProtocol(
-  '技术成熟度必须按雷达图规范生成 radar-chart、技能演进路径必须按桑基图规范生成 sankey-chart，数据不足时写明“未评估”和原因，不绘制无数据的 SVG',
+  '读取 recharts-skill 原始入口与 standalone-html，按现有配方生成离线交互图，保留来源图注与数值表，不扩展旧图型；技能演进可用关联表表达，不要求桑基图',
 )
 
 const TECH_FORECAST_USER_REPORT_CONTRACT =
@@ -86,7 +86,7 @@ const TECH_FORECAST_USER_REPORT_CONTRACT =
   '仅当用户明确只需简短答疑而非正式报告时，直接交付所需内容，不强行展开七章。'
 
 const CAREER_GUIDANCE_FIRST_TURN_RULES =
-  '（先读取用户附件、Skill 参考资料和共享 chart-visualization Skill；涉及具体城市、岗位、实习/应届或学历结构时必须调用岗位库只读查询工具。' +
+  '（先读取用户附件、Skill 参考资料和共享 recharts-skill Skill；涉及具体城市、岗位、实习/应届或学历结构时必须调用岗位库只读查询工具。' +
   '报告必须写入当前 workspace/report.html。' +
   CAREER_GUIDANCE_USER_REPORT_CONTRACT +
   '岗位需求分析必须使用数据库结果并给出筛选口径、样本范围和内联 SVG 图表；数据不足时明确写未评估，不要编造。' +
@@ -96,12 +96,12 @@ const CAREER_GUIDANCE_FIRST_TURN_RULES =
   '不要读取 report.html 的完整内容，也不要把报告文件内容复制到最终回复。）'
 
 const TECH_FORECAST_FIRST_TURN_RULES =
-  '（先读取 Skill 参考资料（technology-snapshots、skill-evolution-map、major-mapping）和共享 chart-visualization Skill 的 radar-chart、sankey-chart 规范。' +
+  '（先读取 Skill 参考资料（technology-snapshots、skill-evolution-map、major-mapping）和共享 recharts-skill 入口与 standalone-html 离线集成规范。' +
   '按 technology-snapshots 的标准关键词表执行岗位库查询：每个技术领域至少覆盖新兴切片与传统对照切片两组（keywords 之间 AND、roleTerms 之间 OR），完成经验门槛、薪资区间、学历构成的横截面对比；涉及目标地区的新兴岗位名称、岗位热度排序或薪资区间时必须调用岗位库只读查询工具（title-top、salary-distribution 等），不能用通用行业常识替代；禁止用月度聚合计数充当需求趋势。' +
   '每个技术领域用会话提供的联网检索工具（node scripts/web-search.mjs --query 搜索、--fetch 抓取正文）至少检索一次最新动态，中英文查询词各一次，引用公开来源必须注明标题、网站与发布日期，关键结论两个独立来源印证。' +
   '报告必须写入当前 workspace/report.html。' +
   TECH_FORECAST_USER_REPORT_CONTRACT +
-  '技术成熟度分析必须给出雷达图与同数据评分表；技能演进必须给出桑基图并在图注写明流量口径与来源 <sup>[n]</sup>；新兴岗位预测、新兴技能预测与培训方向建议表不出现证据分级字样，预计薪资只给区间。' +
+  '技术成熟度分析必须给出雷达图与同数据评分表；技能演进使用适用的原始配方或关联表并在图注写明流量口径与来源 <sup>[n]</sup>；新兴岗位预测、新兴技能预测与培训方向建议表不出现证据分级字样，预计薪资只给区间。' +
   '第七章末尾必须以 h3"参考文献"输出编号列表，逐条列出正文 [n] 标记对应的来源（标题／网站或数据源／发布或快照日期／链接；库内快照写文件名），编号与正文标记严格一一对应，缺失或对不上视为报告未完成。' +
   '不要输出分析过程、提示词、工具调用、内部清单、模型/Agent/Skill 说明、Markdown、JSON、代码围栏或 report-meta。' +
   TECH_FORECAST_FILE_PROTOCOL +
@@ -195,8 +195,8 @@ export const SKILL_PROMPTS: Record<string, string> = {
     '涉及具体城市、岗位名称、实习/应届筛选或学历门槛占比时，必须调用会话提供的 MySQL 只读查询工具，不能用通用招聘常识替代；' +
     '涉及产业与薪酬数据优先读取技能内置文档并保留时间与地域口径；' +
     CAREER_GUIDANCE_FILE_PROTOCOL +
-    '量化数据和图表必须使用 HTML/CSS/内联 SVG 直接绘制，不能用 Markdown 表格冒充图表；' +
-    '每个图表必须按共享 chart-visualization Skill（.agents/skills/chart-visualization/references/）下对应的绘图规范输出，并在 figure 上标注 data-chart-skill；中国目标地点先查 `.agents/skills/chart-visualization/resources/regions/registry.json` 选择匹配 manifest，未注册省份标记未评估，再用同一岗位筛选口径调用 city-distribution（使用 province、limit=20），成功时必须输出 data-chart-skill="heatmap-chart"、data-chart-id="CH_CITY" 的无气泡热点图；只有同口径总量可得时才计算“其他”，否则明确标为未评估并说明。失败/超时/缺少边界时必须写“热点图未评估”及失败原因，国外目标地点省略，未知地点不猜测。',
+    '量化图表使用 recharts-skill 的离线交互方式，保留同数据内联 SVG 备用图与数值表，不能用 Markdown 表格冒充图表；' +
+    '读取 recharts-skill 原始入口与 standalone-html，按现有配方生成离线交互图；中国地区查询 city-distribution（province、limit=20），以城市排名图表达，不要求地图或 CH_CITY；图注保留范围、时期、来源和分母。',
   'resume-police':
     '你正在按 resume-police SKILL 工作。针对简历原句指出问题、解释筛选疑点并提供忠于事实的改稿；用户要求出题时，根据项目与岗位描述生成主问题、追问和评价要点。',
   'class-placement':

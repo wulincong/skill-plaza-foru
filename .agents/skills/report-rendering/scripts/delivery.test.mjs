@@ -10,7 +10,6 @@ import { checkReportWebEntry } from '../../../../web/server/lib/reportWeb.ts'
 import { publishDelivery } from '../../../../web/server/lib/delivery.ts'
 
 const embed = fileURLToPath(new URL('./embed_chart.py', import.meta.url))
-const figure = fileURLToPath(new URL('../../chart-visualization/scripts/figure.py', import.meta.url))
 
 test('a report embeds the verified shared chart and the published entry renders without a nested document', async t => {
   const root = await mkdtemp(join(tmpdir(), 'shared-report-chart-'))
@@ -27,11 +26,8 @@ test('a report embeds the verified shared chart and the published entry renders 
     datasets:{edu:groups.map(g => ({label:g.label,count:g.count}))},
     panels:[{kind:'barh',title:'学历要求',data:'edu',fields:{category:'label',value:'count'},x_label:'岗位记录数 (条)',y_label:'学历'}]}
   await writeFile(join(root,'spec.json'),JSON.stringify(spec))
-  success(figure,'render','spec.json','--out','chart')
-  success(figure,'render','spec.json','--out','new-parent/deep/chart')
-  const savedFigure=await readFile(join(root,'new-parent/deep/chart/figure.svg'))
-  assert.notEqual(run(figure,'render','spec.json','--out','new-parent/deep/chart').status,0)
-  assert.deepEqual(await readFile(join(root,'new-parent/deep/chart/figure.svg')),savedFigure)
+  await mkdir(join(root,'chart'))
+  await writeFile(join(root,'chart/figure.html'), '<figure data-chart-skill="recharts-skill" data-chart-id="EDU"><svg role="img" aria-label="学历要求"></svg><figcaption>学历要求，来源 D1，分母4条</figcaption><details><summary>数值</summary><table><tr><td>本科</td><td>3</td></tr><tr><td>大专</td><td>1</td></tr></table></details></figure>')
   const site = 'output/public/site', entry = join(site,'index.html')
   await mkdir(join(root,site),{recursive:true})
   manifest.web = [{name:'报告',directory:site,entry:'index.html'}]
@@ -61,7 +57,7 @@ test('a report embeds the verified shared chart and the published entry renders 
   const id = new URL(links.webLinks[0].url).pathname.split('/')[2]
   assert.ok((await readFile(join(root,'publications',id,'web/0/index.html'),'utf8')).includes(block))
   await writeFile(join(root,entry),template)
-  await writeFile(join(root,'chart/figure.svg'),'<svg/>')
+  await writeFile(join(root,'chart/figure.html'),'<figure>invalid</figure>')
   assert.notEqual(run(embed,'spec.json','chart',entry).status,0)
   assert.equal(await readFile(join(root,entry),'utf8'),template)
 })

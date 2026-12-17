@@ -193,7 +193,7 @@ category 取值：public-required（公共基础必修）、public-elective（�
 }
 ```
 
-- `kind` 取 chart-visualization [figure/1](../../chart-visualization/references/figure-spec.md) 可执行集：bar、barh、line、grouped-line、faceted-line、province-map、scatter、distribution、histogram、ecdf、paired、change-distribution、median-change、interval、matrix。雷达/桑基/堆叠柱等专题图当前不可执行出图，不进规划。
+- `kind` 取 recharts-skill 本业务内部数据规格 可执行集：bar、barh、line、grouped-line、faceted-line、province-map、scatter、distribution、histogram、ecdf、paired、change-distribution、median-change、interval、matrix。雷达/桑基/堆叠柱等专题图当前不可执行出图，不进规划。
 - `section` 是插图落点，必须精确等于正文章节标题（一～十二、附录A–D）。
 - `dataOrigin` 与 `dataRefs`：`query` 须绑定可解析 metricIds（按规划一次性把各图岗位数据取齐）；`corpus` 须绑定 corpus: 来源；`user` 须绑定用户材料来源；`program`（方案自带数据）**只开放两种 kind 且规格由 `program.py charts` 确定性生成**（不手写）：`matrix`=课程×能力域支撑矩阵（无支撑是已知取值 0 而非缺失；行标签课程全称、列标签能力域名去「能力域」后缀；未绑定课程在图注说明；>7 门课程分面板）、`grouped-line`=逐学期理论/实践学时占比。
 - **区间图（interval）须有 ≥2 个组的真实比较**：如薪酬按学历要求/经验要求/岗位群分组给 P25–P75——规划期就把分组分位列入一次取数清单；单组区间只重复一个中位数，成品校验（check_page）会拦下。
@@ -261,7 +261,7 @@ category 取值：public-required（公共基础必修）、public-elective（�
 | program.docx | 可编辑 Word 版（环境缺少依赖时跳过并在 validation.json 说明） |
 | program-files.json | 交付登记清单（name/path/sha256），供 register_delivery.py --files-from 使用 |
 
-`python3 <技能目录>/scripts/program.py charts program.json --work work` 为 dataOrigin=program 的规划图**确定性生成图稿规格**（work/F_<编号>.json，kind 仅 matrix/grouped-line；无支撑=0、全称标签、面板组织等规则在代码与单测里），随后统一用 chart-visualization render+verify 出图。`python3 <技能目录>/scripts/program.py page program.json --work work` 在图稿就绪后生成 `work/page-body.json`：正文各章块（依据链接内嵌）、附录 A/B 锚点条目、按规划章节插入的 figure 块。组装 page.json 时正文与附录直接用这组块，不要手工改写正文文字或锚点。
+`python3 <技能目录>/scripts/program.py charts program.json --work work` 为 dataOrigin=program 的规划图**确定性生成图稿规格**（work/F_<编号>.json，kind 仅 matrix/grouped-line；无支撑=0、全称标签、面板组织等规则在代码与单测里），随后统一用 recharts-skill 原始配方与离线 HTML 流程 出图。`python3 <技能目录>/scripts/program.py page program.json --work work` 在图稿就绪后生成 `work/page-body.json`：正文各章块（依据链接内嵌）、附录 A/B 锚点条目、按规划章节插入的 figure 块。组装 page.json 时正文与附录直接用这组块，不要手工改写正文文字或锚点。
 
 校验失败时 build 阻断并列出全部不达标项与原因；修数后重跑。正文、Word 与结构化三份内容同源，修订一律改 program.json 再重建，不手改产物。
 

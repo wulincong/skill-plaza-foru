@@ -217,7 +217,7 @@ DEPTH = {
     'corpusRefs': 3,             # 对标语料份数下限
 }
 
-# 图表规划（chartPlan）：先定图、再取数。kind 取 chart-visualization figure/1 可执行集
+# 图表规划（chartPlan）：先定图、再取数。kind 取 recharts-skill figure/1 可执行集
 # （figure_data.ROLES）；专题图（雷达/桑基/堆叠柱等）尚不可执行出图，不入选型。
 FIGURE_KINDS = {'bar', 'barh', 'line', 'grouped-line', 'faceted-line', 'province-map', 'scatter',
                 'distribution', 'histogram', 'ecdf', 'paired', 'change-distribution',
@@ -1296,7 +1296,7 @@ PROGRAM_CHART_BUILDERS = {'matrix': support_matrix_spec, 'grouped-line': semeste
 
 
 def charts(program_path, work=Path('work')):
-    """为 dataOrigin=program 的规划图确定性生成图稿规格（模型随后用 chart-visualization 渲染）；
+    """为 dataOrigin=program 的规划图确定性生成图稿规格（模型随后用 recharts-skill 渲染）；
     岗位查询数据的图仍由模型按规划出图。"""
     d = json.loads(Path(program_path).read_text(encoding='utf-8'))
     result = validate(d)
@@ -1323,7 +1323,7 @@ def charts(program_path, work=Path('work')):
         return 0
     for path in written:
         print(f'已生成 {path}')
-    print('再用 chart-visualization 逐张 render + verify 后组页')
+    print('再用 recharts-skill 逐张 render + verify 后组页')
     return 0
 
 
@@ -1464,7 +1464,7 @@ def page(program_path, work=Path('work')):
                if not (work / f"{e['id']}.json").is_file()
                or not (work / 'figures' / e['id'] / 'values.json').is_file()]
     if missing:
-        print(f'图稿未就绪，先按 chartPlan 用 chart-visualization 出图（render+verify）再组页：{"、".join(missing)}')
+        print(f'图稿未就绪，先按 chartPlan 用 recharts-skill 按原始配方出图并核对数据再组页：{"、".join(missing)}')
         return 1
     mismatched = []
     for e in d['chartPlan']:

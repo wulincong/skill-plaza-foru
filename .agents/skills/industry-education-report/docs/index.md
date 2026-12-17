@@ -12,11 +12,7 @@
 
 ## 报告会回答什么
 
-| 研判问题 | 可回查的依据 |
-| --- | --- |
-| 区域主要企业需要什么人才 | 企业的本地基地与产业链位置、头部和规上身份依据、招聘工作地与日期、岗位任务及高职学生可达性 |
-| 产业和技能发生了哪些变化 | 同口径的实际统计、项目建设或投产进展、企业使用场景、不同观测期的岗位原文和调研记录 |
-| 怎样调整人才培养方案 | 岗位群、任务和能力与培养规格、课程、实训、评价的对应表，及现行专业教学标准和校内条件 |
+人才数据库查询技能负责范围解析、受管查询、口径校验和可追溯工件。产教报告负责证据是否足够、业务判断、备选方案、建议和内容复核，并在取证前先写呈现计划，确定每个预期图表所需的数据形式和图型多样性下限。报告渲染技能负责完整映射成稿、页面与表格设计，按数据关系调用 recharts-skill 绘图、复验和嵌入，且不低于计划的下限。平台负责保存成品并返回真实访问入口。
 
 地方主管部门与企业原文用于核实企业、项目和用工情况。平台岗位库用于说明所查招聘样本的分布，并抽取可追溯的任务原文。用工计划与实际录用分别引用。报告注明调查渠道、企业覆盖和原始来源，区分已核事实、初步信号和条件性研判。访谈、问卷和现场观察以已有记录为依据，待开展的工作会列出对象、要核实的问题和用途。
 
@@ -30,6 +26,4 @@
 
 ## 设计依据
 
-- 借鉴 Yao Expert 的产业链研究与来源核对方法，用于明确区域产业边界、样本企业和可追溯的公开证据。[产业拆解方法](https://github.com/yaojingang/yao-open-skills/blob/5126d4b5500a2f7d447fbe453297507d200b042e/skills/yao-expert-skill/references/domain-expert-method.md) · [证据质量](https://github.com/yaojingang/yao-open-skills/blob/5126d4b5500a2f7d447fbe453297507d200b042e/skills/yao-expert-skill/references/research-and-source-quality.md)
-- 借鉴 Yao Business 的企业主体与经营场景核对、Yao Demand 的反证和 Yao Positioning 的来源适配与同源处理。[企业分析](https://github.com/yaojingang/yao-open-skills/blob/5126d4b5500a2f7d447fbe453297507d200b042e/skills/yao-business-skill/references/source-foundation.md) · [需求证据](https://github.com/yaojingang/yao-open-skills/blob/5126d4b5500a2f7d447fbe453297507d200b042e/skills/yao-demand-skill/references/evidence-policy.md) · [同源核验](https://github.com/yaojingang/yao-open-skills/blob/5126d4b5500a2f7d447fbe453297507d200b042e/skills/yao-positioning-skill/references/source-credibility-policy.md)
-- 对照教育部关于专业人才培养方案制订、实施与调研的指导意见、高职专科专业教学标准，以及国家统计局关于规模以上工业企业的口径说明。[培养方案指导意见](https://www.moe.gov.cn/srcsite/A07/moe_953/201906/t20190618_386287.html) · [专业教学标准](https://www.moe.gov.cn/s78/A07/zcs_ztzl/2017_zt06/17zt06_bznr/bznr_zyjyzyjxbz/) · [规上工业企业口径](https://www.stats.gov.cn/zt_18555/zthd/sjtjr/d12kfr/tjzsqzs/202302/t20230216_1908924.html)
+证据分级、关键缺证由用户选择、总分总论证及成品验收遵循本项目报告设计约定。统计口径以 talent-data-query 的实际结果为准，呈现设计沿用 report-rendering 的元素、主题与表格方法，绘图能力以 recharts-skill 最新入口为准。旧《产业人才需求观察报告》模板与 2026 年 9 月广东快照只用于历史回查；新报告统一采用完整决策结构。

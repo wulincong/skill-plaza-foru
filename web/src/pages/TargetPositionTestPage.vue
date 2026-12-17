@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
+import { useCopy } from '../composables/useCopy'
 
-const endpoint = '/v1/target-position-generation/tasks'
+const endpoint = '/api/admin/target-position-tasks'
 const example = JSON.stringify({
   majorName: '现代纺织技术',
   professionId: 1709,
@@ -11,11 +12,12 @@ const example = JSON.stringify({
 const statusLabels = { queued: '排队中', running: '生成中', succeeded: '已完成', failed: '失败' }
 
 type Task = { taskId: string; status: keyof typeof statusLabels; error?: string }
-const key = ref('')
 const body = ref(example)
 const taskId = ref('')
 const task = ref<Task>()
 const result = ref('')
+const resultEl = ref<HTMLElement | null>(null)
+const { copy } = useCopy()
 const error = ref('')
 const busy = ref(false)
 const response = ref('')
@@ -23,8 +25,6 @@ const controller = new AbortController()
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const statusLabel = computed(() => task.value ? statusLabels[task.value.status] : '尚未查询')
-const authReady = computed(() => Boolean(key.value.trim()))
-const networkHint = !window.isSecureContext
 
 function clearPoll() {
   clearTimeout(timer)
@@ -41,7 +41,7 @@ async function request(suffix = '', payload?: object): Promise<unknown> {
   const http = await fetch(endpoint + suffix, {
     method,
     headers: {
-      Authorization: 'Bearer ' + key.value.trim(),
+      'X-Plaza-Admin': '1',
       ...(payload ? { 'Content-Type': 'application/json' } : {}),
     },
     body: payload ? JSON.stringify(payload) : undefined,
@@ -53,7 +53,7 @@ async function request(suffix = '', payload?: object): Promise<unknown> {
   const data = await http.json().catch(() => null)
   if (!http.ok) {
     const code = typeof data?.error === 'string' ? ' · ' + data.error : ''
-    const hint = http.status === 401 ? '请核对 IAi API Key。'
+    const hint = http.status === 401 ? '登录已失效，请刷新页面重新登录。'
       : http.status === 404 ? '请确认任务编号和当前项目的代理地址。'
       : http.status === 503 ? '后端尚未启用 IAi 接口。' : ''
     throw Error('HTTP ' + http.status + code + ' ' + hint)
@@ -80,7 +80,7 @@ async function refresh(id: string) {
 }
 
 async function run(action: () => Promise<void>) {
-  if (busy.value || !authReady.value) return
+  if (busy.value) return
   clearPoll()
   error.value = ''
   busy.value = true
@@ -137,16 +137,14 @@ function download() {
     <div class="test-grid">
       <form class="panel" @submit.prevent="submit">
         <h2>提交任务</h2>
-        <label for="iai-key">IAi API Key</label>
-        <input id="iai-key" v-model="key" type="password" autocomplete="off" spellcheck="false" :readonly="busy" required placeholder="输入 iai 对应的密钥" @input="clearPoll" />
-        <p v-if="networkHint" class="field-hint">从公网访问时，请在 HTTPS 页面输入密钥。</p>
+        <p class="field-hint">已使用管理员登录授权，无需填写 API Key。</p>
 
         <div class="field-heading">
           <label for="iai-body">岗位 JSON</label>
           <button class="plain" type="button" @click="body = example">恢复示例</button>
         </div>
         <textarea id="iai-body" v-model="body" spellcheck="false" rows="11" required></textarea>
-        <button class="primary" type="submit" :disabled="!authReady || busy">提交任务</button>
+        <button class="primary" type="submit" :disabled="busy">提交任务</button>
       </form>
 
       <section class="panel" aria-labelledby="test-result">
@@ -158,15 +156,18 @@ function download() {
           <label for="iai-task">任务编号</label>
           <div class="field-heading">
             <input id="iai-task" v-model="taskId" placeholder="提交后自动填入" :readonly="busy" @input="clearPoll(); task = undefined; result = ''; response = ''; error = ''" />
-            <button type="submit" :disabled="!authReady || !taskId.trim() || busy">查询</button>
+            <button type="submit" :disabled="!taskId.trim() || busy">查询</button>
           </div>
         </form>
         <p v-if="error || task?.error" class="error" role="alert">{{ error || task?.error }}</p>
         <div class="field-heading">
           <span class="field-hint" aria-live="polite">{{ busy ? '正在请求…' : response }}</span>
-          <button v-if="result" class="plain" type="button" @click="download">下载 JSON</button>
+          <div v-if="result" class="result-actions">
+            <button class="plain" type="button" @click="copy(result, 'JSON 已复制', resultEl)">复制 JSON</button>
+            <button class="plain" type="button" @click="download">下载 JSON</button>
+          </div>
         </div>
-        <pre v-if="result" tabindex="0" aria-label="任务结果 JSON">{{ result }}</pre>
+        <pre v-if="result" ref="resultEl" tabindex="0" aria-label="任务结果 JSON">{{ result }}</pre>
         <p v-else class="empty">
           {{ task?.status === 'queued' || task?.status === 'running' ? '生成完成后，结果会自动显示在这里。' : '提交新任务，或输入已有任务编号。' }}
         </p>
@@ -176,7 +177,7 @@ function download() {
 </template>
 
 <style scoped>
-.test-page { max-width: 1120px; margin: 0 auto; padding: 56px 24px 72px; color: var(--ink-strong); }
+.test-page { max-width: 1120px; margin: 0 auto; padding: 0 0 32px; color: var(--ink-strong); }
 .page-heading { margin-bottom: 28px; }
 h1 { margin: 0 0 8px; font-size: clamp(30px, 4vw, 43px); letter-spacing: -.035em; }
 h2 { margin: 0; font-size: var(--fs-xl); letter-spacing: -.015em; }
@@ -184,6 +185,7 @@ h2 { margin: 0; font-size: var(--fs-xl); letter-spacing: -.015em; }
 .test-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .panel { display: grid; min-width: 0; gap: 12px; padding: 22px; border: 1px solid var(--line-hair); border-radius: var(--r-box); background: var(--surface-card); }
 .field-heading, .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
+.result-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .task-lookup { display: grid; gap: 8px; }
 label { color: var(--ink-body); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 input, textarea, pre { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid var(--line-edge); background: var(--surface-sunken); color: var(--ink-strong); }
@@ -203,7 +205,7 @@ button.plain { min-height: 36px; padding: 0 8px; border-color: transparent; colo
 .error { margin: 0; border-radius: 10px; padding: 10px; overflow-wrap: anywhere; }
 .empty { padding: 25px 10px; background: var(--surface-sunken); border-radius: 12px; text-align: center; }
 @media (max-width: 760px) {
-  .test-page { padding: 32px 16px 48px; }
+  .test-page { padding: 0 0 24px; }
   .test-grid { grid-template-columns: minmax(0, 1fr); }
   .panel { padding: 16px; }
 }

@@ -20,7 +20,19 @@ import { createServer } from 'node:http'
 import { createTaskApiProxy } from './lib/taskApiProxy.ts'
 import { homedir } from 'node:os'
 import { createTargetPositionTasks, generatePosition, taskPath } from './lib/targetPositionTasks.ts'
-import { chmodSync, mkdirSync, existsSync, readFileSync, readdirSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
+import {createCourseOverviewTasks,courseTaskPath} from './lib/courseOverviewTasks.ts'
+import {generateCourseOverview} from './lib/courseOverviewGeneration.ts'
+import {createCourseStandardsTasks,courseStandardsTaskPath} from './lib/courseStandardsTasks.ts'
+import {generateCourseStandards} from './lib/courseStandardsGeneration.ts'
+import {createCourseMapTasks,courseMapTaskPath} from './lib/courseMapTasks.ts'
+import {generateCourseMap} from './lib/courseMapGeneration.ts'
+import {createCoursePackageTasks,coursePackageTaskPath} from './lib/coursePackageTasks.ts'
+import {generateCoursePackage} from './lib/coursePackageGeneration.ts'
+import {createCourseGraphTasks,courseGraphTaskPath} from './lib/courseGraphTasks.ts'
+import {resolveGraphSnapshot} from './lib/courseGraphSnapshot.ts'
+import {buildCourseGraph} from './lib/courseGraphResult.ts'
+import {resolveOverviewSnapshot} from './lib/courseOverviewSnapshot.ts'
+import { chmodSync, mkdirSync, existsSync, readFileSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
 import { join, dirname, basename, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -163,7 +175,7 @@ function sandboxAgentsMd(skill?: string): string {
       `用 bash 执行白名单工具：\`node "${CAREER_MARKET_QUERY_TOOL}" --query <queryId> --params '<JSON>'\`。`,
       'Agent 只能选择 queryId 并填写普通查询的 city，或 city-distribution 的 province，以及 keywords、roleTerms、internship、timeoutMs；普通查询可填写 limit，city-distribution 的 limit 固定为 20，不得传原始 SQL。',
       '可用 queryId：cohort-summary、education-distribution、experience-distribution、salary-distribution、title-top、source-distribution、city-distribution。',
-      '中国目标地区的城市热点图先读取工作区 .agents/skills/chart-visualization/resources/regions/registry.json 选择已注册省份，再调用 city-distribution；固定筛选条件必须与城市岗位统计一致，未注册省份标记未评估，当前优先使用省内范围。',
+      '中国目标地区先以同口径 city-distribution 查询城市分布，按 recharts-skill 原始配方生成排名图，不要求地图边界。',
       `多个独立查询使用 \`node "${CAREER_MARKET_QUERY_TOOL}" --parallel '<JSON数组>'\`，工具内部最多并发 2 个查询；单查询默认 120 秒、最长 180 秒。工具会在批次开始时选择兼容的 MySQL 客户端并复用。`,
       '未迁移到共享查询的业务技能，涉及具体城市、岗位、实习/应届或学历门槛的问题优先调用兼容白名单；查询结果用于 report-meta 的 sources/metrics/charts，查询失败时把原因写入开发侧 gaps/risks。',
       '',
@@ -319,6 +331,49 @@ const targetPositionTasks = createTargetPositionTasks(
   }, readBody, sendJson,
 )
 
+const courseOverviewTasks = createCourseOverviewTasks(
+  join(process.env.ADMIN_STATE_DIR || join(homedir(), '.local/state/skill-plaza/admin'), 'course-overview-tasks.sqlite'),
+  async (input,id) => {
+    const workspace = workspaceDirFor('course-overview-' + id)
+    const {settings,keys,activeKey} = admin.config
+    return generateCourseOverview(input,workspace,runner,{model:defaultRoute(settings.defaultModel),thinking:settings.thinking,youcaiEndpoint:settings.youcaiEndpoint,deepseekKey:keys.find(key=>key.id===activeKey)?.secret})
+  },readBody,sendJson,
+)
+
+const courseStandardsTasks = createCourseStandardsTasks(
+  join(process.env.ADMIN_STATE_DIR || join(homedir(), '.local/state/skill-plaza/admin'), 'course-standards-tasks.sqlite'),
+  async (input,id) => {
+    const {settings,keys,activeKey} = admin.config
+    return generateCourseStandards(input,workspaceDirFor('course-standards-'+id),runner,id,{model:defaultRoute(settings.defaultModel),thinking:settings.thinking,youcaiEndpoint:settings.youcaiEndpoint,deepseekKey:keys.find(key=>key.id===activeKey)?.secret})
+  },
+  (input,client)=>resolveOverviewSnapshot(join(process.env.ADMIN_STATE_DIR || join(homedir(), '.local/state/skill-plaza/admin'), 'course-overview-tasks.sqlite'),input,client),
+  readBody,sendJson,
+)
+
+const courseMapTasks = createCourseMapTasks(
+  join(process.env.ADMIN_STATE_DIR || join(homedir(), '.local/state/skill-plaza/admin'), 'course-map-tasks.sqlite'),
+  async (input,id) => {
+    const {settings,keys,activeKey} = admin.config
+    return generateCourseMap(input,workspaceDirFor('course-map-'+id),runner,id,{model:defaultRoute(settings.defaultModel),thinking:settings.thinking,youcaiEndpoint:settings.youcaiEndpoint,deepseekKey:keys.find(key=>key.id===activeKey)?.secret})
+  },
+  (input,client)=>resolveOverviewSnapshot(join(process.env.ADMIN_STATE_DIR || join(homedir(), '.local/state/skill-plaza/admin'), 'course-overview-tasks.sqlite'),input,client),readBody,sendJson,
+)
+
+const coursePackageTasks = createCoursePackageTasks(
+  join(process.env.ADMIN_STATE_DIR || join(homedir(), '.local/state/skill-plaza/admin'), 'course-package-tasks.sqlite'),
+  async (input,id) => {
+    const {settings,keys,activeKey} = admin.config
+    return generateCoursePackage(input,workspaceDirFor('course-package-'+id),runner,id,{model:defaultRoute(settings.defaultModel),thinking:settings.thinking,youcaiEndpoint:settings.youcaiEndpoint,deepseekKey:keys.find(key=>key.id===activeKey)?.secret})
+  },
+  (input,client)=>resolveOverviewSnapshot(join(process.env.ADMIN_STATE_DIR || join(homedir(), '.local/state/skill-plaza/admin'), 'course-overview-tasks.sqlite'),input,client),readBody,sendJson,
+)
+
+const courseGraphTasks = createCourseGraphTasks(
+  join(process.env.ADMIN_STATE_DIR || join(homedir(), '.local/state/skill-plaza/admin'), 'course-graph-tasks.sqlite'),
+  async input => ({result:buildCourseGraph(input,input.overviewSnapshot),lookup:{packageTaskId:input.overviewSnapshot.taskId,packageContentHash:input.overviewSnapshot.contentHash,overviewTaskId:input.overviewSnapshot.overviewSnapshot.taskId,generationVersion:'course-graph/1',simulated:true}}),
+  (input,client)=>resolveGraphSnapshot(join(process.env.ADMIN_STATE_DIR || join(homedir(), '.local/state/skill-plaza/admin'), 'course-package-tasks.sqlite'),input,client),readBody,sendJson,
+)
+
 const server = createServer((req, res) => {
   if (taskApiProxy?.(req, res)) return
   if (req.url?.startsWith('/api/auth/')) {
@@ -330,6 +385,26 @@ const server = createServer((req, res) => {
   let path: string
   try { path = decodeURIComponent((req.url || '').split('?')[0]) }
   catch { sendJson(res, 400, { error: '无效的 URL。' }); return }
+  if (path === courseGraphTaskPath || path.startsWith(courseGraphTaskPath+'/')) {
+    void courseGraphTasks(req,res,path).catch(()=>sendJson(res,500,{error:'TASK_STORAGE_ERROR'}))
+    return
+  }
+  if (path === coursePackageTaskPath || path.startsWith(coursePackageTaskPath+'/')) {
+    void coursePackageTasks(req,res,path).catch(()=>sendJson(res,500,{error:'TASK_STORAGE_ERROR'}))
+    return
+  }
+  if (path === courseMapTaskPath || path.startsWith(courseMapTaskPath+'/')) {
+    void courseMapTasks(req,res,path).catch(()=>sendJson(res,500,{error:'TASK_STORAGE_ERROR'}))
+    return
+  }
+  if (path === courseStandardsTaskPath || path.startsWith(courseStandardsTaskPath+'/')) {
+    void courseStandardsTasks(req,res,path).catch(()=>sendJson(res,500,{error:'TASK_STORAGE_ERROR'}))
+    return
+  }
+  if (path === courseTaskPath || path.startsWith(courseTaskPath + '/')) {
+    void courseOverviewTasks(req,res,path).catch(()=>sendJson(res,500,{error:'TASK_STORAGE_ERROR'}))
+    return
+  }
   if (path === taskPath || path.startsWith(taskPath + '/')) {
     void targetPositionTasks(req, res, path).catch(() => sendJson(res, 500, { error: 'TASK_STORAGE_ERROR' }))
     return
@@ -337,7 +412,7 @@ const server = createServer((req, res) => {
   const seg = path.split('/').filter(Boolean) // 如 ['api','runs',runId,'file',kind]
   if (seg[0] === 'api' && seg[1] === 'admin') {
     if (!originAllowed(req.headers.origin)) { sendJson(res, 403, { error: '来源未获准访问' }); return }
-    void handleAdmin(req, res, seg, admin, sendJson, readBody, handleRunsApi)
+    void handleAdmin(req, res, seg, admin, sendJson, readBody, targetPositionTasks, handleRunsApi, courseOverviewTasks, courseStandardsTasks, courseMapTasks, coursePackageTasks, courseGraphTasks)
     return
   }
   if (req.method === 'GET' && path === '/api/health') {

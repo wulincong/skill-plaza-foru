@@ -15,7 +15,7 @@ export function provinceEntity(name) {
 const cityCodes=new Map()
 const standardCities=new Map()
 for(const province of ['guangdong','zhejiang']) {
-  const file=fileURLToPath(new URL(`../../.agents/skills/chart-visualization/resources/administrative-codes/${province}-city-codes.json`,import.meta.url))
+  const file=fileURLToPath(new URL(`../data/${province}-city-codes.json`,import.meta.url))
   try {
     const data=JSON.parse(readFileSync(file,'utf8'))
     for(const [name,code] of Object.entries(data.cityNameToCode)) cityCodes.set(`${data.scope.province}/${name}`,code)

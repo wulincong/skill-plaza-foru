@@ -1,0 +1,33 @@
+import {need} from './courseOverviewResult.ts'
+import {validateCoursePackage} from './coursePackageResult.ts'
+const round=(n:number)=>Math.round((n+Number.EPSILON)*10)/10
+const rate=(covered:number,total:number)=>total>0?round(covered/total*100):null
+export function parseCourseGraphInput(raw:any){
+ need(raw&&typeof raw==='object'&&!Array.isArray(raw),'INVALID_INPUT');const allowed=['orgId','majorId','professionId','professionName','professionGroupName','professions'];need(Object.keys(raw).every(k=>allowed.includes(k)),'unknown input field')
+ const id=(v:any)=>{if(Number.isSafeInteger(v)&&v>0)return String(v);need(typeof v==='string'&&v.length>0&&v.length<=128&&v.trim()===v&&!/[\u0000-\u001f]/.test(v),'scope id');return v}
+ const result:any={orgId:id(raw.orgId),majorId:id(raw.majorId),professionId:id(raw.professionId)}
+ if(raw.professionName!==undefined){need(typeof raw.professionName==='string'&&raw.professionName.trim()&&raw.professionName.length<=80,'professionName');result.professionName=raw.professionName.trim()}
+ if(raw.professions!==undefined){need(Array.isArray(raw.professions)&&raw.professions.length>0&&raw.professions.length<=12&&typeof raw.professionGroupName==='string'&&raw.professionGroupName.trim(),'profession group');result.professionGroupName=raw.professionGroupName.trim();result.professions=raw.professions.map((p:any)=>{need(p&&typeof p.professionName==='string'&&p.professionName.trim(),'member');return {professionId:id(p.professionId),professionName:p.professionName.trim()}});need(new Set(result.professions.map((p:any)=>p.professionId)).size===result.professions.length&&result.professions.some((p:any)=>p.professionId===result.professionId),'group scope profession')}
+ return result as {orgId:string;majorId:string;professionId:string;professionName?:string;professionGroupName?:string;professions?:{professionId:string;professionName:string}[]}
+}
+export function buildCourseGraph(input:ReturnType<typeof parseCourseGraphInput>,snapshot:any,now=new Date()){
+ const overview=snapshot.overviewSnapshot.result,associations=snapshot.result;validateCoursePackage(associations,overview)
+ const courses=overview.courses,jobs=overview.jobs,distribution={high:0,medium:0,low:0,unknown:0},relations:any[]=[]
+ for(const c of associations.courses){const linked=new Set(c.linkedAbilityIds);for(const jobId of c.jobIds){const abilities=c.abilities.filter((a:any)=>a.jobId===jobId),total=abilities.length,covered=abilities.filter((a:any)=>linked.has(a.id)).length,r=rate(covered,total),band=r===null?'unknown':r>=70?'high':r>=40?'medium':'low';distribution[band]++;relations.push({courseId:c.courseId,jobId,covered,total,rate:r,band,hasEvidence:total>0})}}
+ const known=relations.filter(r=>r.total>0),averageCoverage=known.length?round(known.reduce((n,r)=>n+r.rate,0)/known.length):null
+ const jobRanking=jobs.map((j:any)=>{const rs=relations.filter(r=>r.jobId===j.id),covered=rs.reduce((n,r)=>n+r.covered,0),total=rs.reduce((n,r)=>n+r.total,0);return {id:j.id,name:j.name,covered,total,rate:rate(covered,total)}}).sort((a:any,b:any)=>(b.rate??-1)-(a.rate??-1)||a.id.localeCompare(b.id))
+ const node=(id:string,name:string,kind:string,entityId:string)=>({id,name,kind,entityId})
+ const chord={nodes:[...courses.map((c:any)=>node('course:'+c.id,c.name,'course',c.id)),...jobs.map((j:any)=>node('job:'+j.id,j.name,'job',j.id))],links:relations.map(r=>({source:'course:'+r.courseId,target:'job:'+r.jobId,value:r.covered}))}
+ const industries=[...new Map<string,any>((snapshot.overviewSnapshot.lookup.industries??[]).map((i:any)=>[String(i.id),i])).values()];need(industries.length>0&&industries.length<=2&&industries.every(i=>i.id!==null&&i.id!==undefined&&String(i.id).length>0&&typeof i.name==='string'&&i.name.trim()),'GRAPH_INDUSTRY_SCOPE_UNSUPPORTED')
+ // No fabricated per-job industry attribution: use one scope aggregate when two source industries exist.
+ const industryId=industries.map(i=>String(i.id)).sort().join('+'),industryName=industries.map(i=>i.name).join('、'),majorName=input.professionGroupName??input.professionName??snapshot.input.professions.find((p:any)=>p.professionId===input.professionId)?.professionName??'专业课程体系'
+ const network={nodes:[node('major',majorName,'major',input.professionId),node('industry:'+industryId,industryName,'industry',industryId),...jobs.map((j:any)=>node('job:'+j.id,j.name,'job',j.id)),...courses.map((c:any)=>node('course:'+c.id,c.name,'course',c.id))],links:[{source:'major',target:'industry:'+industryId,value:1},...jobs.map((j:any)=>({source:'industry:'+industryId,target:'job:'+j.id,value:jobRanking.find((r:any)=>r.id===j.id)?.covered??1})),...relations.map(r=>({source:'job:'+r.jobId,target:'course:'+r.courseId,value:r.covered}))]}
+ const sankey={nodes:[node('chain:'+industryId,industryName,'chain',industryId),node('industry:'+industryId,industryName,'industry',industryId),...jobs.map((j:any)=>node('job:'+j.id,j.name,'job',j.id))],links:[{source:'chain:'+industryId,target:'industry:'+industryId,value:jobs.length},...jobs.map((j:any)=>({source:'industry:'+industryId,target:'job:'+j.id,value:1}))],pathCount:jobs.length,unmatchedRelationCount:distribution.unknown,unit:'个岗位'}
+ const warnings=['saved仅为模拟输出状态，不表示已写入IAi；snapshotFingerprint由保存方填写。','三图使用同批课程与岗位；桑基值按每岗位固定1计数，不表示需求人数或真实产业迁移。']
+ if(industries.length===2)warnings.push('两个来源产业合并为范围节点，未假造每个岗位的细分产业归属。')
+ const n=relations.length;if(n&&(!(distribution.high/n>=.4&&distribution.high/n<=.6)||!(distribution.medium/n>=.2&&distribution.medium/n<=.4)||!((distribution.low+distribution.unknown)/n>=.1&&(distribution.low+distribution.unknown)/n<=.3)))warnings.push(`覆盖分布实算为高${round(distribution.high/n*100)}%、中${round(distribution.medium/n*100)}%、低或未知${round((distribution.low+distribution.unknown)/n*100)}%，与约50/30/20的展示建议不同；未修改岗位课程包已确认关系凑比例。`)
+ need(Object.values(distribution).filter(n=>n>0).length>=2,'GRAPH_SINGLE_BAND_SOURCE')
+ const result={status:'saved',updatedAt:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'medium'}).format(now),data:{schemaVersion:1,scope:{orgId:input.orgId,majorId:input.majorId,professionId:input.professionId},sources:{sourceEnvironment:'智能体生成',publicationPolicy:'内部',associationMode:'能力映射'},chord,network,sankey,relations,warnings,statistics:{courseCount:courses.length,jobCount:jobs.length,relationCount:relations.length,averageCoverage,distribution,jobRanking}}}
+ for(const graph of [chord,network,sankey]){const ids=new Set(graph.nodes.map(n=>n.id));need(ids.size===graph.nodes.length,'graph duplicate node');need(graph.nodes.every(n=>n.name&&n.kind&&n.entityId!==null),'graph node');need(graph.links.every(l=>ids.has(l.source)&&ids.has(l.target)&&Number.isFinite(l.value)&&l.value>=0),'graph link')}
+ return result
+}

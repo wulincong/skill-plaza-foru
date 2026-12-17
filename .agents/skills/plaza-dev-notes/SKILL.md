@@ -31,11 +31,21 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 - **运行观察不入册**：单次会话的运行过程、产物细节（字节/图表清单/耗时分布）不作为独立记录；观察中发现的持久事实（工具坑、口径结论、schema 影响）以补注并入所属约定记录。运行产物以 traces/events 与报告文件为准（2026-10-19 重组确立，见 076）。
 - 设计定稿但未实现时标"设计定稿，待实现"；实现落地后**回填**实际 file:line 与实测数据，状态改"已实现"。
 - 状态变化优先更新原记录；被推翻的决策标"已废弃"并注明替代者。
-- 编号只增不改且**禁止重号**（下一号为 141；093/094 已被 2026-11-03 回退的两条记录占用过，勿复用）；同主题小记录可并入更早编号的记录并更新 slug，被并文件删除并在 076 的映射表登记。
+- 编号只增不改且**禁止重号**（下一号为 134；093/094 已被 2026-11-03 回退的两条记录占用过，勿复用）；同主题小记录可并入更早编号的记录并更新 slug，被并文件删除并在 076 的映射表登记。
 
 ## 记录索引
 
 ### 运行链路与开放接口
+
+[133 · 关联图谱三视图与统计](references/133-course-association-graph.md)：第五tab已实现，同包确定性统计；实际分布与建议不同则明确告警。
+
+[132 · 岗位课程包关联数据生成](references/132-course-package-generation.md)：第四tab已实现，同源能力/任务关系与模拟确认梯度，IAi保存联调待做。
+
+[131 · 课程地图学期编排数据接口](references/131-course-map-generation.md)：第三tab已实现，确定性求解学期约束，IAi保存联调待做。
+
+[130 · 课程标准管理数据生成](references/130-course-standard-generation.md)：第二tab已实现，复用课程概览快照，IAi课程同步待联调。
+
+[129 · 课程建设数据技能与课程概览接口](references/129-course-building-data-overview-api.md)：首tab已实现，单专业/群真实生成通过，IAi保存联调待做。
 
 | # | 主题 | 状态 | 文件 |
 |---|---|---|---|
@@ -88,6 +98,10 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 111 | 地区证据、融合摘要、章节建议与完整缓存 | 已实现（成品待用户验收） | [111-regional-report-editorial-and-sources.md](references/111-regional-report-editorial-and-sources.md) |
 
 ### 共享报告呈现
+
+[128 · Recharts 保持用户原始技能](references/128-original-recharts-skill-boundary.md)：已实现，禁止为兼容旧技能扩展新技能本体。
+
+统一绘图迁移见 [127 · 业务图表统一迁入 Recharts](references/127-unified-recharts-business-charts.md)（迁入兼容能力已撤销，以 128 为准）。
 
 | # | 主题 | 状态 | 文件 |
 |---|---|---|---|

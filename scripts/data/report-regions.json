@@ -1,6 +1,6 @@
 {
   "schema": "report-regions/1",
-  "source": "Installed chart-visualization administrative-codes; CTAmap v2.0, CC BY 4.0. Query engine remains authoritative for actual DB region resolution.",
+  "source": "Installed recharts-skill administrative-codes; CTAmap v2.0, CC BY 4.0. Query engine remains authoritative for actual DB region resolution.",
   "regions": [
     {
       "level": "province",

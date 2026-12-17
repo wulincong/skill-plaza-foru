@@ -7,7 +7,7 @@ export function checkReportWebEntry(file: string, metrics: Array<Record<string, 
   if (statSync(file).size > MAX_HTML_REPORT_BYTES) throw new Error('报告网页入口超过 8 MiB')
   const html = readFileSync(file, 'utf8')
   if (/<!--\s*chart:[\w-]+\s*-->/.test(html)) throw new Error('网页仍有绘图占位，请运行 embed_chart.py 嵌入已复验图稿')
-  const markup = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+  const markup = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, (_match, tag) => tag === 'script' ? '<script></script>' : '')
   if (/<(?:object|embed|iframe)\b/i.test(markup)) throw new Error('平台不显示嵌入文档，请用 embed_chart.py 将完整图块直接放入网页')
   const ids = new Set<string>()
   let assessedFigures = 0
@@ -35,6 +35,6 @@ export function checkReportWebEntry(file: string, metrics: Array<Record<string, 
   }
   const comparable = metrics.some(m => m.breakdown?.groups?.length >= 2) || [...groups.values()].some(n => n >= 2)
   if (comparable && !assessedFigures) {
-    throw new Error('报告含分布或同口径可比较数值，但网页没有统计图；请由 report-rendering 调用 chart-visualization 绘制、复验并嵌入完整图块后重新登记')
+    throw new Error('报告含分布或同口径可比较数值，但网页没有统计图；请由 report-rendering 调用 recharts-skill 绘制、复验并嵌入完整图块后重新登记')
   }
 }
