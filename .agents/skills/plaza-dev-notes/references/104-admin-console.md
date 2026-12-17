@@ -49,6 +49,12 @@ SQLite 利用现有 Node 运行时，在单服务进程下持久化设置和登�
 
 **验证**：前端生产构建和 78 项回归通过。隔离 HTTP/SSE 验收从第二个浏览器标识上传附件、回答第一个标识创建的问题，核对相同引擎会话，覆盖过期回复、运行中拒绝归档/删除、归档续写、匿名恢复、兼容 API 续聊、跨浏览器删除及后台下载鉴权。全新 Chrome 在桌面与 390px 窄屏可打开其他浏览器创建的历史，桌面验证了可用的输入框、发送与归档操作。无 clientSessionId 且无 Pi 工作区的旧记录也可按原分组续聊，Pi 收到原消息转录。
 
-## 当前副本默认模型 · 2026-11-19
+## 修订 · 目标岗位测试入口迁入后台（2026-12-17）
 
-用户要求默认DeepSeek Flash，已通过当前服务用户的AdminStore.save(settings)保留其他设置并持久化defaultModel=deepseek-flash。LAN/api/health确认defaultChatModel=deepseek-flash、model=deepseek-flash (deepseek · pi)。配置动态读取，无需重启，不打断任务；页面刷新后新对话采用新默认，用户显式选择及历史会话模型仍按原有规则保留。仅改当前副本服务账号的后台配置，不改wlc服务或模型凭据。
+**状态**：代码已实现，类型检查与生产构建通过；浏览器登录交互待验证。
+
+**动机与约定**：目标岗位接口测试归入管理员工作区。`web/src/admin/routes.ts:23` 注册 `/admin/target-position-test`，由 AdminShell 的登录状态控制页面挂载；`web/src/admin/AdminShell.vue:19` 增加“目标岗位测试”菜单。`web/src/router/index.ts:27` 将旧 hash 地址跳转到后台深链。测试组件继续复用，去掉额外页面留白以适配后台内容区。任务 API 仍沿用 IAi Bearer 鉴权，管理员登录不替代 API Key。
+
+**成本与取舍**：复用原组件而非复制后台版本，避免测试逻辑分叉；旧地址保留跳转，已有书签可继续使用。
+
+**验证与后续**：`cd web && npm run build`（Node 22.18.0）通过，`git diff --check` 通过。请求 192.168.10.7:4189 的后台深链返回 HTTP 502，部署可达性及登录后的页面操作仍待验证；此次仅改前端，未重启服务、未触发生成任务。

@@ -13,6 +13,7 @@ export async function handleAdmin(
   store: AdminStore,
   send: Send,
   read: (req: IncomingMessage, limit: number) => Promise<Buffer>,
+  tasks: (req: IncomingMessage, res: ServerResponse, path: string, client: string) => Promise<void>,
   runs: (req: IncomingMessage, res: ServerResponse, seg: string[]) => Promise<void>,
 ) {
   try {
@@ -64,6 +65,10 @@ export async function handleAdmin(
       return
     }
     if (!username) throw new InputError('请登录管理后台', 401)
+    if (seg[2] === 'target-position-tasks') {
+      await tasks(req, res, '/v1/target-position-generation/tasks' + (seg.length > 3 ? '/' + seg.slice(3).join('/') : ''), 'iai')
+      return
+    }
     if (seg[2] === 'runs') {
       await runs(req, res, ['api', 'runs', ...seg.slice(3)])
       return

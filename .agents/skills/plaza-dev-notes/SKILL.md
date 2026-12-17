@@ -89,6 +89,10 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 
 ### 共享报告呈现
 
+[128 · Recharts 保持用户原始技能](references/128-original-recharts-skill-boundary.md)：已实现，禁止为兼容旧技能扩展新技能本体。
+
+统一绘图迁移见 [127 · 业务图表统一迁入 Recharts](references/127-unified-recharts-business-charts.md)（迁入兼容能力已撤销，以 128 为准）。
+
 | # | 主题 | 状态 | 文件 |
 |---|---|---|---|
 | 135 | 网页逐块生成、作品批注与智能体定点修订 | 设计中。竞品与源码已核，交互样例已验，真实业务接入待实现 | [135-live-report-workspace.md](references/135-live-report-workspace.md) |

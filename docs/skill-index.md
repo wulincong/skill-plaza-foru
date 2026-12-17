@@ -29,7 +29,10 @@
 
 ## 开发与共享技能
 
-- [绘制可复核的统计图](../.agents/skills/chart-visualization/docs/index.md) （`chart-visualization`）
+- [智能分班使用指南](../.agents/skills/class-placement/docs/index.md) （`class-placement`）
+- [产教课程开发](../.agents/skills/course-development/docs/index.md) （`course-development`）
+- [排课智能体使用指南](../.agents/skills/course-scheduling/docs/index.md) （`course-scheduling`）
+- [智能课件生成](../.agents/skills/courseware-studio/docs/index.md) （`courseware-studio`）
 - [使用 FORU 门户页面设计参考](../.agents/skills/foru-web-ui/docs/index.md) （`foru-web-ui`）
 - [产教融合政策与广场文案](../.agents/skills/industry-education-policy/docs/index.md) （`industry-education-policy`）
 - [使用技能广场开发手记](../.agents/skills/plaza-dev-notes/docs/index.md) （`plaza-dev-notes`）

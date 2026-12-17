@@ -143,3 +143,12 @@ test('reads only the fixed workspace report and rejects a symlink escape', () =>
     rmSync(outside, { recursive: true, force: true })
   }
 })
+
+
+test('Recharts city map preserves CH_CITY validation', () => {
+  const html = '<figure data-chart-skill="recharts-skill" data-chart-kind="heatmap-chart" data-chart-id="CH_CITY"><svg role="img" aria-labelledby="t d"><title id="t">城市岗位分布</title><desc id="d">同口径数据</desc></svg><figcaption>来源：岗位库，2026-12</figcaption></figure>'
+  const result = validateHtmlReport(html)
+  assert.equal(result.heatmap.status, 'present')
+  assert.equal(result.pass, true)
+  assert.equal(validateHtmlReport(html.replace('CH_CITY', 'OTHER')).pass, false)
+})

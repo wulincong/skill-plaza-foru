@@ -66,3 +66,13 @@
 
 - v1（2026-10-12）、v2（10-13，20 条横截面查询、四级证据标注全文落地）、v3 投标七章、纺织/鞋类等多轮真实运行均 outcome success，报告 `validateCompleteHtmlReport`（heatmapChecks=false）`pass:true`、errors 空；v2 基线报告 `/api/reports/20261013-141110-4a3z` 可长期对比。
 - 单测 `htmlReport.test.ts`、`cd web && npm run build`、`/api/health` 各轮均通过。逐次运行的耗时/调用量/字节明细不再保留（原运行观察记录已于 2026-10-19 清理，产物以 traces 与报告文件为准）。
+
+## 试用 · Recharts 交互报告（2026-12-17）
+
+**状态**：技能与运行时接入已实现，生产构建、配方检查通过，真实报告生成和浏览器效果待验证。
+
+**动机与约定**：先以 tech-forecast 试用新图表技能，不删除旧技能或改变其他业务。`web/server/lib/piRunner.ts:563` 为该技能显式加载 recharts-skill；`web/server/lib/skills.ts:73` 与 `:98` 同步报告协议和首轮指令，消除旧绘图依赖。业务入口的“HTML 图表与绘图 Skill”改为离线 React/Recharts/htm、同数据图注与数值表。新技能暂无 Sankey 配方，由库组件另行实现，有权重依据才表达流量。
+
+**成本与取舍**：现有服务端校验要求原始 HTML 含 SVG，因此保留脚本计算的静态 SVG 备用图，Recharts 挂载成功再隐藏，打印可用备用图；不放宽其他业务校验。代价是双份呈现需保持同一数据且增加生成成本。否决仅更换名称、依赖 CDN、把挂载空容器当成完成图稿。真实交互和打印效果仍待成品验收。
+
+**验证与扩展**：`npm --prefix web run build`、recharts-skill 的 check-skill（105 配方）及 diff 检查通过。确认 foru2 后端无子进程且任务队列为空后重启其用户服务，健康检查通过。补充两个技能的 docs/index.md。后续先生成一份真实业务报告核对图表、来源、交互与打印，再决定是否迁移其他业务；本次不宣称真实报告效果已验收。

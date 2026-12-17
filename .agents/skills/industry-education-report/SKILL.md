@@ -9,6 +9,8 @@ description: 调研区域头部与规模以上企业的用人需求，分析行�
 
 岗位数量、薪酬等数据统计，交由 [talent-data-query](../talent-data-query/SKILL.md)。
 
+
+
 ## 执行流程
 
 各步的产物交给下一步。关键缺证时按第 4 步等待。

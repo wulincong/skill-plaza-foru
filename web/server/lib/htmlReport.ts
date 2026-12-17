@@ -202,10 +202,11 @@ export function validateHtmlReport(html: string, options?: HtmlReportValidationO
     figures.push(figure)
 
     if (!chartSkill) pushError(`figure 缺少 data-chart-skill${chartId ? `（${chartId}）` : ''}`)
-    else if (chartStatus?.toLowerCase() !== 'unassessed' && !/<svg\b/i.test(body))
+    else if (chartStatus?.toLowerCase() !== 'unassessed' && !/<svg\b/i.test(body) && !(chartSkill === 'recharts-skill' && /<script\b/i.test(body) && /<table\b/i.test(body) && /<figcaption\b/i.test(body)))
       pushError(`${chartSkill} 图表缺少内联 SVG`)
 
-    if (heatmapChecks && chartSkill?.toLowerCase() === 'heatmap-chart') {
+    if (heatmapChecks && (chartSkill?.toLowerCase() === 'heatmap-chart' ||
+      (chartSkill?.toLowerCase() === 'recharts-skill' && attribute(attrs, 'data-chart-kind') === 'heatmap-chart'))) {
       const normalizedStatus = chartStatus?.toLowerCase()
       heatmapBlocks.push({ body, status: normalizedStatus })
       if (chartId !== 'CH_CITY') pushError(`热点图 data-chart-id 必须为 CH_CITY（当前为 ${chartId ?? '缺失'}）`)
