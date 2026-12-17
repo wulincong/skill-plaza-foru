@@ -10,14 +10,14 @@
 
 ## 通过 API 接入
 
-从应用后端向平台发送 HTTP 请求。当前接口无需 API Key。使用 OpenAI 兼容客户端时，将 Base URL 设为 `http://biubiubiu.vip:18767/v1`，并在请求体中传入 `skill`。
+从应用后端向平台发送 HTTP 请求。当前接口无需 API Key。使用 OpenAI 兼容客户端时，将 Base URL 设为 `http://agents.foru-ai.com/v1`，并在请求体中传入 `skill`。
 
 ### 选择智能体
 
 通用问答使用 `general`。运行下面的命令，从返回的 `skills[].id` 读取智能体标识，例如就业指导的 `career-guidance`。
 
 ```bash
-curl http://biubiubiu.vip:18767/api/skills
+curl http://agents.foru-ai.com/api/skills
 ```
 
 ### 发送第一条消息
@@ -25,7 +25,7 @@ curl http://biubiubiu.vip:18767/api/skills
 把下面的命令复制到终端即可发起一次问答。调用其他智能体时，替换 `skill` 和问题。`messages` 的最后一条须是 `user` 消息，内容为非空文本。
 
 ```bash
-curl http://biubiubiu.vip:18767/v1/chat/completions \
+curl http://agents.foru-ai.com/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{
     "skill": "general",
@@ -38,7 +38,7 @@ curl http://biubiubiu.vip:18767/v1/chat/completions \
 
 ### 读取回答与交付文件
 
-默认返回 JSON，从 `choices[0].message.content` 读取回答。报告任务的正文可能为空，同时检查顶层的 `webLinks[].url`（打开网页）、`downloads[].url`（下载文件）和 `reportUrl`（报告地址）。相对地址以 `http://biubiubiu.vip:18767` 为基准解析。
+默认返回 JSON，从 `choices[0].message.content` 读取回答。报告任务的正文可能为空，同时检查顶层的 `webLinks[].url`（打开网页）、`downloads[].url`（下载文件）和 `reportUrl`（报告地址）。相对地址以 `http://agents.foru-ai.com` 为基准解析。
 
 ## 接入时的常见问题
 

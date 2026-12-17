@@ -1,6 +1,6 @@
 # 088 · 生成产物交付：网页分享与资源下载
 
-**状态**：已实现并在公网验证（2026-11-03）。仅保留网页分享与资源下载；原复杂资源中心方案已废弃，保留在 Git 历史。当前公开入口为 `http://biubiubiu.vip:14188`。
+**状态**：已实现并在公网验证（2026-11-03）。仅保留网页分享与资源下载；原复杂资源中心方案已废弃，保留在 Git 历史。当前公开入口为 `http://agents.foru-ai.com`。
 
 低权 Linux 打包权限、不可读清单不得静默成功、服务重启跨引擎历史合并的后续修复见 [089](089-conversation-restart-and-delivery-permissions.md)。首轮同用户测试未覆盖该权限边界，现已以真实 plaza-sandbox 打包与公网恢复验证补齐。
 
@@ -54,7 +54,7 @@ deliveries/<deliveryId>/
 
 这是原方案中“等效隔离静态入口”的具体实现；否决另开内容端口作为首期前置条件，因为现有入口即可满足用户的简单分享需求。浏览器实测覆盖正常脚本/图片/CSS/JSON、存储拒绝和 API 请求拒绝，不把 CSP 当成身份鉴权。
 
-`DELIVERY_PUBLIC_BASE_URL` 为接口返回和记录中使用的完整 HTTP(S) origin。未配置时采用通过入口校验的请求 Origin，非浏览器回退 Host。HTTPS 代理部署应显式配置该值。当前 `.env` 的接口交付地址为 `http://biubiubiu.vip:14188`，`PLAZA_ALLOWED_ORIGINS` 登记了域名和 IP 入口。`web/vite.config.ts:9` 将 `/p/` 和 `/api/` 转给 Node 并保留公网 Host，生产反向代理需要同样保留 Host 和这两个路由。当前公网实测为 HTTP。
+`DELIVERY_PUBLIC_BASE_URL` 为接口返回和记录中使用的完整 HTTP(S) origin。未配置时采用通过入口校验的请求 Origin，非浏览器回退 Host。HTTPS 代理部署应显式配置该值。当前 `.env` 的接口交付地址为 `http://agents.foru-ai.com`，`PLAZA_ALLOWED_ORIGINS` 登记了域名和 IP 入口。`web/vite.config.ts:17` 将 `/p/` 和 `/api/` 转给 Node 并保留公网 Host，生产反向代理需要同样保留 Host 和这两个路由。当前公网实测为 HTTP。
 
 分享按“持链接可访问”，不新增账号/授权表；随机 ID 不代表鉴权。不要将私密材料列入公开清单。
 
@@ -64,8 +64,8 @@ deliveries/<deliveryId>/
 
 ~~~json
 {
-  "webLinks": [{"name":"人才需求报告","url":"http://biubiubiu.vip:14188/p/<deliveryId>/0/"}],
-  "downloads": [{"name":"整套报告","url":"http://biubiubiu.vip:14188/api/deliveries/<deliveryId>/files/0"}]
+  "webLinks": [{"name":"人才需求报告","url":"http://agents.foru-ai.com/p/<deliveryId>/0/"}],
+  "downloads": [{"name":"整套报告","url":"http://agents.foru-ai.com/api/deliveries/<deliveryId>/files/0"}]
 }
 ~~~
 
@@ -118,3 +118,17 @@ python3 /home/wlc/.codex/skills/.system/skill-creator/scripts/quick_validate.py 
 后续只按实际需求增加维护清理/撤销入口或调整容量，不预建复杂管理。部署迁移时需连同 deliveries 目录和公开 origin 配置迁移；仅搬 Git 仓库不能恢复已生成文件。
 
 2026-11-10：用户明确多用户沙箱下网页链接长期有效的需求，持久执行、独立发布存储、保留/撤销和可选版本别名的设计见 [120](120-persistent-execution-and-stable-publications.md)。当前实现仍为每次交付新 ID 的静态副本；未完成独立托管、多用户权限或版本路由改造。
+
+
+## 2026-12-17 公网域名与旧交付
+
+**状态与动机**　已上线。只改网页入口会漏掉报告内嵌的教材、API 返回的交付地址和公众号成品缓存。域名由 `web/shared/publicOrigins.json:1` 记录，`current` 是公开入口，`retired` 仅识别历史数据。当前入口与反向代理见 [057](057-public-origin-allowlist.md)。
+
+- 新交付继续使用 `web/server/lib/delivery.ts:103` 和 `web/server/lib/weknora.ts:46` 的部署配置。旧部署配置兼容见 `web/server/lib/env.ts:14`。
+- 历史会话列表、详情、打断回执和续聊在 `web/server/index.ts:610、616、565、1322` 对读取的 `webLinks[].url`、`downloads[].url` 转换完整旧来源，保留资源标识、路径、查询和片段。归档和删除仍使用原始索引。
+- `web/server/lib/delivery.ts:16、27、290` 在默认托管网页响应中流式转换旧来源的 href、src，跨块保留可能拆开的属性。响应长度可能变化，HTML 不再发送原文件字节数。附件、只读证据、原文、静态文件和 CSP 保持原样。共享渲染示例与文档链接同步更新。
+- `scripts/report_library.py:75、301、325` 对旧报告、下载、卡片和封面转换地址。描述查询和质量确认接受同版的前后两个来源，其他路径或第三方来源仍不匹配。`scripts/report_drafts.py:73` 在组装新草稿时转换原文链接。
+
+**成本与取舍**　托管 HTML 增加一次线性扫描，换取无需覆写历史文件、索引或 SQLite。没有设置旧域名跳转。站外已复制的旧链接需要从新站重新取得，已发出的消息和草稿未改动。后续迁移时核对来源映射、部署配置、白名单、指南与示例，并保留所有仍有存量引用的旧来源。
+
+**核验**　历史索引 317 条记录覆盖 11 个智能体，673 个不同资源地址逐项核对新来源和路径，本机 HEAD 跟随跳转均为 200。11 个存量网页经公网读取，除旧来源替换外逐字节一致。239 份公众号成品公开字段已逐份核对，抽查卡片和封面均为 200。两份 verification.json 仅留存当时核验数据。教材见 [125](125-student-learning-and-course-material-links.md)。Node 50 项、Python 66 项通过，文档索引检查、Vue 类型检查和生产构建通过。公网实测不包含微信发稿、存草稿或重新生成全部智能体报告。

@@ -69,7 +69,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 137 | 单机任务库、内部任务 API 与常驻 Worker | 第三步已实现，28 项队列实机检查通过。后续本机暂停续跑的约定见 138，验收证据见 129 第四步 | [137-sandbox-task-queue-api-worker.md](references/137-sandbox-task-queue-api-worker.md) |
 | 138 | 沙箱任务的安全点暂停、检查点与续跑 | 已实现，单测 105 项与暂停续跑入口 23 项实机通过；此前两轮因模型输出波动未通过并已修正，备份恢复与意外退出见 129 | [138-sandbox-task-pause-resume.md](references/138-sandbox-task-pause-resume.md) |
 | 139 | 共享沙箱与声明式智能体加载 | 同镜像通过公众号、T03 匿名底稿修订与只读政策技能；含受权数据、停续与成品证据 | [139-sandbox-skill-runtime.md](references/139-sandbox-skill-runtime.md) |
-| 088 | 产物交付：网页分享与资源下载，轻量双通道 | 已实现（双通道/97项回归/公网网页与下载通过） | [088-artifact-presentation-and-web-hosting.md](references/088-artifact-presentation-and-web-hosting.md) |
+| 088 | 产物交付：网页分享与资源下载，轻量双通道 | 已实现，12-17 统一公网域名，历史交付、教材与公众号缓存已核验 | [088-artifact-presentation-and-web-hosting.md](references/088-artifact-presentation-and-web-hosting.md) |
 | 089 | 服务重启后的对话恢复与低权产物交接 | 已实现（公网历史/下载恢复、低权打包与Pi持久恢复验证通过） | [089-conversation-restart-and-delivery-permissions.md](references/089-conversation-restart-and-delivery-permissions.md) |
 | 079 | doc-translate：PDF 翻译/交付、专用表单、附件会话绑定、真实失败呈现与工件更新校验 | 已实现（真实浏览器全链路/低权 XeLaTeX/下载/历史恢复/21 项回归通过；长文档待验证） | [079-doc-translate-skill.md](references/079-doc-translate-skill.md) |
 | 081 | doc-translate 原图保留：位图素材清单、原 PDF 矢量裁切引用、图注翻译 | 已实现（4 项素材回归/构建/真实 Pi 图文翻译与下载通过） | [081-doc-translate-original-figures.md](references/081-doc-translate-original-figures.md) |
@@ -79,7 +79,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 126 | 岗位智能匹配、真实字典与100候选20推荐 | 已实现，真实低权报告与浏览器已验；全量模型质量待验 | [126-job-matching-and-verified-recruitment-api.md](references/126-job-matching-and-verified-recruitment-api.md) |
 | 127 | 真实JD反推能力与岗位胜任力初评 | 已实现，真实低权Flash报告与浏览器已验；多JD质量待验 | [127-jd-based-competency-assessment.md](references/127-jd-based-competency-assessment.md) |
 | 128 | 胜任力测评数据库画像优先（已撤回） | 已废弃，按用户要求恢复127的JD唯一流程 | [128-competency-database-profile-priority.md](references/128-competency-database-profile-priority.md) |
-| 125 | 学生个性化学习规划、课程包匹配与教材授权入口 | 当前工作区实现与真实模型/浏览器已验，生产低权待部署 | [125-student-learning-and-course-material-links.md](references/125-student-learning-and-course-material-links.md) |
+| 125 | 学生个性化学习规划、课程包匹配与教材授权入口 | 已实现，新域名下已核验存量计划的教材预览与下载 | [125-student-learning-and-course-material-links.md](references/125-student-learning-and-course-material-links.md) |
 | 108 | AI 面试练习：岗位命题、逐题追问、原话复盘与同题重练 | 已实现（广场与兼容 API 多轮验证） | [108-ai-interview-practice.md](references/108-ai-interview-practice.md) |
 | 122 | teaching-diagnosis：学勤教学诊断技能、csv/xlsx 附件通道与伴生挂载表 | 已实现（单测/构建/接口冒烟通过；Pi 端到端探针见记录） | [122-teaching-diagnosis-skill.md](references/122-teaching-diagnosis-skill.md) |
 | 123 | class-placement：智能分班技能、确定性求解器与审计留痕 | 已实现（脚本回归/全量测试通过；真实 Pi 端到端见记录） | [123-class-placement-skill.md](references/123-class-placement-skill.md) |
@@ -201,6 +201,6 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 132 | 优才知路与智能体广场的统一平台登录 | 登录已接入，11-30 按当前测试应用复跑模拟回归通过。任务归属待实现，双向免登待联调 | [132-unified-account-cas-sso.md](references/132-unified-account-cas-sso.md) |
 | 133 | 智能体广场设计用产教融合政策、双高原文与文案术语 | 已实现，正文与附件、内部收录和文案试用已核验 | [133-policy-language-design-reference.md](references/133-policy-language-design-reference.md) |
 | 048 | 广场技能列表动态化：/api/skills 与幽灵卡移除 | 已实现（API 实测 6 技能；浏览器页面回归待用户） | [048-plaza-skill-list-dynamic.md](references/048-plaza-skill-list-dynamic.md) |
-| 057 | 公网入口 origin 白名单 PLAZA_ALLOWED_ORIGINS | 已实现（curl 四场景验证；公网浏览器回归待确认） | [057-public-origin-allowlist.md](references/057-public-origin-allowlist.md) |
+| 057 | 公网入口 origin 白名单 PLAZA_ALLOWED_ORIGINS | 已实现，12-17 已验证新域名、来源限制与同源 API 代理 | [057-public-origin-allowlist.md](references/057-public-origin-allowlist.md) |
 | 076 | 开发手记重组：清除运行观察、合并同主题、分区索引（删并映射表） | 已实现 | [076-dev-notes-reorg.md](references/076-dev-notes-reorg.md) |
 | 101 | 文档中心、技能指南编写与收录、左侧目录与右侧本页章节 | 已实现（内部指南隔离、缺首页兼容、章节导航、复制与连续阅读已验证） | [101-skill-documentation.md](references/101-skill-documentation.md) |

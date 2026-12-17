@@ -83,7 +83,7 @@ import type { ExecutionStep } from '../shared/execution.ts'
 import { projectQuestion, projectIndustryReply, QUESTION_INSTRUCTION } from './lib/chatQuestion.ts'
 import type { ChatQuestion } from '../shared/chatQuestion.ts'
 import { deriveSessionConversation } from './lib/conversation.ts'
-import { deliveryBaseUrl, deliveryFingerprint, handleDelivery, publishDelivery, publishLegacyDelivery, readDeliveryManifest, type DeliveryLinks } from './lib/delivery.ts'
+import { currentDeliveryLinks, deliveryBaseUrl, deliveryFingerprint, handleDelivery, publishDelivery, publishLegacyDelivery, readDeliveryManifest, type DeliveryLinks } from './lib/delivery.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -562,7 +562,7 @@ async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string)
       sendJson(res, 202, { state: 'settling' })
       return
     }
-    const runs = readIndex().filter(run => (run.clientSessionId || run.runId) === sessionId)
+    const runs = readIndex().filter(run => (run.clientSessionId || run.runId) === sessionId).map(currentDeliveryLinks)
     const last = runs.at(-1)
     const latest = publicHistory && last ? conversationItem(last) : last
     const retryId = createHash('sha256').update(requestId).digest('hex').slice(0, 32)
@@ -607,13 +607,13 @@ async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string)
       .filter(r => !search || [r.promptDigest, r.taskTitle, r.runId].some(v => v?.toLowerCase().includes(search)))
       .filter(r => (!skill || r.skill === skill) && (!outcome || r.outcome === outcome))
       .filter(r => archivedOnly ? Boolean(r.archived) : !r.archived)
-    const page = runs.slice(offset, offset + limit)
+    const page = runs.slice(offset, offset + limit).map(currentDeliveryLinks)
     sendJson(res, 200, { runs: publicHistory ? page.map(conversationItem) : page, total: runs.length })
     return
   }
 
   const runId = seg[2]
-  const records = readIndex()
+  const records = readIndex().map(currentDeliveryLinks)
   const record = records.find(r => r.runId === runId)
   if (!record) {
     sendJson(res, 404, { error: '运行记录不存在。' })
@@ -1319,7 +1319,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
 
 
   /* ---- trace 记录：实时流 + 终态导出 + 索引（见 lib/traceExport.ts） ---- */
-  const priorRuns = readIndex().filter(r => (r.clientSessionId || r.runId) === clientSessionId)
+  const priorRuns = readIndex().filter(r => (r.clientSessionId || r.runId) === clientSessionId).map(currentDeliveryLinks)
   const priorRun = priorRuns.at(-1)
   const runId = newRunId()
   const startedAt = Date.now()

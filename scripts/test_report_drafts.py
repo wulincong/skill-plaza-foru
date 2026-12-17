@@ -35,6 +35,11 @@ class DraftTests(unittest.TestCase):
    db.execute('INSERT INTO sessions VALUES(?,?,2,?)',('session1',self.id,time.time()))
    db.execute('INSERT INTO report_reviews VALUES(?,?,?)',('session1',self.id,time.time()))
 
+ def test_draft_source_uses_current_public_origin(self):
+  path='/p/'+self.id+'/0/'
+  self.meta['webLinks']=[{'url':lib.ORIGINS['retired']+path}]
+  self.assertEqual(drafts.draft_fields(self.meta)['content_source_url'],lib.ORIGINS['current']+path)
+
  def test_unreviewed_or_other_version_cannot_save(self):
   with lib.database() as db:db.execute('DELETE FROM report_reviews')
   with patch.object(drafts,'_post') as network:

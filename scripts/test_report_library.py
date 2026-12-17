@@ -17,12 +17,31 @@ class CatalogTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();lib.STORE=Path(self.tmp.name)
   self.meta={'id':'r1','title':'广东省人工智能人才需求观察报告','region':'广东省','industry':'人工智能',
-             'dataAt':'2026-11-03T09:33:20.062Z','webLinks':[{'name':'报告','url':'https://example.test/report'}],
+             'dataAt':datetime.now(timezone.utc).isoformat().replace('+00:00','Z'),'webLinks':[{'name':'报告','url':'https://example.test/report'}],
              'downloads':[],'pageCount':16,'contentHash':'abc'}
   with lib.database() as db:
    db.execute('INSERT INTO reports(id,scope_key,region,industry,profile,title,data_at,created_at,content_hash,metadata) VALUES(?,?,?,?,?,?,?,?,?,?)',
               ('r1','key','广东省','人工智能',lib.PUBLIC_PROFILE,self.meta['title'],self.meta['dataAt'],time.time(),'abc',json.dumps(self.meta)))
  def tearDown(self): self.tmp.cleanup()
+ def test_retired_links_keep_the_exact_reviewed_version(self):
+  old, new = lib.ORIGINS['retired'], lib.ORIGINS['current']
+  page = '/p/' + 'a'*32 + '/0/'
+  file = '/api/deliveries/' + 'a'*32 + '/files/0'
+  self.meta.update(webLinks=[{'url':old+page}], downloads=[{'url':old+file}],
+                   reportCard={'url':old+page,'imageUrl':old+page+'assets/share-cover.png'})
+  with lib.database() as db:
+   db.execute('UPDATE reports SET metadata=?',(json.dumps(self.meta),))
+  report=lib.lookup({'sessionId':'s1','text':'广东人工智能报告'})['report']
+  self.assertEqual(report['webLinks'][0]['url'],new+page)
+  self.assertEqual(report['downloads'][0]['url'],new+file)
+  self.assertEqual(report['reportCard'],{'url':new+page,'imageUrl':new+page+'assets/share-cover.png'})
+  for origin in (old,new):
+   self.assertEqual(lib.describe({'url':origin+page})['report'],report)
+   self.assertEqual(lib.consent({'sessionId':'s1','text':'确认报告质量 '+origin+page})['status'],'reviewed')
+  for url in (new+page+'other',new+'.example'+page,'https://other.example'+page):
+   self.assertEqual(lib.describe({'url':url})['status'],'miss')
+   self.assertEqual(lib.consent({'sessionId':'s1','text':'确认报告质量 '+url})['status'],'review-stale')
+
  def test_natural_request_hits_same_scope(self):
   self.assertEqual(lib.parse_brief('帮我生成一份广东省人工智能行业的人才需求报告'),('广东省','人工智能'))
   self.assertEqual(lib.lookup({'text':'广东人工智能人才需求报告','sessionId':'s1','maxAgeSeconds':30*86400})['status'],'hit')

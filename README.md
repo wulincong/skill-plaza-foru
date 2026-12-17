@@ -1,6 +1,6 @@
 # 智能体搭子 · 智能体广场（产教领域）
 
-面向产教任务的智能体平台。用户可在广场在线运行智能体，应用可通过 `POST /v1/chat/completions` 提交任务。两种接入方式与可复制的调用示例见[使用指南](http://biubiubiu.vip:14188/#/docs/guide)。
+面向产教任务的智能体平台。用户可在广场在线运行智能体，应用可通过 `POST /v1/chat/completions` 提交任务。两种接入方式与可复制的调用示例见[使用指南](http://agents.foru-ai.com/#/docs/guide)。
 
 [项目图文介绍](docs/project-overview/README.md) · [下载项目介绍 PDF](docs/project-overview/project-overview.pdf)
 
@@ -10,7 +10,7 @@
 
 ## 技能文档
 
-在广场打开「文档中心」即可按任务查阅各技能的材料要求、示例和交付说明。仓库索引还收录绘图、数据查询和内部开发工具。[网站文档中心](http://biubiubiu.vip:14188/#/docs) · [仓库文档索引](docs/skill-index.md) · [给技能写文档](docs/writing-skill-docs.md)
+在广场打开「文档中心」即可按任务查阅各技能的材料要求、示例和交付说明。仓库索引还收录绘图、数据查询和内部开发工具。[网站文档中心](http://agents.foru-ai.com/#/docs) · [仓库文档索引](docs/skill-index.md) · [给技能写文档](docs/writing-skill-docs.md)
 
 ## 架构
 
@@ -91,6 +91,8 @@ cd web && npm run detect:cli
 找不到 Pi CLI 时服务启动即报错；CLI 装在自定义位置时，在 `web/.env` 里设置 `PI_CLI`。
 
 ## 配置（web/.env）
+
+公网入口为 `http://agents.foru-ai.com`。部署时将 `DELIVERY_PUBLIC_BASE_URL` 设为该地址，并在 `PLAZA_ALLOWED_ORIGINS` 中登记同一来源。前者用于分享网页、下载文件和学习计划的教材链接，后者校验浏览器请求。反向代理保留 Host，转发 `/p/`、`/api/` 及已开放的 `/v1/` 接口。
 
 后端支持 `web/.env` 本地配置文件：复制模板 `cp web/.env.example web/.env` 后按需取消注释。`.env` 已 gitignore 不进仓库；外部环境变量（shell 里 export 的）优先于 `.env` 文件。
 

@@ -18,6 +18,7 @@ from report_request import region_request,scope_matches,normalize,filter_intent_
 
 REPO = Path(__file__).resolve().parent.parent
 STORE = Path(os.environ.get('REPORT_LIBRARY_ROOT', str(REPO/'web/server/report-library'))).resolve()
+ORIGINS = json.loads((REPO/'web/shared/publicOrigins.json').read_text('utf-8'))
 POLICY = 'wechat-report-library/1'
 DEEP_PROFILE = 'education-readable-editorial-v4.3'
 PUBLIC_PROFILE = DEEP_PROFILE
@@ -71,8 +72,20 @@ def checked_session(value):
     return value
 
 
+def current_url(url):
+    if isinstance(url, str) and url.startswith(ORIGINS['retired'] + '/'):
+        return ORIGINS['current'] + url[len(ORIGINS['retired']):]
+    return url
+
+
 def public_record(row):
     meta=json.loads(row['metadata'])
+    for link in meta['webLinks'] + meta['downloads']:
+        link['url'] = current_url(link['url'])
+    card = meta.get('reportCard') or {}
+    for key in ('url', 'imageUrl'):
+        if key in card:
+            card[key] = current_url(card[key])
     return {k:meta[k] for k in ['id','title','region','industry','dataAt','webLinks','downloads','pageCount','contentHash']} | {'reportCard':meta.get('reportCard',{})}
 
 
@@ -285,8 +298,10 @@ def describe(args):
     """Card metadata for an already-published exact URL; never changes consent."""
     url=args.get('url','')
     if not isinstance(url,str) or len(url)>2000:return {'status':'miss'}
+    url = current_url(url)
+    previous = ORIGINS['retired'] + url[len(ORIGINS['current']):] if url.startswith(ORIGINS['current'] + '/') else url
     with database() as db:
-        row=db.execute("SELECT * FROM reports WHERE state='ready' AND json_extract(metadata,'$.webLinks[0].url')=? ORDER BY created_at DESC LIMIT 1",(url,)).fetchone()
+        row=db.execute("SELECT * FROM reports WHERE state='ready' AND json_extract(metadata,'$.webLinks[0].url') IN (?,?) ORDER BY created_at DESC LIMIT 1",(url,previous)).fetchone()
         return {'status':'hit','report':public_record(row)} if row else {'status':'miss'}
 
 
@@ -307,9 +322,7 @@ def consent(args):
     with database() as db:
         row=db.execute('SELECT s.*,r.metadata FROM sessions s JOIN reports r ON r.id=s.report_id WHERE s.id=?',(session,)).fetchone()
         if not row: return {'status':'unhandled'}
-        report=json.loads(row['metadata'])
-        public={key:report[key] for key in ('id','title','region','industry','dataAt','webLinks','downloads','pageCount','contentHash')}
-        public['reportCard']=report.get('reportCard',{})
+        public=public_record(row)
         approval=bool(re.search(r'(?:报告|成品|内容|质量|这版|这一版|这份).{0,12}(?:质量合格|合格|没问题|满意|可以定稿|确认定稿|验收通过)|^(?:确认报告质量|确认质量|验收通过|确认定稿|就用这版)',text))
         approval=approval and not re.search(r'不合格|不满意|没合格|未合格|还有问题|如果|是否|能否|如何|怎么|吗|[?？]',text)
         # A positive verdict with an additional edit still requests a new version.
@@ -317,7 +330,7 @@ def consent(args):
         approval=approval and not re.search(r'修改|优化|重写|调整|改成|改为|改一下|精简|补充|删去|删掉|删除|重新生成',revision_text)
         if approval:
             urls=re.findall(r'https?://[^\s<>，。]+',text)
-            if urls and any(url!=report['webLinks'][0]['url'] for url in urls):return {'status':'review-stale','report':public}
+            if urls and any(current_url(url)!=public['webLinks'][0]['url'] for url in urls):return {'status':'review-stale','report':public}
             db.execute('INSERT OR REPLACE INTO report_reviews VALUES(?,?,?)',(session,row['report_id'],time.time()))
             db.execute('UPDATE sessions SET pending=1,updated_at=? WHERE id=?',(time.time(),session))
             if re.search(r'暂不保存|不保存|不需要(?:保存|存)|先不存',text):

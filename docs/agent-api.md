@@ -3,7 +3,7 @@
 供外部项目调用本服务（智能体广场后端，Pi 引擎）的接口说明。以 `web/server/index.ts` 实际实现为准。
 
 - **Base URL**：`http://127.0.0.1:8767`（服务只监听本机回环；端口可用环境变量 `PORT` 覆盖）
-- **公网部署**：API 服务 `http://biubiubiu.vip:18767`，网页使用指南位于 [智能体使用指南](http://biubiubiu.vip:14188/#/docs/guide)。
+- **公网部署**：API 服务 `http://agents.foru-ai.com`，网页使用指南位于 [智能体使用指南](http://agents.foru-ai.com/#/docs/guide)。
 - **认证**：无鉴权
 - **数据格式**：对话请求为 JSON。对外端点默认返回 JSON，`stream: true` 时返回 SSE。
 - **跨域限制**：浏览器调用对话接口时 `Origin` 必须在部署的允许列表内，或为本机/内网地址（localhost、127.0.0.1、`*.local`、10.x、192.168.x、172.16-31.x）；服务端对服务端调用（不带 Origin 头）不受限制
@@ -28,8 +28,8 @@ Linux 低权运行器与后端须共享工作区组：公开目录至少组读/�
 
 ```json
 {
-  "webLinks": [{"name":"人才需求报告","url":"http://biubiubiu.vip:14188/p/<deliveryId>/0/"}],
-  "downloads": [{"name":"报告交付包","url":"http://biubiubiu.vip:14188/api/deliveries/<deliveryId>/files/0"}]
+  "webLinks": [{"name":"人才需求报告","url":"http://agents.foru-ai.com/p/<deliveryId>/0/"}],
+  "downloads": [{"name":"报告交付包","url":"http://agents.foru-ai.com/api/deliveries/<deliveryId>/files/0"}]
 }
 ```
 
@@ -38,7 +38,7 @@ Linux 低权运行器与后端须共享工作区组：公开目录至少组读/�
 - 链接保存进原有运行记录，详情 conversation 会把链接恢复到对应回答；旧 `reportUrl` 继续兼容。已有固定 HTML/PDF 技能自动接入新交付。
 - 广场界面将当前对话的交付链接汇总到右侧悬浮资源面板，网页/文件分类可折叠，紧凑文件行提供打开或下载、复制链接操作；支持窄屏展开，消息下方保留定位入口。只使用上述已发布字段，不把正文磁盘路径当作资源链接。
 - `DELIVERIES_DIR` 缺省 `web/server/deliveries/`，部署需保留此目录；清理会话或重启服务不会删除已保存交付。首期不自动清理，不承诺永久存储。
-- `DELIVERY_PUBLIC_BASE_URL` 配置接口返回的公开 HTTP(S) origin。缺省采用已校验的请求 Origin，非浏览器采用 Host。广场对话内打开、预览、复制和下载平台产物时使用浏览器当前地址。反向代理须保留访问的 Host，并将 `/p/` 和 `/api/` 转发到 Node。
+- `DELIVERY_PUBLIC_BASE_URL` 配置接口返回的公开 HTTP(S) origin。缺省采用已校验的请求 Origin，非浏览器采用 Host。广场对话内打开、预览、复制和下载平台产物时使用浏览器当前地址。反向代理须保留访问的 Host，并将 `/p/`、`/api/` 和 `/v1/chat/completions` 转发到 Node。
 - 持链接可访问；不可猜测 ID 不是账号鉴权。网页用 CSP sandbox 创建不共享主站权限的来源，允许脚本和目录内静态数据，禁止访问主站 API、存储、表单及子页面。无 PDF/图片/表格在线查看组件。
 
 每批上限 20 个网页、100 个下载、2000 个文件、256 MiB；拒绝符号链接、路径越界、隐藏文件、internal/uploads 和空文件。无效清单不返回新链接。网页与下载均不会触发模型生成或数据库查询。

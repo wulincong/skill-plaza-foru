@@ -4,12 +4,40 @@ import {
   readFileSync, readdirSync, readSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync,
   createReadStream,
 } from 'node:fs'
+import { pipeline } from 'node:stream'
+import origins from '../../shared/publicOrigins.json' with { type: 'json' }
 import { randomBytes, createHash } from 'node:crypto'
 import { dirname, extname, isAbsolute, join, sep } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 export interface DeliveryLink { name: string; url: string }
 export interface DeliveryLinks { webLinks?: DeliveryLink[]; downloads?: DeliveryLink[] }
+// Map only platform-owned fields. Keep stored trace data and external URLs intact.
+export function currentDeliveryLinks<T extends DeliveryLinks>(record: T): T {
+  for (const links of [record.webLinks, record.downloads]) {
+    for (const link of links ?? []) {
+      if (link.url.startsWith(origins.retired + '/')) link.url = origins.current + link.url.slice(origins.retired.length)
+    }
+  }
+  return record
+}
+
+// Older published reports embed absolute textbook, reference and cover links.
+// Keep a possible split attribute across chunks. Latin-1 round-trips arbitrary bytes.
+async function* currentHtmlLinks(source: AsyncIterable<Buffer>) {
+  const keep = origins.retired.length + 8
+  let tail = ''
+  for await (const chunk of source) {
+    let html = tail + chunk.toString('latin1')
+    for (const prefix of ['href="', "href='", 'src="', "src='"]) {
+      html = html.replaceAll(prefix + origins.retired + '/', prefix + origins.current + '/')
+    }
+    yield Buffer.from(html.slice(0, -keep), 'latin1')
+    tail = html.slice(-keep)
+  }
+  yield Buffer.from(tail, 'latin1')
+}
+
 interface WebInput { name: string; directory: string; entry: string }
 interface FileInput { name: string; path: string; sha256?: string }
 export interface DeliveryManifest { web?: WebInput[]; files?: FileInput[] }
@@ -258,8 +286,11 @@ export function handleDelivery(req: IncomingMessage, res: ServerResponse, store:
     }
     const stat = lstatSync(file)
     if (!stat.isFile()) throw new Error('file')
-    res.writeHead(200, { ...headers, 'Content-Type': mime[extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Length': stat.size })
+    const type = mime[extname(file).toLowerCase()] || 'application/octet-stream'
+    const rewriteHtml = match && policy === 'default' && type.startsWith('text/html')
+    res.writeHead(200, { ...headers, 'Content-Type': type, ...(!rewriteHtml && { 'Content-Length': stat.size }) })
     if (req.method === 'HEAD') res.end()
+    else if (rewriteHtml) pipeline(createReadStream(file), currentHtmlLinks, res, error => { if (error) res.destroy() })
     else createReadStream(file).on('error', () => res.destroy()).pipe(res)
   } catch { if (!res.headersSent) notFound(res); else res.destroy() }
   return true

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from report_library import database, STORE, checked_session
+from report_library import database, STORE, checked_session, current_url
 
 
 class DraftError(RuntimeError):
@@ -70,7 +70,7 @@ def draft_fields(report):
     title=title.strip()[:32]
     description=(report.get('reportCard') or {}).get('description') or '招聘格局、岗位门槛与薪酬，读懂本地人才需求。'
     if not isinstance(description,str):raise DraftError('草稿摘要格式无效')
-    source=(report.get('webLinks') or [{}])[0].get('url','')
+    source=current_url((report.get('webLinks') or [{}])[0].get('url',''))
     if not isinstance(source,str) or len(source.encode('utf-8'))>1024:
         raise DraftError('草稿原文链接超过1KB或格式无效')
     parsed=urlsplit(source)

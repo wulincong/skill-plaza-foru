@@ -4,7 +4,9 @@ import { chmodSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, s
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
-import { deliveryFingerprint, readDeliveryManifest, publishDelivery, handleDelivery } from './delivery.ts'
+import origins from '../../shared/publicOrigins.json' with { type: 'json' }
+import { loadLocalEnv } from './env.ts'
+import { currentDeliveryLinks, deliveryBaseUrl, deliveryFingerprint, readDeliveryManifest, publishDelivery, handleDelivery } from './delivery.ts'
 
 function setup(t) {
   const root = mkdtempSync(join(tmpdir(), 'plaza-delivery-'))
@@ -131,4 +133,44 @@ test('learning material links permit downloads without restoring origin, popups 
   assert.match(csp,/sandbox allow-scripts allow-downloads;/)
   assert.doesNotMatch(csp,/allow-same-origin|allow-popups|allow-top-navigation/)
   assert.match(csp,/connect-src .*\/p\//)
+})
+
+test('retired deployment configuration and history links use the current public origin', t => {
+  const before = process.env
+  process.env = { ...before, PLAZA_ALLOWED_ORIGINS: origins.retired + ',https://other.example' }
+  t.after(() => { process.env = before })
+  process.env.DELIVERY_PUBLIC_BASE_URL = origins.retired + '/'
+  loadLocalEnv()
+  assert.equal(deliveryBaseUrl({headers:{host:'localhost:8767'}}), origins.current)
+  assert.equal(process.env.PLAZA_ALLOWED_ORIGINS, origins.current + ',https://other.example')
+  const page = '/p/' + 'a'.repeat(32) + '/0/?n=2#intro'
+  const file = '/api/deliveries/' + 'a'.repeat(32) + '/files/1'
+  const external = 'https://other.example' + page
+  const record = currentDeliveryLinks({
+    webLinks:[{url:origins.retired + page}, {url:external}], downloads:[{url:origins.retired + file}],
+    userMessage:origins.retired + page,
+  })
+  assert.equal(record.webLinks[0].url, origins.current + page)
+  assert.equal(record.webLinks[1].url, external)
+  assert.equal(record.downloads[0].url, origins.current + file)
+  assert.equal(record.userMessage, origins.retired + page)
+})
+
+test('published HTML remaps split material and cover URLs without changing stored bytes or attachments', async t => {
+  const f = setup(t)
+  const material = '/api/learning-materials/' + 'a'.repeat(48)
+  const html = 'x'.repeat(65520) + '<a href="' + origins.retired + material + '/preview">教材</a>' +
+    "<a href='" + origins.retired + material + "/download'>下载</a>" +
+    '<img src="' + origins.retired + '/p/' + 'b'.repeat(32) + '/0/assets/share-cover.png">' +
+    '<a href="https://other.example' + material + '/preview">外部</a>'
+  writeFileSync(join(f.workspace, 'output/public/site/index.html'), html)
+  writeFileSync(join(f.workspace, 'output/public/file.pdf'), html)
+  const { base } = await listen(t, f.store)
+  const links = publishDelivery(f.workspace, f.manifest, f.store, base)
+  const page = await fetch(links.webLinks[0].url)
+  assert.match(page.headers.get('content-security-policy'), /allow-downloads/)
+  assert.equal(await page.text(), html.replaceAll(origins.retired, origins.current))
+  assert.equal(await (await fetch(links.downloads[0].url)).text(), html)
+  const id = new URL(page.url).pathname.split('/')[2]
+  assert.equal(readFileSync(join(f.store, id, 'web/0/index.html'), 'utf8'), html)
 })
