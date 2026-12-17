@@ -20,11 +20,13 @@ export const adminRoutes: RouteRecordRaw[] = [
       },
       { path: 'skills', redirect: { name: 'publishing' } },
       {
-        path: 'target-position-test',
-        name: 'targetPositionTest',
-        component: () => import('../pages/TargetPositionTestPage.vue'),
-        meta: { title: '目标岗位接口测试 · 管理后台' },
+        path: 'data-generation-test',
+        name: 'dataGenerationTest',
+        component: () => import('../pages/DataGenerationTestPage.vue'),
+        meta: { title: '数据生成测试 · 管理后台' },
       },
+      { path: 'course-overview-test', redirect: { name: 'dataGenerationTest', query: { type: 'course-overview' } } },
+      { path: 'target-position-test', redirect: { name: 'dataGenerationTest', query: { type: 'target-position' } } },
       {
         path: 'models',
         name: 'models',

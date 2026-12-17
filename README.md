@@ -195,3 +195,15 @@ scripts/start-task.sh "计划标题" /path/to/plan.md
 ```
 
 该命令会创建并绑定活动 issue。提交和推送没有活动 issue 时会被 hook 阻止；提交信息会带上 `Task-Issue: #编号`，GitHub Actions 在 push 成功到达仓库后自动关闭绑定 issue。首次检出仓库或更换环境后执行 `scripts/install-task-hooks.sh` 启用本地 hook。创建 issue 依赖已认证的 GitHub CLI（`gh auth login -h github.com`）。
+
+### 课程建设数据接口
+
+课程概览支持单专业与专业群输入，不要求产业链。后台统一入口 `/admin/data-generation-test` 内切换课程概览，提供单专业/群示例及结果下载，登录后无需填写密钥。外部接口为 `POST /v1/course-overview-generation/tasks` 及其状态、结果子路径，使用 `COURSE_BUILDING_API_KEYS`（未配置时复用 `TARGET_POSITION_API_KEYS`）鉴权。返回课程、知识点、映射等八字段模拟JSON，由调用方保存；岗位数值与confirmed梯度是演示数据，不代表真实统计或院校审核。详见 [.agents/skills/course-building-data/docs/index.md](.agents/skills/course-building-data/docs/index.md)。课程概览、课程标准管理、课程地图、岗位课程包和关联图谱五项均已实现。
+
+课程标准管理使用同样的专业/群入参，`POST /v1/course-standards-generation/tasks`，状态与结果子路径同概览。服务端冻结同调用方最近成功概览的课程体系，未生成概览返回409；后台统一入口内选择“课程标准管理”。输出仅standards，含每课metadata与标准正文，不代表人工审核。当前不读取IAi人工修改后的课程。
+
+课程地图使用 `POST /v1/course-map-generation/tasks` 及状态/结果子路径，专业/群参数不变，可选 `years`（默认3，支持2～4）。复用概览冻结快照，程序校验并求解先修、学期容量与学分负担。结果只含 status/years/assignments/pending，不生成 snapshotFingerprint；saved 为模拟状态，最终由 IAi 保存。后台统一入口选择“课程地图”。
+
+岗位课程包使用 `POST /v1/course-package-generation/tasks` 及状态/结果子路径，专业/群参数不变，冻结同批概览课程、岗位和能力。结果仅status/updatedAt/courses，父能力名称和sourceAbilityId保持一致，任务与确认列表由程序核对。覆盖梯度仅供模拟，saved不代表已保存到IAi，不生成snapshotFingerprint。后台原页面选择“岗位课程包”。
+
+关联图谱使用 `POST /v1/course-association-graph-generation/tasks` 及状态/结果子路径，要求 `orgId/majorId/professionId` 精确回传scope，名称可选。冻结同调用方同范围岗位课程包及其概览，由程序实算三图、关系和统计，不调用模型编数字。实际覆盖分布偏离50/30/20建议时warnings说明，不改原确认关系；不生成snapshotFingerprint。后台统一入口选择“关联图谱”，IAi保存和三图显示待联调。

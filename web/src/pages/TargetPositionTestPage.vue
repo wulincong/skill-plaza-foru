@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
+import { useCopy } from '../composables/useCopy'
 
 const endpoint = '/api/admin/target-position-tasks'
 const example = JSON.stringify({
@@ -15,6 +16,8 @@ const body = ref(example)
 const taskId = ref('')
 const task = ref<Task>()
 const result = ref('')
+const resultEl = ref<HTMLElement | null>(null)
+const { copy } = useCopy()
 const error = ref('')
 const busy = ref(false)
 const response = ref('')
@@ -159,9 +162,12 @@ function download() {
         <p v-if="error || task?.error" class="error" role="alert">{{ error || task?.error }}</p>
         <div class="field-heading">
           <span class="field-hint" aria-live="polite">{{ busy ? '正在请求…' : response }}</span>
-          <button v-if="result" class="plain" type="button" @click="download">下载 JSON</button>
+          <div v-if="result" class="result-actions">
+            <button class="plain" type="button" @click="copy(result, 'JSON 已复制', resultEl)">复制 JSON</button>
+            <button class="plain" type="button" @click="download">下载 JSON</button>
+          </div>
         </div>
-        <pre v-if="result" tabindex="0" aria-label="任务结果 JSON">{{ result }}</pre>
+        <pre v-if="result" ref="resultEl" tabindex="0" aria-label="任务结果 JSON">{{ result }}</pre>
         <p v-else class="empty">
           {{ task?.status === 'queued' || task?.status === 'running' ? '生成完成后，结果会自动显示在这里。' : '提交新任务，或输入已有任务编号。' }}
         </p>
@@ -179,6 +185,7 @@ h2 { margin: 0; font-size: var(--fs-xl); letter-spacing: -.015em; }
 .test-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .panel { display: grid; min-width: 0; gap: 12px; padding: 22px; border: 1px solid var(--line-hair); border-radius: var(--r-box); background: var(--surface-card); }
 .field-heading, .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
+.result-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .task-lookup { display: grid; gap: 8px; }
 label { color: var(--ink-body); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 input, textarea, pre { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid var(--line-edge); background: var(--surface-sunken); color: var(--ink-strong); }
