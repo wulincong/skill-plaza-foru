@@ -19,6 +19,12 @@ export const adminRoutes: RouteRecordRaw[] = [
         meta: { title: '技能管理 · 管理后台' },
       },
       {
+        path: 'target-position-test',
+        name: 'targetPositionTest',
+        component: () => import('../pages/TargetPositionTestPage.vue'),
+        meta: { title: '目标岗位接口测试 · 管理后台' },
+      },
+      {
         path: 'models',
         name: 'models',
         component: () => import('./Models.vue'),

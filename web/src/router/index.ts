@@ -24,7 +24,10 @@ const routes = [
   } },
   { path: '/docs/:slug?/:topic?', name: 'skillDocs', component: () => import('../pages/SkillDocsPage.vue'), meta: { nav: 'guide' } },
   { path: '/guide', redirect: '/docs/guide' },
-  { path: '/target-position-test', name: 'targetPositionTest', component: () => import('../pages/TargetPositionTestPage.vue'), meta: { title: '目标岗位接口测试' } },
+  { path: '/target-position-test', component: MissingPage, beforeEnter: () => {
+    location.replace('/admin/target-position-test')
+    return false
+  } },
   { path: '/:pathMatch(.*)*', name: 'missing', component: MissingPage, meta: { title: '没有这个地址 · 智能体搭子', nav: 'skills' } },
 ]
 

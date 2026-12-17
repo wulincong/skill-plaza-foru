@@ -96,8 +96,9 @@ class RenderTests(unittest.TestCase):
                 'panels':[{'kind':'barh','data':'数据','title':'数量','fields':{'category':'组','value':'值'},'x_label':'条','y_label':'分组'}]}
         spec_path = self.root/'spec.json'
         spec_path.write_text(json.dumps(spec))
-        tool = render.ROOT.parent/'chart-visualization/scripts/figure.py'
-        subprocess.run([sys.executable,str(tool),'render',str(spec_path),'--out',str(self.root/'figure')],check=True, capture_output=True)
+        bundle = self.root/'figure'
+        bundle.mkdir()
+        (bundle/'figure.html').write_text('<figure data-chart-skill="recharts-skill" data-chart-id="CHECK"><svg role="img" aria-label="数量"></svg><figcaption>模拟记录</figcaption><table><tr><td>3</td></tr></table></figure>')
         source = self.root/'page.json'
         source.write_text(json.dumps({'title':'报告','blocks':[{'type':'figure','spec':'spec.json','bundle':'figure'}]}))
         page = render.build(source,self.root/'site').read_text()
@@ -105,8 +106,8 @@ class RenderTests(unittest.TestCase):
         start = bundle.index('<figure ')
         figure = bundle[start:bundle.index('</figure>',start)+len('</figure>')]
         self.assertIn(figure,page)
-        (self.root/'figure/figure.svg').write_text('<svg/>')
-        with self.assertRaises(subprocess.CalledProcessError):
+        (self.root/'figure/figure.html').write_text('<figure>无效图块</figure>')
+        with self.assertRaises(ValueError):
             render.build(source,self.root/'rejected')
         self.assertFalse((self.root/'rejected').exists())
 

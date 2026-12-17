@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Recharts · 纯 HTML（免构建）</title>
+    <!--
+      用法：把整个 standalone/ 目录拷到任意位置，双击本文件即可打开，不需要 npm、不需要构建、不需要联网。
+      三个脚本放在同目录的 vendor/ 下：
+        react-globals.min.js  React 19 + ReactDOM + react-is（Recharts 的 UMD 版需要这三个全局变量）
+        Recharts.js           Recharts 官方 UMD 版
+        htm.js                让页面里能写类 JSX 语法（htm）
+      有网络、不想带 vendor/ 时，可以把下面三行换成 CDN 地址（React 18 的 UMD 三件套 + Recharts UMD + htm），
+      写法完全相同，地址见技能的 references/standalone-html.md。
+      把技能里的配方（JSX）改写成 htm 语法的规则也在那份文档里。
+    -->
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        background: #f5f5f8;
+      }
+      #root {
+        width: 100%;
+        height: 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+        gap: 16px;
+        padding: 16px;
+        box-sizing: border-box;
+      }
+      .chart-box {
+        background: #fff;
+        border: 1px solid #e6e6ee;
+        border-radius: 12px;
+        /* 配方默认撑满父容器，所以由这里决定图表的尺寸 */
+        min-height: 300px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script src="./vendor/react-globals.min.js"></script>
+    <script src="./vendor/Recharts.js"></script>
+    <script src="./vendor/htm.js"></script>
+
+    <script>
+      // Recharts 的 UMD 版把所有组件挂在 window.Recharts 上；没有 import，需要的组件从这里解构。
+      const { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, BarChart, Bar, PieChart, Pie } = Recharts;
+      // Hook 取自 React 全局对象。
+      const { useState } = React;
+      // htm：把类 JSX 的模板字符串编译成 React.createElement 调用。
+      // 注意两点：组件写成 <${Component} …> 并用 <//> 关闭；Fragment 要用 <${React.Fragment}>，不能写 <>。
+      const html = htm.bind(React.createElement);
+
+      const pageData = [
+        { name: 'Page A', uv: 4000, pv: 2400, amt: 2400 },
+        { name: 'Page B', uv: 3000, pv: 1398, amt: 2210 },
+        { name: 'Page C', uv: 2000, pv: 9800, amt: 2290 },
+        { name: 'Page D', uv: 2780, pv: 3908, amt: 2000 },
+        { name: 'Page E', uv: 1890, pv: 4800, amt: 2181 },
+        { name: 'Page F', uv: 2390, pv: 3800, amt: 2500 },
+        { name: 'Page G', uv: 3490, pv: 4300, amt: 2100 },
+      ];
+
+      // 对应配方 line-simple（基础折线图）。
+      function LineSimple() {
+        return html`
+          <${LineChart} responsive data=${pageData} margin=${{ top: 5, right: 0, left: 0, bottom: 5 }} style=${{ width: '100%', height: '100%' }}>
+            <${CartesianGrid} strokeDasharray="3 3" stroke="#e7e5e4" />
+            <${XAxis} dataKey="name" stroke="#52525b" />
+            <${YAxis} width="auto" stroke="#52525b" />
+            <${Tooltip} cursor=${{ stroke: '#a8a29e' }} contentStyle=${{ backgroundColor: '#fff', borderColor: '#d6d3d1' }} />
+            <${Legend} />
+            <${Line} type="monotone" dataKey="pv" stroke="#8884d8" dot=${{ fill: '#fff' }} activeDot=${{ r: 8, stroke: '#fff' }} />
+            <${Line} type="monotone" dataKey="uv" stroke="#82ca9d" dot=${{ fill: '#fff' }} activeDot=${{ stroke: '#fff' }} />
+          <//>
+        `;
+      }
+
+      // 对应配方 bar-custom-event：自定义 shape 里用了 Hook，所以 shape 传一个渲染它的函数。
+      function ClickableBar(props) {
+        const [active, setActive] = useState(false);
+        // 展开运算符：...${props}
+        return html`<${Recharts.Rectangle} ...${props} fill=${active ? '#82ca9d' : '#8884d8'} onClick=${() => setActive(v => !v)} />`;
+      }
+      function ClickBar() {
+        return html`
+          <${BarChart} responsive data=${pageData} margin=${{ top: 5, right: 0, left: 0, bottom: 5 }} style=${{ width: '100%', height: '100%' }}>
+            <${Bar} dataKey="uv" shape=${props => html`<${ClickableBar} ...${props} />`} />
+          <//>
+        `;
+      }
+
+      // 对应配方 pie-simple：数据项带 fill，图例颜色与扇区一致。
+      const pieData = [
+        { name: 'Group A', value: 400, fill: '#8884d8' },
+        { name: 'Group B', value: 300, fill: '#82ca9d' },
+        { name: 'Group C', value: 300, fill: '#ffc658' },
+        { name: 'Group D', value: 200, fill: '#8dd1e1' },
+      ];
+      function PieSimple() {
+        return html`
+          <${PieChart} responsive style=${{ width: '100%', height: '100%' }}>
+            <${Pie} data=${pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius="70%" label />
+            <${Tooltip} />
+            <${Legend} />
+          <//>
+        `;
+      }
+
+      // 自定义提示框内容：条件渲染、列表、key。
+      function StatusTooltip({ active, payload, label }) {
+        if (!active || !payload || !payload.length) return null;
+        return html`
+          <div style=${{ background: '#fff', border: '1px solid #d6d3d1', borderRadius: 8, padding: '8px 12px' }}>
+            <strong>${label}</strong>
+            <ul style=${{ margin: '4px 0 0', padding: 0, listStyle: 'none' }}>
+              ${payload.map(entry => html`<li key=${entry.dataKey} style=${{ color: entry.color }}>${entry.name}：${entry.value}</li>`)}
+            </ul>
+          </div>
+        `;
+      }
+      function LineWithTooltip() {
+        return html`
+          <${LineChart} responsive data=${pageData} margin=${{ top: 5, right: 0, left: 0, bottom: 5 }} style=${{ width: '100%', height: '100%' }}>
+            <${CartesianGrid} strokeDasharray="3 3" stroke="#e7e5e4" />
+            <${XAxis} dataKey="name" stroke="#52525b" />
+            <${YAxis} width="auto" stroke="#52525b" />
+            <${Tooltip} content=${StatusTooltip} />
+            <${Line} type="monotone" dataKey="amt" stroke="#ffc658" dot=${false} />
+          <//>
+        `;
+      }
+
+      function Page() {
+        const charts = [
+          ['基础折线图', LineSimple],
+          ['点击变色的柱子', ClickBar],
+          ['基础饼图', PieSimple],
+          ['自定义提示框', LineWithTooltip],
+        ];
+        return charts.map(([title, Chart]) => html`<div key=${title} className="chart-box"><${Chart} /></div>`);
+      }
+
+      ReactDOM.createRoot(document.getElementById('root')).render(html`<${Page} />`);
+    </script>
+  </body>
+</html>

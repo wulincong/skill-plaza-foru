@@ -1,4 +1,4 @@
-"""Insert the verified chart-visualization figure at its HTML comment marker."""
+"""Insert the verified recharts-skill figure at its HTML comment marker."""
 import argparse
 import fcntl
 import json
@@ -10,15 +10,15 @@ import sys
 from tempfile import NamedTemporaryFile
 
 
-RENDERER = Path(__file__).resolve().parents[2] / 'chart-visualization/scripts/figure.py'
-
-
 def verified_figure(spec, bundle):
-    subprocess.run([sys.executable, str(RENDERER), 'verify', str(spec), '--out', str(bundle)], check=True)
     figure_id = json.loads(spec.read_text(encoding='utf-8'))['id']
     source = (bundle / 'figure.html').read_text(encoding='utf-8')
     start = source.index('<figure ')
     figure = source[start:source.index('</figure>', start) + len('</figure>')]
+    if f'data-chart-id="{figure_id}"' not in figure or 'data-chart-skill="recharts-skill"' not in figure:
+        raise ValueError('图稿标识不匹配')
+    if '<figcaption' not in figure or '<table' not in figure or not ('<svg' in figure or '<script' in figure):
+        raise ValueError('Recharts 图稿需要图形、来源图注和数值表')
     return figure, figure_id
 
 

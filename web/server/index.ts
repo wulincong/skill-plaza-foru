@@ -160,7 +160,7 @@ function sandboxAgentsMd(skill?: string): string {
       `用 bash 执行白名单工具：\`node "${CAREER_MARKET_QUERY_TOOL}" --query <queryId> --params '<JSON>'\`。`,
       'Agent 只能选择 queryId 并填写普通查询的 city，或 city-distribution 的 province，以及 keywords、roleTerms、internship、timeoutMs；普通查询可填写 limit，city-distribution 的 limit 固定为 20，不得传原始 SQL。',
       '可用 queryId：cohort-summary、education-distribution、experience-distribution、salary-distribution、title-top、source-distribution、city-distribution。',
-      '中国目标地区的城市热点图先读取工作区 .agents/skills/chart-visualization/resources/regions/registry.json 选择已注册省份，再调用 city-distribution；固定筛选条件必须与城市岗位统计一致，未注册省份标记未评估，当前优先使用省内范围。',
+      '中国目标地区先以同口径 city-distribution 查询城市分布，按 recharts-skill 原始配方生成排名图，不要求地图边界。',
       `多个独立查询使用 \`node "${CAREER_MARKET_QUERY_TOOL}" --parallel '<JSON数组>'\`，工具内部最多并发 2 个查询；单查询默认 120 秒、最长 180 秒。工具会在批次开始时选择兼容的 MySQL 客户端并复用。`,
       '未迁移到共享查询的业务技能，涉及具体城市、岗位、实习/应届或学历门槛的问题优先调用兼容白名单；查询结果用于 report-meta 的 sources/metrics/charts，查询失败时把原因写入开发侧 gaps/risks。',
       '',
@@ -304,7 +304,7 @@ const server = createServer((req, res) => {
   const seg = path.split('/').filter(Boolean) // 如 ['api','runs',runId,'file',kind]
   if (seg[0] === 'api' && seg[1] === 'admin') {
     if (!originAllowed(req.headers.origin)) { sendJson(res, 403, { error: '来源未获准访问' }); return }
-    void handleAdmin(req, res, seg, admin, sendJson, readBody, handleRunsApi)
+    void handleAdmin(req, res, seg, admin, sendJson, readBody, targetPositionTasks, handleRunsApi)
     return
   }
   if (req.method === 'GET' && path === '/api/health') {

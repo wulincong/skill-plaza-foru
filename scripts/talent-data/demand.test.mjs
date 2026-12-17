@@ -114,6 +114,6 @@ test('native tools own query calls and guards block CLI, hand-written queries an
   assert(blockedQueryCall({toolName:'write',input:{path:'request.json',content:'{"schema":"talent-query/1"}'}}))
   assert(blockedQueryCall({toolName:'read',input:{path:'/repo/web/.env'}}))
   assert.equal(blockedQueryCall({toolName:'read',input:{path:'/repo/.agents/skills/talent-data-query/SKILL.md'}}),undefined)
-  assert.equal(blockedQueryCall({toolName:'bash',input:{command:'python3 /repo/.agents/skills/chart-visualization/scripts/figure.py verify f.json --out charts'}}),undefined)
+  assert.equal(blockedQueryCall({toolName:'bash',input:{command:'python3 /repo/.agents/skills/recharts-skill/scripts/build-standalone-html.mjs line-simple -o chart.html'}}),undefined)
   assert.equal(blockedQueryCall({toolName:'write',input:{path:'report.json',content:'{"schema":"industry-report/1"}'}}),undefined)
 })

@@ -196,11 +196,11 @@ export function createTargetPositionTasks(
     })
   }
   setImmediate(drain)
-  return async (req: IncomingMessage, res: ServerResponse, path: string) => {
+  return async (req: IncomingMessage, res: ServerResponse, path: string, adminClient?: string) => {
     res.setHeader('Cache-Control', 'no-store')
     if (!db) return send(res, 503, { error: 'SERVICE_DISABLED' })
     const token = /^Bearer (\S+)$/i.exec(req.headers.authorization || '')?.[1]
-    const client = token && clients.get(hash(token))
+    const client = adminClient ?? (token && clients.get(hash(token)))
     if (!client) return send(res, 401, { error: 'UNAUTHORIZED' })
     const view = (r: Row) => ({
       taskId: r.id, status: r.status, createdAt: r.created, updatedAt: r.updated, simulated: true,

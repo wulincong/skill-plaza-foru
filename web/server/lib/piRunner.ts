@@ -560,8 +560,9 @@ export class PiRunner extends AgentRunner {
     ]
     if (opts.disableTools) args.push('--no-tools')
     if (opts.skill && INSTALLED_SKILLS.has(opts.skill)) args.push('--skill', skillDir(opts.skill))
+    if (opts.skill !== 'industry-education-report') args.push('--skill', skillDir('recharts-skill'))
     if (opts.skill === 'industry-education-report') {
-      args.push('--skill', skillDir('talent-data-query'), '--skill', skillDir('chart-visualization'), '--skill', skillDir('report-rendering'))
+      args.push('--skill', skillDir('talent-data-query'), '--skill', skillDir('recharts-skill'), '--skill', skillDir('report-rendering'))
       args.push('--extension', join(skillDir('talent-data-query'),'scripts/pi-tools.mjs'))
     }
     if (opts.skill==='wechat-report') args.push('--extension',fileURLToPath(new URL('../pi/report-workflow.js',import.meta.url)))

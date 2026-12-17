@@ -14,6 +14,7 @@ const tabs = [
   { name: 'overview', title: '工作台', icon: 'brand' },
   { name: 'publishing', title: '技能管理', icon: 'industry' },
   { name: 'models', title: '模型与密钥', icon: 'terminal' },
+  { name: 'targetPositionTest', title: '目标岗位测试', icon: 'wrench' },
   { name: 'runs', title: '运行记录', icon: 'note' },
   { name: 'settings', title: '运行设置', icon: 'wrench' },
   { name: 'account', title: '账号设置', icon: 'career' },

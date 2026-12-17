@@ -20,7 +20,6 @@
 
 ## 开发与共享技能
 
-- [绘制可复核的统计图](../.agents/skills/chart-visualization/docs/index.md) （`chart-visualization`）
 - [智能分班使用指南](../.agents/skills/class-placement/docs/index.md) （`class-placement`）
 - [产教课程开发](../.agents/skills/course-development/docs/index.md) （`course-development`）
 - [排课智能体使用指南](../.agents/skills/course-scheduling/docs/index.md) （`course-scheduling`）
