@@ -50,10 +50,10 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 075 | 沙箱 pi 上下文隔离：--no-context-files 断链 + 沙箱说明显式注入 + 工程边界节 | 已实现（重启后探针会话验证） | [075-sandbox-context-isolation.md](references/075-sandbox-context-isolation.md) |
 | 077 | 运行详情页统一时间线（Pi trace 单列；原 012 迁号） | 已实现 | [077-run-detail-timeline.md](references/077-run-detail-timeline.md) |
 | 078 | pi 沙箱第一层：低权系统用户运行（写权限限 workspace；PI_SANDBOX_USER + setup-pi-sandbox.sh） | 已实现；11-13 属组漂移已恢复，新/旧会话启动通过；技能全链路待观察 | [078-pi-sandbox-user-isolation.md](references/078-pi-sandbox-user-isolation.md) |
-| 119 | 多用户工作区、环境模板与 gVisor 执行边界 | 设计建议，待范围确认与实现；仅本机基础安装已验 | [119-multi-user-gvisor-workspaces.md](references/119-multi-user-gvisor-workspaces.md) |
-| 120 | 沙箱执行的持久状态、收尾提交与稳定网页发布 | 设计中，未实现；用户已明确持久执行与长期链接需求 | [120-persistent-execution-and-stable-publications.md](references/120-persistent-execution-and-stable-publications.md) |
-| 121 | 多用户沙箱架构审查：故障语义、调试、版本与服务目标 | 审查完成，修订未实现；故障注入/容量验收待做 | [121-sandbox-architecture-reliability-review.md](references/121-sandbox-architecture-reliability-review.md) |
-| 129 | gVisor 单机五步实施计划、T03 双用户验收与多节点扩展 | 11-30 本机已用公众号报告验证隔离、双账号队列、浏览器控制、安全点暂停、同机备份恢复和 Worker 意外退出后续跑。通用镜像已实测联网、岗位库和知识库，公众号及 T03 修订在本机通过，见 139；原线上入口保留，正式账号、异机恢复与空白起草稳定性另验 | [129-sandbox-v2-greenfield-migration.md](references/129-sandbox-v2-greenfield-migration.md) |
+| 119 | 多用户工作区、环境模板与 gVisor 执行边界 | 初始设计；单机部分已实现见129/137/139，自定义环境与全量迁移待做 | [119-multi-user-gvisor-workspaces.md](references/119-multi-user-gvisor-workspaces.md) |
+| 120 | 沙箱执行的持久状态、收尾提交与稳定网页发布 | 目标协议；任务事务、业务检查点与分享已部分落地，独立网页托管待做 | [120-persistent-execution-and-stable-publications.md](references/120-persistent-execution-and-stable-publications.md) |
+| 121 | 多用户沙箱架构审查：故障语义、调试、版本与服务目标 | 历史审查及估算；部分修订与故障验收已落地，当前范围见129 | [121-sandbox-architecture-reliability-review.md](references/121-sandbox-architecture-reliability-review.md) |
+| 129 | gVisor 单机五步实施计划、T03 双用户验收与多节点扩展 | 单机候选已实现；12-17复验110项单测/37项实机通过。公众号及T03底稿修订见139；主站未切流、真实账号与异机恢复待验 | [129-sandbox-v2-greenfield-migration.md](references/129-sandbox-v2-greenfield-migration.md) |
 | 130 | ZCode 与 Claude Code 的隔离和多 Agent 调度对照 | 源码调研完成；广场接入建议待实现 | [130-agent-runtime-and-task-control-comparison.md](references/130-agent-runtime-and-task-control-comparison.md) |
 | 131 | 离线 runsc 沙箱：固定版本 Pi 镜像、受信 Worker 的启动与回收 | 已独立验收，49 项单测、37 项实机检查、双进程争用及 Worker 异常退出后手动回收通过 | [131-sandbox-v2-offline-pi-sandbox.md](references/131-sandbox-v2-offline-pi-sandbox.md) |
 | 137 | 单机任务库、内部任务 API 与常驻 Worker | 第三步已实现，28 项队列实机检查通过。后续本机暂停续跑的约定见 138，验收证据见 129 第四步 | [137-sandbox-task-queue-api-worker.md](references/137-sandbox-task-queue-api-worker.md) |

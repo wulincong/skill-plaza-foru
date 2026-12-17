@@ -12,6 +12,8 @@
 
 [进入开发手记和主题索引](../SKILL.md)
 
+沙箱当前进度优先看 [129 · 单机实施与部署边界](../references/129-sandbox-v2-greenfield-migration.md) 的 2026-12-17 复核，以及 [137 · 事务任务队列](../references/137-sandbox-task-queue-api-worker.md)、[138 · 安全点暂停续跑](../references/138-sandbox-task-pause-resume.md)、[139 · 通用技能执行](../references/139-sandbox-skill-runtime.md)。新服务已完成部分单机业务验收，旧主入口仍保留；以下 119–121 的“未实现”描述与工程量属于 11 月初的历史快照。
+
 面向多用户执行服务的工作区、环境模板和沙箱职责，见 [119 · 多用户 gVisor 工作区方案](../references/119-multi-user-gvisor-workspaces.md)。该方案为待实现建议，区分本机安装验证与多租户上线验收。
 
 关于持久会话、单次执行的提交，以及回收沙箱后网页链接继续可用，见 [120 · 持久执行与稳定网页发布](../references/120-persistent-execution-and-stable-publications.md)。其中区分私有工作文件、Pi 恢复状态与独立发布资产。
