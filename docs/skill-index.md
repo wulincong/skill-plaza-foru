@@ -21,6 +21,7 @@
 ## 开发与共享技能
 
 - [智能分班使用指南](../.agents/skills/class-placement/docs/index.md) （`class-placement`）
+- [课程建设数据生成](../.agents/skills/course-building-data/docs/index.md) （`course-building-data`）
 - [产教课程开发](../.agents/skills/course-development/docs/index.md) （`course-development`）
 - [排课智能体使用指南](../.agents/skills/course-scheduling/docs/index.md) （`course-scheduling`）
 - [智能课件生成](../.agents/skills/courseware-studio/docs/index.md) （`courseware-studio`）
