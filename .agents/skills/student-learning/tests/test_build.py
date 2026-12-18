@@ -61,7 +61,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(html.count('https://class.foru-ai.com/talent/course/detail?id=2084547103303217153"'), 2)
         self.assertNotRegex(html.split('<script')[0], 'learning-materials|download|preview|[.]pdf')
         self.assertIn('40 分钟', html)
-        self.assertIn('<table class="path">', html)
+        self.assertIn('<h2 id="path-heading">学习路径图</h2>', html)
         self.assertIn('aria-label="第 1 天，统计粒度与可加性"', html)
         self.assertEqual(html.count('class="activity"'), 2)
         self.assertEqual(html.count('class="outcome"'), 2)
@@ -134,6 +134,41 @@ class PlanTest(unittest.TestCase):
         del self.request['catalog']
         with self.assertRaisesRegex(ValueError, '缺少'):
             self.render()
+
+    def test_path_uses_the_same_stages_units_and_days_as_the_schedule(self):
+        self.plan['days_per_week'] = 2
+        self.unit['days'] *= 3
+        extra = dict(self.unit, title='按季度汇总', days=[{'tasks': [dict(self.task, minutes=15)]}])
+        self.plan['stages'][0]['units'].append(extra)
+        self.plan['stages'].append(dict(self.plan['stages'][0], title='核对总额',
+                                       units=[dict(extra, title='异常值核对')]))
+        html = self.render()
+        path = html.split('<section id="path">')[1].split('</section>')[0]
+        self.assertEqual(Markup(path).links, [
+            '#stage-1', '#unit-1', '#day-1', '#day-2', '#day-3', '#unit-4', '#day-4',
+            '#stage-2', '#unit-5', '#day-5',
+        ])
+        for link in Markup(path).links:
+            self.assertEqual(html.count(f'id="{link[1:]}"'), 1)
+        self.assertIn('第 1–4 天　·　2 小时 15 分', path)
+        self.assertIn('第 5 天　·　15 分钟', path)
+        self.assertIn(self.plan['stages'][0]['prerequisite'], path)
+        self.assertIn(self.plan['stages'][0]['goal'], path)
+
+    def test_path_supports_short_and_long_plans_and_escapes_labels(self):
+        stage = self.plan['stages'][0]
+        for count in (1, 3, 5, 7):
+            with self.subTest(stages=count):
+                self.plan['stages'] = [dict(stage, title=f'<阶段 {n}>',
+                                            units=[dict(self.unit, title=f'单元 {n} & 核对')])
+                                       for n in range(count)]
+                path = self.render().split('<section id="path">')[1].split('</section>')[0]
+                self.assertIn(f'data-stages="{count}"', path)
+                self.assertEqual(path.count('class="milestone"'), count)
+                self.assertEqual(path.count('class="branches"'), count)
+                self.assertIn('&lt;阶段 0&gt;', path)
+                self.assertIn('单元 0 &amp; 核对', path)
+                self.assertNotIn('<阶段', path)
 
     def test_week_boundaries_and_mixed_coverage(self):
         self.plan['days_per_week'] = 2

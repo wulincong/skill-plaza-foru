@@ -148,11 +148,11 @@ def build_page(plan, request):
     for number, stage in enumerate(items(plan, 'stages', '学习阶段'), 1):
         title = unique_title(stage, names, '阶段名称')
         first = len(days) + 1
-        units, shortcuts = [], []
+        units, branches = [], []
         for unit in items(stage, 'units', '学习单元'):
             topic = unique_title(unit, unit_names, '单元主题')
             begin = len(days) + 1
-            unit_days, matched = [], set()
+            unit_days, shortcuts, matched = [], [], set()
             for day in items(unit, 'days', '学习日'):
                 index = len(days) + 1
                 week = len(days) // per_week + 1
@@ -173,16 +173,21 @@ def build_page(plan, request):
             if mode == 'full':
                 require(any(selected[c]['access'] != '待开放' for c in matched), '完整匹配需要每个单元均有可选课程')
             period = span(begin, len(days))
+            branches.append(f'''<li><a href="#unit-{begin}">{topic}</a>
+<span class="shortcuts">{"".join(shortcuts)}</span></li>''')
             matrix.append(f'''<tr><td data-label="岗位任务">{text(unit.get('work'), '岗位任务')}</td>
 <td data-label="所需能力"><b>{text(unit.get('skill'), '所需能力')}</b></td>
 <td data-label="学习起点">{text(unit.get('gap'), '个人差距或自测条件')}</td>
 <td data-label="学习单元"><a href="#unit-{begin}">{topic}</a><small>{period}</small></td></tr>''')
             units.append(f'''<section id="unit-{begin}" class="unit"><h4>{topic}</h4>{"".join(unit_days)}</section>''')
-        path.append(f'''<tr><th scope="row"><a href="#stage-{number}"><span class="index">{number:02}</span>{title}</a></th>
-<td>{text(stage.get('goal'), '阶段目标')}</td><td class="pre">{text(stage.get('prerequisite'), '进入条件')}</td>
-<td><div class="shortcuts">{"".join(shortcuts)}</div></td></tr>''')
+        timing = f'{span(first, len(days))}　·　{duration(sum(days[first-1:]))}'
+        path.append(f'''<li class="milestone">
+<h3><a href="#stage-{number}"><span class="node">{number:02}</span>{title}</a><small>{timing}</small></h3>
+<p>{text(stage.get('goal'), '阶段目标')}</p>
+<p class="pre"><b>先修</b>{text(stage.get('prerequisite'), '进入条件')}</p>
+<ol class="branches">{"".join(branches)}</ol></li>''')
         stages.append(f'''<article class="stage" id="stage-{number}">
-<div class="row"><h3><span class="index">{number:02}</span>{title}</h3><small>{span(first, len(days))}　·　{duration(sum(days[first-1:]))}</small></div>
+<div class="row"><h3><span class="index">{number:02}</span>{title}</h3><small>{timing}</small></div>
 <div class="columns" aria-hidden="true"><span>学习日</span><span>类型</span><span>学习内容</span><span>自查标准</span><span>用时</span></div>
 {"".join(units)}<div class="check"><b>阶段目标</b>{text(stage.get('completion'), '阶段验收')}</div></article>''')
 
@@ -226,9 +231,8 @@ def build_page(plan, request):
 <figure class="mix" aria-label="学习时间分配"><div class="dial"><div id="mix"></div>
 <div class="center"><strong>{amount}</strong><small>{unit_label}</small></div></div>
 <ul>{legend}</ul></figure></section>
-<section id="path"><h2>学习路径</h2>
-<table class="path"><thead><tr><th>阶段</th><th>学习重点</th><th>先修要求</th><th>学习日</th></tr></thead>
-<tbody>{"".join(path)}</tbody></table></section>
+<section id="path"><h2 id="path-heading">学习路径图</h2>
+<ol class="path" aria-labelledby="path-heading" data-stages="{len(path)}">{"".join(path)}</ol></section>
 <section id="abilities"><h2>岗位能力对照</h2><p>{text(profile.get('scope'), '目标岗位的工作范围')}</p>
 <table class="matrix"><thead><tr><th>岗位任务</th><th>所需能力</th><th>学习起点与差距</th><th>学习单元</th></tr></thead>
 <tbody>{"".join(matrix)}</tbody></table></section>
