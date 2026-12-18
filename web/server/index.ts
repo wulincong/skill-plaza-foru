@@ -12,6 +12,7 @@ import { createUnifiedAuth } from './lib/unifiedAuth.ts'
 import { catalog, localReportReply, registerReport, reviewDelivery } from './lib/reportLibrary.ts'
 import { needsReportFollowThrough,reportTurnIntent,reportRevisionRequested,reportScopeQuestion,continuationMarker,sumUsage,reportRuntimeHint } from './lib/reportFollowThrough.ts'
 import { readWechatDelivery } from './lib/wechatDelivery.ts'
+import { courseCatalog, learningPageCheck, learningReply, type LearningRequest } from './lib/learningPlan.ts'
 import { handleLearningMaterial } from './lib/weknora.ts'
 import { AdminStore, models, skillEnabled } from './lib/adminStore.ts'
 import { handleAdmin } from './lib/adminApi.ts'
@@ -1461,6 +1462,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
   let waitingForIndustryEvidence = false
   let deliveryError: string | undefined
   let promptDispatched = false
+  let learningRequest: LearningRequest | undefined
   let turnStarted = false
 
   /** Copy a validated report into the run-owned trace directory. */
@@ -1559,6 +1561,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
            图表占位、残缺图块、单独引用 figure 等在此拦截；是否有图由技能提示词约束 */
         delivery = publishDelivery(entry.workspaceDir, manifest, DELIVERIES_DIR, deliveryBaseUrl(req),
           skill === 'industry-education-report' ? file => checkReportWebEntry(file, metrics)
+          : skill === 'student-learning' ? learningPageCheck(entry.workspaceDir, manifest, learningRequest)
           : skill === 'class-placement' ? file => checkReportWebEntry(file) : undefined)
       }
       else if (htmlReportFile || pdfReportFile) delivery = publishLegacyDelivery(htmlReportFile, pdfReportFile, taskTitle, DELIVERIES_DIR, deliveryBaseUrl(req))
@@ -1610,7 +1613,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
       question, answerTo: params.answerTo,
       reportContinuations: reportContinuations || undefined,
       localReply: (skill === 'industry-education-report' && sidecar && (question || finalText !== sidecar.cleanText)) ||
-        (skill === 'wechat-report' && delivery.webLinks?.length) ? finalText : undefined,
+        (skill === 'wechat-report' && delivery.webLinks?.length) || skill === 'student-learning' ? finalText : undefined,
       promptDigest,
       outcome,
       durationMs,
@@ -1818,6 +1821,11 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
       recorder.note({ created: engineSessionId, engine, workspaceDir: dir })
       wire.session(clientSessionId)
     }
+    if (skill === 'student-learning') {
+      const catalog = await courseCatalog()
+      if (cleaned || clientGone) return
+      learningRequest = { runId, startedAt, messages: [originalUserText], catalog }
+    }
     turnStarted = true
     untap = runner.tapSession(entry.engineSessionId, recordProtocol)
 
@@ -1827,7 +1835,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     // 归一事件 → SSE（引擎差异已在各 Runner 内消化，这里统一映射）
     const onEvent = async (ev: RunnerEvent) => {
       if (ev.kind === 'text_delta') {
-        if (skill === 'wechat-report') return // Only the verified terminal answer is public.
+        if (skill === 'wechat-report' || skill === 'student-learning') return // Only the verified terminal answer is public.
         if (!maskSidecar) {
           /* 非侧车技能直接透传：扣留层滞后 18 字符（SIDECAR_MARKER.length-1）且
              放行时机不定（可跨消息、词中断裂），曾致 wire 叙述定性跨消息错分 */
@@ -1856,7 +1864,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
         }
       } else if (ev.kind === 'thinking_delta') {
         /* 思考原文增量：仅 openai 流式输出（reasoning_content）；plaza 仍用节流 status */
-        wire.thinkingDelta(ev.delta)
+        if (skill !== 'student-learning') wire.thinkingDelta(ev.delta)
       } else if (ev.kind === 'status') {
         /* 思考/工具阶段的过程信号：正文 delta 之前前端也有"正在推进"的体感 */
         wire.status(ev)
@@ -1871,7 +1879,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
         addUsageRounds(ev.rounds)
         /* 剥离侧车：done 只发干净正文；全文见 traces/<runId>.events.jsonl */
         sidecar = extractSidecar(ev.response)
-        finalText = sidecar.cleanText
+        finalText = skill === 'student-learning' ? learningReply(sidecar.cleanText) : sidecar.cleanText
         if (maskSidecar && hiddenFrom < 0 && fullText.length > forwarded) {
           /* 未出现围栏：补发被扣留的尾部（ExperiencePage 等按 delta 聚合展示）；
              非侧车技能未扣留，直接透传过，再补发会双重转发 */
@@ -1961,7 +1969,8 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
           ? '本轮完整报告网页尚未交付，已保留数据与工作稿。'
           : '本轮产教报告未通过构建，未产生可下载的修订稿。'
         if (missingWechatReport) finalText='报告尚未完成，已保留本轮数据和会话，可继续完成。'
-        if (skill === 'wechat-report') wire.textDelta(finalText)
+        if (skill === 'student-learning' && deliveryError) finalText = '本轮学习计划未通过交付检查。'
+        if (skill === 'wechat-report' || skill === 'student-learning') wire.textDelta(finalText)
         const reportFailure = htmlReportError
           ? `报告未生成：${htmlReportError}`
           : '报告未生成：未找到有效的 workspace/report.html，且最终回复未包含可转换内容。'
@@ -2089,14 +2098,15 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
           caller:skill,messages:[...earlierIndustryMessages,originalUserText]}),{flag:'wx',mode:0o640})
         renameSync(queryScratch, join(entry.workspaceDir, 'talent-query-turn.json'))
       }
-      if (skill === 'student-learning' && entry) {
+      if (skill === 'student-learning' && entry && learningRequest) {
         const scratch = join(entry.workspaceDir, `.learning-request-${runId}`)
         const userMessages = [...new Set([
           ...priorRuns.filter(r => r.skill === skill && r.userMessage).map(r => r.userMessage!),
           ...params.messages.filter(m => m.role === 'user' && typeof m.content === 'string').map(m => m.content),
           originalUserText,
         ])]
-        writeFileSync(scratch, JSON.stringify({ runId, startedAt, messages: userMessages }), { flag: 'wx', mode: 0o640 })
+        learningRequest.messages = userMessages
+        writeFileSync(scratch, JSON.stringify(learningRequest), { flag: 'wx', mode: 0o640 })
         chmodSync(scratch, 0o640)
         renameSync(scratch, join(entry.workspaceDir, '.learning-request.json'))
       }
@@ -2106,6 +2116,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
         chmodSync(file,0o640)
       }
       const basePrompt=params.interactive ? prompt + '\n\n' + QUESTION_INSTRUCTION : prompt
+      if (learningRequest) return basePrompt + '\n本轮仅使用工作区 .learning-request.json 的 catalog（读取完整目录），课程 ID 保持字符串。不要沿用旧会话的教材、知识库工具或下载链接。按 ' + skillDir('student-learning') + '/SKILL.md 构建。'
       return skill==='wechat-report' && entry ? basePrompt+reportRuntimeHint(skillDir(skill),entry.workspaceDir,existsSync(join(entry.workspaceDir,'wechat-report','report_data.json'))) : basePrompt
     }
     const sendTurn = async () => {

@@ -16,7 +16,7 @@ export default function registerWeKnora(pi) {
 
   pi.registerTool({
     name:'weknora_retrieve', label:'查询课程知识库',
-    description:'共享 WeKnora 检索。先 tags 查课程包分类，再 documents 按 tag 列教材，search 查内容，chunks 核对原文。kb 为调用方指定的获准库 ID。分页按 next_page 继续。documents 返回 preview_url/download_url 是可直接放进学习报告的教材入口；不要使用需要 Key 的 *_api_url。接口错误不能当作无匹配，失败时停止并请用户选择。',
+    description:'共享 WeKnora 检索。先 tags 查课程包分类，再 documents 按 tag 列教材，search 查内容，chunks 核对原文。kb 为调用方指定的获准库 ID。分页按 next_page 继续。文档仅供授权核对，不得转发原文件或接口地址。接口错误不能当作无匹配，失败时停止并请用户选择。',
     parameters:{type:'object',properties:{
       operation:{type:'string',enum:['tags','documents','search','chunks']},
       kb:{type:'string',description:'获准知识库 ID，默认万维自建课程库 b627daef-d505-4f16-9ee9-76474a6e5bde'},

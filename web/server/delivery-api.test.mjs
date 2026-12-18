@@ -13,6 +13,7 @@ const serverDir = dirname(fileURLToPath(import.meta.url))
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 const fixture = String.raw`#!/usr/bin/env node
 import {createInterface} from 'node:readline';
+import {execFileSync} from 'node:child_process';
 import {mkdirSync,writeFileSync,readFileSync,existsSync,chmodSync} from 'node:fs';
 if(process.argv.includes('--version')) {console.log('delivery-test');process.exit(0)}
 if(process.env.TARGET_POSITION_API_KEYS) throw Error('target position credentials inherited by Pi');
@@ -39,10 +40,18 @@ for await(const line of createInterface({input:process.stdin})) {
    send({type:'response',id:c.id,command:c.type,success:true,data});
    continue;
   }
-  if(c.message.includes('learning-fixture') && process.env.WEKNORA_API_KEY)throw Error('upstream key inherited by Pi');
-  if(c.message.includes('learning-fixture') && (!process.argv.some(a=>a.endsWith('/weknora-retrieval/scripts/pi-tools.mjs')) || !process.argv.includes('--skill') || !existsSync('.weknora-runtime.json')))throw Error('knowledge dependency missing');
   const emptyBuild=messages.some(m=>m.role==='user' && m.content[0].text.includes('empty-industry-fixture'));
-  if(!c.message.includes('follow-up') && !emptyBuild) {
+  if(c.message.includes('learning-fixture')) {
+   if(process.env.WEKNORA_API_KEY || process.env.COURSE_DB_PASSWORD || process.argv.some(a=>a.includes('weknora-retrieval')) || existsSync('.weknora-runtime.json')) throw Error('unexpected knowledge access');
+   const {catalog}=JSON.parse(readFileSync('.learning-request.json','utf8'));
+   const {id,name}=catalog.courses[0];
+   const task={task:'完成特征清洗',minutes:20,course_ids:[id],deliverable:'核对缺失值'};
+   const plan={profile:{role:'模型训练助理',availability:'每天半小时'},summary:'先练习数据清洗',mode:'full',
+    days_per_week:1,minutes_per_day:30,courses:[{id,name,reason:'补足基础'}],adjustments:'按需复习',
+    stages:[{title:'数据准备',goal:'处理数据',completion:'完成记录表',days:[{tasks:[task]}]}]};
+   writeFileSync('learning-plan.json',JSON.stringify(plan));
+   execFileSync('python3',[process.argv.find(a=>a.endsWith('/student-learning'))+'/scripts/build.py','learning-plan.json']);
+  } else if(!c.message.includes('follow-up') && !emptyBuild) {
    mkdirSync('output/public/site',{recursive:true});
    writeFileSync('output/public/site/index.html','<!doctype html><html><head><title>Delivery browser test</title><link rel="stylesheet" href="style.css"></head><body><img src="image.svg"><script src="script.js"></script></body></html>');
    writeFileSync('output/public/site/style.css','body{color:rgb(12,34,56)}');
@@ -100,10 +109,17 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
   let child, logs = '', sessionId
   const stop = async () => { if (!child || child.exitCode !== null) return; const stopped = new Promise(resolve => child.once('exit', resolve)); child.kill(); await stopped }
   t.after(stop)
+  const mock = join(temp, 'catalog.mjs')
+  writeFileSync(mock, `
+    const original = globalThis.fetch
+    globalThis.fetch = (url, init) => url === 'https://class.foru-ai.com/gateway/course/api/course/list'
+      ? Response.json({code:200,data:{pageCurrent:1,totalCount:1,list:[{id:'1950121209189400577',courseName:'机器学习基础与应用',courseType:'NORMAL',countPeriod:20,isFree:1}]}})
+      : original(url, init)
+  `)
   const start = async () => {
-    child = spawn(process.execPath, [join(serverDir, 'index.ts')], {
+    child = spawn(process.execPath, ['--import', mock, join(serverDir, 'index.ts')], {
       cwd: dirname(serverDir), env: { ...process.env, TARGET_POSITION_API_KEYS: JSON.stringify({ iai: targetKey }),
-        ADMIN_STATE_DIR:stateDir, WEKNORA_API_KEY:'fixture-do-not-inherit', PORT: String(port), PI_MODEL: 'deepseek/deepseek-v4-pro', PI_CLI: cli, PI_SANDBOX_USER: '', PI_IDLE_MS: '1000', DELIVERY_PUBLIC_BASE_URL: base, DELIVERIES_DIR: store, TRACES_DIR: join(temp, 'traces') },
+        ADMIN_STATE_DIR:stateDir, WEKNORA_API_KEY:'fixture-do-not-inherit', COURSE_DB_PASSWORD:'do-not-inherit', PORT: String(port), PI_MODEL: 'deepseek/deepseek-v4-pro', PI_CLI: cli, PI_SANDBOX_USER: '', PI_IDLE_MS: '1000', DELIVERY_PUBLIC_BASE_URL: base, DELIVERIES_DIR: store, TRACES_DIR: join(temp, 'traces') },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.stdout.on('data', d => { logs += d }); child.stderr.on('data', d => { logs += d })
@@ -156,7 +172,7 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     assert.equal(disabled.status, 200)
     assert.equal(await visible(), false)
   })
-  await t.test('learning skill mounts scoped retrieval and publishes through the existing delivery protocol',async t=>{
+  await t.test('learning skill receives a public catalog only and delivers verified course links',async t=>{
     const sessionId='learning-'+randomBytes(10).toString('hex')
     t.after(()=>rmSync(join(serverDir,'workspace',sessionId),{recursive:true,force:true}))
     const response=await fetch(base+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill:'student-learning',sessionId,messages:[{role:'user',content:'目标岗位：模型训练助理 learning-fixture'}]})})
@@ -165,9 +181,11 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     const done=frames.find(x=>x.type==='done')
     assert.ok(done && !done.error)
     assert.ok(done.webLinks?.length)
-    const runtime=JSON.parse(readFileSync(join(serverDir,'workspace',sessionId,'.weknora-runtime.json'),'utf8'))
-    assert.deepEqual(runtime.kbIds,['b627daef-d505-4f16-9ee9-76474a6e5bde'])
-    assert.equal(JSON.stringify(runtime).includes('WEKNORA_API_KEY'),false)
+    assert.equal(done.downloads,undefined)
+    const html=await (await fetch(done.webLinks[0].url)).text()
+    assert.ok(html.includes('https://class.foru-ai.com/talent/course/detail?id=1950121209189400577'))
+    assert.doesNotMatch(html,/learning-materials|\.pdf|download/i)
+    assert.equal((await fetch(base+'/api/learning-materials/'+'a'.repeat(48)+'/preview')).status,410)
     const request=JSON.parse(readFileSync(join(serverDir,'workspace',sessionId,'.learning-request.json'),'utf8'))
     assert.equal(request.runId,done.runId)
     assert.ok(request.messages.includes('目标岗位：模型训练助理 learning-fixture'))

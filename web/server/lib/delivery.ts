@@ -24,14 +24,23 @@ export function currentDeliveryLinks<T extends DeliveryLinks>(record: T): T {
 
 // Older published reports embed absolute textbook, reference and cover links.
 // Keep a possible split attribute across chunks. Latin-1 round-trips arbitrary bytes.
+const courseLink = Buffer.from('<a href="https://class.foru-ai.com/talent/course/list?extRes=false">查看平台课程</a>').toString('latin1')
+const separator = Buffer.from(' · ').toString('latin1')
+const oldMaterial = /<a href=["'](https?:\/\/[^/"'\s]{1,255})?\/api\/learning-materials\/[a-f0-9]{48}\/(preview|download)["']>([^<]{0,3000})<\/a>/gi
 async function* currentHtmlLinks(source: AsyncIterable<Buffer>) {
-  const keep = origins.retired.length + 8
+  const keep = 4096
   let tail = ''
   for await (const chunk of source) {
     let html = tail + chunk.toString('latin1')
     for (const prefix of ['href="', "href='", 'src="', "src='"]) {
       html = html.replaceAll(prefix + origins.retired + '/', prefix + origins.current + '/')
     }
+    // Old learning reports remain readable, but their document grants are retired.
+    html = html.replace(oldMaterial, (anchor, origin, action, label) => {
+      if (origin && origin !== origins.current && origin !== origins.retired) return anchor
+      const title = action === 'preview' && label.replace(/\.(pdf|docx?|pptx?|xlsx?)$/i, '')
+      return title ? title + separator + courseLink : courseLink
+    }).replaceAll(courseLink + separator + courseLink, courseLink)
     yield Buffer.from(html.slice(0, -keep), 'latin1')
     tail = html.slice(-keep)
   }
@@ -42,7 +51,7 @@ interface WebInput { name: string; directory: string; entry: string }
 interface FileInput { name: string; path: string; sha256?: string }
 export interface DeliveryManifest { web?: WebInput[]; files?: FileInput[] }
 interface Metadata {
-  web: Array<{ name: string; entry: string; paths: string[]; materialDownloads?: boolean }>
+  web: Array<{ name: string; entry: string; paths: string[] }>
   files: Array<{ name: string; stored: string; filename: string }>
 }
 const MAX_BYTES = 256 * 1024 * 1024
@@ -140,8 +149,7 @@ export function publishDelivery(workspace: string, manifest: DeliveryManifest, s
     }
     walk(directory)
     if (!paths.includes(item.entry)) throw new Error('网页入口不存在')
-    const materialDownloads = /\/api\/learning-materials\/[a-f0-9]{48}\/(?:preview|download)/.test(readFileSync(checkedPath(directory, item.entry), 'utf8'))
-    metadata.web.push({ name, entry: item.entry, paths, ...(materialDownloads ? {materialDownloads:true} : {}) })
+    metadata.web.push({ name, entry: item.entry, paths })
   })
   files.forEach((item, i) => {
     const name = label(item.name)
@@ -272,7 +280,7 @@ export function handleDelivery(req: IncomingMessage, res: ServerResponse, store:
         // No same-origin permission, popups, forms, workers, or app API connections.
         // The proxy preserves Host. A scheme-less CSP source follows the page's scheme.
         headers = { ...headers,
-          'Content-Security-Policy': `sandbox allow-scripts${item.materialDownloads ? ' allow-downloads' : ''}; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self'; connect-src ${connectSource}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'`,
+          'Content-Security-Policy': `sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self'; connect-src ${connectSource}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'`,
           'Access-Control-Allow-Origin': '*', // Static assets only, supports fetch/fonts from opaque origin.
         }
       }

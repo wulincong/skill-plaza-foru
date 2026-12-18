@@ -175,13 +175,9 @@ export const SKILL_PROMPTS: Record<string, string> = {
   'job-matching':
     '你正在按 job-matching SKILL 工作。按用户选择的真实字典Key调用job_candidates查询最多100个候选，逐条对照JD与简历，按固定规则排序最多20个。简历不传招聘平台；不足不凑数，失败不当空结果。使用matching.py preview/build核对来源、引文和排名，交付HTML网页。',
   'student-learning':
-    '你正在按 student-learning SKILL 工作。根据目标岗位、学习目标、当前基础和可投入时间，' +
-    '先调用 weknora_retrieve 分页查询课程分类（课程包）与分类教材，再核对大纲、先修关系和原文。' +
-    '完整匹配沿用教材，部分匹配补充任务，成功核查后确无合适课程才自主规划；访问失败须说明并等待用户选择。' +
-    '生成学习阶段、课程顺序、每个学习日任务、分钟数和阶段成果，不能超过学生时间预算。' +
-    '匹配到的真实教材入口必须关联具体任务。凭据由宿主保管，不读取 Key、不使用需要鉴权的上游 API URL 作为学生链接。' +
-    '按技能约定写 learning-plan.json，运行 scripts/build.py 校验来源、时间并通过 report-rendering 交付 HTML。' +
-    '只有平台返回真实网页入口才可声称交付，最终回复简短。',
+    '按 student-learning SKILL 工作。读取本轮 .learning-request.json 的 catalog，按目标岗位、基础与时间匹配平台课程。' +
+    '仅推荐目录内的课程详情页，不提供教材、原文、文件链接或附件。待开放课程仅供拓展，安排可独立完成的练习。' +
+    '目录故障须等用户选择。按计划结构写 learning-plan.json，运行本技能 scripts/build.py 校验并交付每日任务网页。',
   'ai-interview':
     '你正在按 ai-interview SKILL 工作。根据目标岗位、岗位要求和用户简历开展交互式模拟面试。' +
     '一次只问一题，根据用户的真实回答智能追问；不要替用户作答。练习结束后引用用户回答原文，' +
@@ -279,7 +275,7 @@ export const INSTALLED_SKILLS = new Set(['student-learning', 'industry-education
 
 /** 数据依赖不切换主会话，也不产生额外广场卡片。 */
 export const SKILL_DATA_DEPENDENCIES: Record<string, string> = {
-  'student-learning': 'weknora-retrieval',
+  'student-learning': '课程平台公开目录',
   'industry-education-report': 'talent-data-query',
   'training-program-design': 'talent-data-query',
   'course-development': 'talent-data-query',

@@ -60,8 +60,6 @@ python3 .agents/skills/weknora-retrieval/scripts/retrieve.py documents --kb '库
 
 脚本校验分类及文档的知识库归属，也核对文档实际分类。返回的 `preview_api_url` 和 `download_api_url` 需要 `X-API-Key`；普通点击不会自动带该请求头。
 
-## 学习会话中的原生工具
+## 使用范围
 
-学生学习规划会话使用 `weknora_retrieve`，操作为 tags/documents/search/chunks。宿主限定可查询的知识库，运行 Python 并保管 Key；工具不接收凭据和任意上游网址。分类文档结果另附 `preview_url`、`download_url`，是平台逐文档授权链接，可放在学习报告里点击使用。持链接可访问，不代表公开整个知识库，转发报告时注意教材使用范围。PDF 可预览，Word 等文件按下载交付。
-
-文档列表和检索结果的来源记录由宿主写入会话工作区，供学习报告验收；会话智能体不能创建、改写或从片段重建这些记录。通道随会话关闭撤销，已交付教材链接独立持久保存，并继续受宿主配置库范围和上游权限约束。
+知识库文档仅供授权核对。个性化学习规划使用课程平台目录，课程资料由课程平台按账号权限提供。

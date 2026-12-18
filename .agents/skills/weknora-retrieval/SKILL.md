@@ -29,4 +29,4 @@ python3 <skill-dir>/scripts/retrieve.py chunks --kb <库ID> --document <文档ID
 - `search` 返回相关片段预览及来源标识；matched_content 可能只是生成问题，因此同时保留 content_preview/content_truncated，核对答案用正文或 chunks。WeKnora 0.6.0 的命中正文可能扩展到相邻分块。引用具体条款、岗位名称或数字时，用 `chunks` 查同一文档的原文，在实际含有引文的分块上记录标题、文档 ID、分块 ID 与序号。目录与分块响应的 `next_page` 指示下一页。
 - 标准输出是一份 JSON。`status=ok` 表示有结果，`empty` 表示本次查询或该页无结果，二者退出码均为 0。错误返回非零退出码和具体状态，如 `configuration_error`、`forbidden`、`unauthorized` 或 `unavailable`。不得将访问失败转述成“库里没有这项内容”。
 
-该组件用于受信调用方的本地运行。可选环境白名单约束该次调用，未设置时库 ID 由调用方决定、权限由上游校验。student-learning 会话已由宿主通过受限原生工具 weknora_retrieve 调用，低权会话只接收限库临时通道、不接收 Key。其他技能如需同样能力须显式挂载依赖和宿主中继。原生 documents 返回的 preview_url/download_url 为平台逐文档授权入口，须原样引用。工具来源记录由宿主维护，不能改写。
+该组件用于受信调用方的本地运行。可选环境白名单约束该次调用，未设置时库 ID 由调用方决定、权限由上游校验。业务技能如需使用原生检索须显式挂载依赖和宿主中继。文档仅供授权核对，不向学生签发教材链接。个性化学习规划使用课程平台目录。

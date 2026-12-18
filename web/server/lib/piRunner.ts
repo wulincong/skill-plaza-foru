@@ -39,7 +39,6 @@ import {
 } from './skills.ts'
 import { sidecarInstruction } from './reportMeta.ts'
 import { openModelRelay } from './modelRelay.ts'
-import { openKnowledgeRelay } from './weknora.ts'
 import { loadLocalEnv } from './env.ts'
 
 /* pi CLI 定位：PI_CLI 配置 → PATH；找不到由调用方给配置指引 */
@@ -153,7 +152,6 @@ interface PiSessionOptions {
 }
 
 interface PiSession {
-  knowledgeRelay?: Awaited<ReturnType<typeof openKnowledgeRelay>>
   relay?: Awaited<ReturnType<typeof openModelRelay>>
   running?: boolean
   thinking?: string
@@ -576,22 +574,15 @@ export class PiRunner extends AgentRunner {
       args.push('--skill', skillDir('report-rendering'))
       args.push('--extension', join(skillDir('job-matching'), 'scripts/pi-tools.mjs'))
     }
-    if (opts.skill === 'student-learning') {
-      args.push('--skill', skillDir('weknora-retrieval'), '--skill', skillDir('report-rendering'))
-      args.push('--extension', join(skillDir('weknora-retrieval'), 'scripts/pi-tools.mjs'))
-    }
     if (opts.skill==='wechat-report') args.push('--extension',fileURLToPath(new URL('../pi/report-workflow.js',import.meta.url)))
     /* 078：sudo -u 前缀把 pi 降到低权用户；this.cli 此时必须是绝对路径
        （PI_CLI 指向包装脚本），否则 sudo 在自身 PATH 里找不到命令 */
     if (opts.youcaiEndpoint) args.push('--plaza-youcai-endpoint', opts.youcaiEndpoint)
     const relay = opts.deepseekKey ? await openModelRelay(opts.deepseekKey) : undefined
-    let knowledgeRelay: Awaited<ReturnType<typeof openKnowledgeRelay>> | undefined
-    try {
-      if (opts.skill === 'student-learning') knowledgeRelay = await openKnowledgeRelay(workspaceDir)
-    } catch (error) { relay?.close(); throw error }
     if (relay) args.push('--plaza-deepseek-route', relay.url)
     const agentEnvironment = { ...process.env }
     delete agentEnvironment.WEKNORA_API_KEY
+    for (const key of Object.keys(agentEnvironment)) if (key.startsWith('COURSE_DB_')) delete agentEnvironment[key]
     delete agentEnvironment.TARGET_POSITION_API_KEYS
     const spawnOptions = { cwd: workspaceDir, env: agentEnvironment }
     const sudo = piSandboxPrefix()
@@ -599,7 +590,7 @@ export class PiRunner extends AgentRunner {
       ? new JsonlChannel('sudo', [...sudo, this.cli, ...args], spawnOptions)
       : new JsonlChannel(this.cli, args, spawnOptions)
     this.sessions.set(sid, {
-      thinking, relay, knowledgeRelay,
+      thinking, relay,
       channel,
       workspaceDir,
       lastUsed: Date.now(),
@@ -643,7 +634,6 @@ export class PiRunner extends AgentRunner {
     const s = this.sessions.get(sessionId)
     if (!s) return
     s.relay?.close()
-    s.knowledgeRelay?.close()
     this.sessions.delete(sessionId)
     this.turnUsage.delete(sessionId)
     this.callUsage.delete(sessionId)
@@ -661,7 +651,6 @@ export class PiRunner extends AgentRunner {
     const sid = this.sidOf(channel)
     if (!sid) return
     this.sessions.get(sid)?.relay?.close()
-    this.sessions.get(sid)?.knowledgeRelay?.close()
     this.sessions.delete(sid)
     this.turnUsage.delete(sid)
     this.callUsage.delete(sid)

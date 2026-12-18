@@ -14,5 +14,5 @@ test('student form offers four basic inputs and optional notes and requires only
   assert.ok(SKILLS.find(s=>s.slug==='student-learning'))
   assert.ok(INSTALLED_SKILLS.has('student-learning'))
   assert.ok(SKILL_PROMPTS['student-learning'])
-  assert.equal(SKILL_DATA_DEPENDENCIES['student-learning'],'weknora-retrieval')
+  assert.equal(SKILL_DATA_DEPENDENCIES['student-learning'],'课程平台公开目录')
 })

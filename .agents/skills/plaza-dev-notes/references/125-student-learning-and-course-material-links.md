@@ -1,6 +1,34 @@
-# 125 · 学生个性化学习规划与课程教材入口
+# 125 · 学生个性化学习规划与课程平台推荐
 
-**状态**：已实现。真实知识库、真实 Pi/优才模型、浏览器下载和新域名下的存量教材入口已验证。完整八周计划待验收。下文早期部署情况按各次测试时的环境记录。
+**状态**　2026-12-18 已实现并通过真实低权会话、公网和浏览器验证。以本节为准。旧版知识库选课、逐文档授权、教材预览下载和通用报告模板约定均已废弃。
+
+## 课程目录与交付边界 · 2026-12-18
+
+**动机**　学习网页可转发，持链接即可查看教材会绕过课程平台的账号权限。学生需要能选课和安排每天的练习，原文件留在课程平台管理。
+
+**来源与取舍**
+
+- 只读核对指定 MySQL，课程主表为 `course_system.course`，章节与课时见 `course_chapter`、`course_chapter_period`。按 ID 或名称均未找到用户给出的《大数据行业案例实训》，无法确认这套库与线上目录的同步关系。连接信息只放在本机 `.agents/skills/student-learning/.env`，权限 0600，Git 忽略，字段见同目录 `.env.example`。线上不读取该文件，不把数据库账号交给会话。
+- [课程列表](https://class.foru-ai.com/talent/course/list?extRes=false)及 [示例详情](https://class.foru-ai.com/talent/course/detail?id=2084547103303217153) 均可核对该课，详情提示敬请期待。采用站点公开的 `POST /gateway/course/api/course/list`，不用不一致的库拼接详情，也不向平台发送学生需求。以 `extRes=false` 分页，接口实测 totalPage 为 0，按 totalCount 收齐并校验 ID。仅选有课时、非测试的 NORMAL 课程。ID 全程使用十进制字符串，避免 JS 截断。以 isFree=1 标记免费，当前页面约定的 coursePrice=99999 标记待开放，其余需确认权限。开放提示不能证明学生有权学习。
+- `.agents/skills/student-learning/scripts/catalog.mjs:7` 每轮取目录，超时 15 秒，上限 2000 条，重复、缺页或接口错误均返回 unavailable。实测 116 条中 109 条进入候选。每轮增加一次完整目录请求，换取与发布状态同步。后续目录增长或接口变更时优先对接正式的开放状态字段和分页契约。
+
+**接入与校验**
+
+- `web/src/data/skills.ts:74`、`web/src/data/useTaskConfigs.ts:99` 保留原输入。技能入口 `.agents/skills/student-learning/SKILL.md:14` 与 `docs/index.md:13` 约定按能力缺口、基础和时间匹配，优先可学习课程，待开放课程只供拓展，关联任务可独立完成。Zero4-UI 只供项目设计参考，未注册到广场。
+- `web/server/lib/piRunner.ts:567、585` 不再给学习会话挂载知识库中继、密钥或通用报告生成依赖。`web/server/index.ts:1824、2101` 在宿主内存保留本轮数据，原子写入 `.learning-request.json` 的 runId、startedAt、messages 和 catalog。目录只含 status 与 courses，每门课只含 id、name、periods、tags、access。查询失败须等用户选择，接受自主规划时引用真实用户消息。成功但无匹配时可直接自主规划。
+- `.agents/skills/student-learning/scripts/build.py:35、137` 按 `references/plan-format.md` 验证 `learning-plan.json` 的 full、partial、self 及任务时长、课程名称与 ID、引用完整性，使用 `assets/plan.css:1` 输出独立网页。只允许目录和详情链接。舍弃自由编排与附件支持，减少每次生成页面的差异。
+- `web/server/index.ts:1564、1838、1882、1973` 先校验再发送终态，拒绝在聊天中另发资料链接。`web/server/lib/learningPlan.ts:19、43` 使用受信脚本与内存目录重建页面，`web/server/lib/delivery.ts:196` 发布前比对暂存副本，只允许单独一个 index.html。多一次 Python 渲染用于防止改写工作区目录、另加文件或改动 HTML 绕过校验。
+- `web/server/lib/weknora.ts:80、149` 取消签发与文件转发，旧路由固定返回 410 和 no-store。`web/server/lib/delivery.ts:27、283` 在响应中将历史教材入口改成课程列表，取消 allow-downloads，不修改存档或其他智能体的附件。旧授权记录不会被读取。已经下载的副本无法收回。
+
+**验证与后续**
+
+- 学习构建 7 项、WeKnora 检索 14 项 Python 测试通过。Node 的 learningPlan、weknora、delivery、conversation、studentLearning、delivery-api、skill-docs 合计 45 项通过，覆盖篡改、夹带附件、目录故障、跨块历史链接和 API 交付。技能入口校验、文档索引检查、Vue 类型检查和生产构建通过。
+- 真实 plaza-sandbox 会话生成两天学习网页，两门课 ID 与当前目录一致，无附件。公网 Chrome 在 1280、390 和 320 像素宽度下检查明暗主题、阶段跳转与横向溢出，均正常。重启后后端和前端代理健康检查通过。旧报告的 66 处教材链接已移除，去重后的 44 个原地址从公网逐一 GET 均返回 410 和 no-store。
+- 完整八周学习计划、实际账号报名权限、上游目录故障时的真实多轮选择仍待业务验收。后续如需转向库内查询，先确认环境及对应关系并配置专用只读账号。
+
+---
+
+## 历史记录 · 课程包与教材入口（已废弃）
 
 ## 动机
 

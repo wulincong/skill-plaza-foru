@@ -2,26 +2,21 @@
 import { randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const skill = join(root, '.agents/skills/weknora-retrieval')
-const upstream = 'https://kb.tringai.cn/api/v1'
 const identifier = /^[A-Za-z0-9_-]{1,128}$/
 export const DEFAULT_LEARNING_KB = 'b627daef-d505-4f16-9ee9-76474a6e5bde'
 interface Query { operation: string; kb: string; query?: string; document?: string; tag?: string; keyword?: string; page?: number }
 interface Result { status: string; items?: Record<string, any>[]; message?: string; [key: string]: any }
 interface Options {
-  key: string; kbIds: string[]; storeDir: string; publicBase: string
+  key: string; kbIds: string[]
   execute?: (query: Query, signal?: AbortSignal) => Promise<Result>
   requestFile?: string
   evidenceFile?: string
-  issueMaterialLinks?: boolean
-  fetchImpl?: typeof fetch
 }
 class QueryError extends Error {
   status: string
@@ -41,9 +36,7 @@ function config(selectedIds?: string[]) {
   const raw = process.env.WEKNORA_KB_IDS ?? local.WEKNORA_KB_IDS
   const whitelist = raw?.trim() ? raw.split(',').map(x => x.trim()) : undefined
   if (whitelist && kbIds.some(id => !whitelist.includes(id))) failure('configuration_error', '学习知识库超出配置的授权范围。')
-  return { key, kbIds,
-    storeDir: join(process.env.DELIVERIES_DIR || join(root, 'web/server/deliveries'), 'learning-materials'),
-    publicBase: process.env.DELIVERY_PUBLIC_BASE_URL || `http://127.0.0.1:${process.env.PORT || 8767}` }
+  return { key, kbIds }
 }
 
 function validate(value: any, kbIds: string[]): Query {
@@ -83,12 +76,10 @@ function pythonQuery(value: Query, key: string, kbIds: string[], signal?: AbortS
   })
 }
 
-/** Only verified directory results can mint persistent document capabilities. */
+/** Read-only knowledge retrieval. Never issue public file links. */
 export function createKnowledgeService(options: Options) {
-  const {key, kbIds, storeDir} = options
+  const {key, kbIds} = options
   if (!key || !kbIds.length || kbIds.some(id => !identifier.test(id))) failure('configuration_error', '未配置有效的知识库凭据或范围。')
-  const base = new URL(options.publicBase)
-  if (!['http:','https:'].includes(base.protocol) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) failure('configuration_error', '教材公开地址配置无效。')
   const executeQuery = options.execute || ((q, signal) => pythonQuery(q, key, kbIds, signal))
   return {
     kbIds,
@@ -111,76 +102,15 @@ export function createKnowledgeService(options: Options) {
         if (typeof item.id !== 'string' || !identifier.test(item.id) || typeof item.title !== 'string') failure('unavailable', '文档元信息无效。')
         if (query.tag && item.tag_id !== query.tag) failure('forbidden', '返回文档超出分类范围。')
       }
-      if (query.operation === 'documents' && options.issueMaterialLinks !== false) {
-        mkdirSync(storeDir, {recursive:true, mode:0o700})
-        for (const item of result.items!) {
-          const token = randomBytes(24).toString('hex')
-          writeFileSync(join(storeDir, token + '.json'), JSON.stringify({kb:query.kb,document:item.id,title:item.title}), {flag:'wx',mode:0o600})
-          item.preview_url = `${base.origin}/api/learning-materials/${token}/preview`
-          item.download_url = `${base.origin}/api/learning-materials/${token}/download`
-        }
-      }
       if (options.evidenceFile) appendFileSync(options.evidenceFile, JSON.stringify({runId,operation:query.operation,kb:query.kb,at:new Date().toISOString(),result})+'\n', {mode:0o640})
       return result
-    },
-    handleMaterial(req: IncomingMessage, res: ServerResponse): boolean {
-      const path = (req.url || '').split('?')[0]
-      if (!path.startsWith('/api/learning-materials/')) return false
-      const match = /^\/api\/learning-materials\/([a-f0-9]{48})\/(preview|download)$/.exec(path)
-      if (!match) { res.writeHead(404).end(); return true }
-      if (!['GET','HEAD'].includes(req.method || '')) {res.writeHead(405, {Allow:'GET, HEAD'}).end();return true}
-      let grant: {kb:string;document:string;title:string}
-      try {
-        grant = JSON.parse(readFileSync(join(storeDir,match[1]+'.json'),'utf8'))
-        if (!kbIds.includes(grant.kb) || typeof grant.document !== 'string' || !identifier.test(grant.document) || typeof grant.title !== 'string') throw Error()
-      } catch {res.writeHead(404).end();return true}
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 60_000)
-      res.once('close', () => {clearTimeout(timer);controller.abort()})
-      void (async () => {
-        try {
-          const metadata = await (options.fetchImpl || fetch)(`${upstream}/knowledge/${grant.document}`, {
-            headers:{'X-API-Key':key},redirect:'error',signal:controller.signal,
-          })
-          if (!metadata.ok) {
-            await metadata.body?.cancel()
-            res.writeHead([401,403,404].includes(metadata.status) ? metadata.status : 502).end('教材暂不可访问')
-            return
-          }
-          const current = await metadata.json() as any
-          if (current?.success !== true || current.data?.id !== grant.document || current.data?.knowledge_base_id !== grant.kb) {
-            res.writeHead(403).end('教材不再属于获准知识库')
-            return
-          }
-          const response = await (options.fetchImpl || fetch)(`${upstream}/knowledge/${grant.document}/${match[2]}`, {
-            headers:{'X-API-Key':key},redirect:'error',signal:controller.signal,
-          })
-          if (!response.ok || !response.body) {
-            await response.body?.cancel()
-            res.writeHead([401,403,404].includes(response.status) ? response.status : 502).end('教材暂不可访问')
-            return
-          }
-          const type = response.headers.get('content-type')?.split(';')[0] || 'application/octet-stream'
-          const inline = match[2] === 'preview' && type === 'application/pdf'
-          res.writeHead(200, {
-            'Content-Type':inline ? type : 'application/octet-stream',
-            'Content-Disposition':`${inline ? 'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(grant.title).replace(/'/g,'%27')}`,
-            'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
-            'Content-Security-Policy':"sandbox; default-src 'none'",
-          })
-          if (req.method === 'HEAD') {await response.body.cancel();res.end()}
-          else await pipeline(Readable.fromWeb(response.body as any),res)
-        } catch { if (!res.headersSent) res.writeHead(502);res.end('教材暂不可访问') }
-        finally {clearTimeout(timer)}
-      })()
-      return true
     },
   }
 }
 
 /** Read-only sandbox retrieval. The caller supplies the trusted per-owner subset of libraries. */
 export function sandboxKnowledgeService(ids: string[]) {
-  return createKnowledgeService({ ...config(ids), issueMaterialLinks: false })
+  return createKnowledgeService(config(ids))
 }
 
 export async function openKnowledgeRelay(workspace?: string, service = createKnowledgeService({...config(),evidenceFile:workspace ? join(workspace,'.weknora-evidence.jsonl') : undefined,requestFile:workspace ? join(workspace,'.learning-request.json') : undefined})) {
@@ -218,6 +148,7 @@ export async function openKnowledgeRelay(workspace?: string, service = createKno
 
 export function handleLearningMaterial(req: IncomingMessage, res: ServerResponse): boolean {
   if (!(req.url || '').startsWith('/api/learning-materials/')) return false
-  try {return createKnowledgeService(config()).handleMaterial(req,res)}
-  catch {res.writeHead(503).end('教材服务未配置');return true}
+  res.writeHead(410, { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' })
+  res.end('教材直链已停用，请前往课程平台查看课程。')
+  return true
 }

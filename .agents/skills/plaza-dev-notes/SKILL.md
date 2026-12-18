@@ -69,17 +69,17 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 137 | 单机任务库、内部任务 API 与常驻 Worker | 第三步已实现，28 项队列实机检查通过。后续本机暂停续跑的约定见 138，验收证据见 129 第四步 | [137-sandbox-task-queue-api-worker.md](references/137-sandbox-task-queue-api-worker.md) |
 | 138 | 沙箱任务的安全点暂停、检查点与续跑 | 已实现，单测 105 项与暂停续跑入口 23 项实机通过；此前两轮因模型输出波动未通过并已修正，备份恢复与意外退出见 129 | [138-sandbox-task-pause-resume.md](references/138-sandbox-task-pause-resume.md) |
 | 139 | 共享沙箱与声明式智能体加载 | 同镜像通过公众号、T03 匿名底稿修订与只读政策技能；含受权数据、停续与成品证据 | [139-sandbox-skill-runtime.md](references/139-sandbox-skill-runtime.md) |
-| 088 | 产物交付：网页分享与资源下载，轻量双通道 | 已实现，12-17 统一公网域名，历史交付、教材与公众号缓存已核验 | [088-artifact-presentation-and-web-hosting.md](references/088-artifact-presentation-and-web-hosting.md) |
+| 088 | 产物交付：网页分享与资源下载，轻量双通道 | 已实现，统一公网域名，12-18 撤销历史教材直链，见学生学习规划 125 | [088-artifact-presentation-and-web-hosting.md](references/088-artifact-presentation-and-web-hosting.md) |
 | 089 | 服务重启后的对话恢复与低权产物交接 | 已实现（公网历史/下载恢复、低权打包与Pi持久恢复验证通过） | [089-conversation-restart-and-delivery-permissions.md](references/089-conversation-restart-and-delivery-permissions.md) |
 | 079 | doc-translate：PDF 翻译/交付、专用表单、附件会话绑定、真实失败呈现与工件更新校验 | 已实现（真实浏览器全链路/低权 XeLaTeX/下载/历史恢复/21 项回归通过；长文档待验证） | [079-doc-translate-skill.md](references/079-doc-translate-skill.md) |
 | 081 | doc-translate 原图保留：位图素材清单、原 PDF 矢量裁切引用、图注翻译 | 已实现（4 项素材回归/构建/真实 Pi 图文翻译与下载通过） | [081-doc-translate-original-figures.md](references/081-doc-translate-original-figures.md) |
 | 083 | wechat-report：公众号报告技能安装、Linux 工具链与无表单对话入口 | 安装已实现（11-02 审查复现数据范围/质检/渲染/交付缺陷，待修） | [083-wechat-report-skill.md](references/083-wechat-report-skill.md) |
 | 106 | 简历优化警察：原文摘编、面试笔录和对话入口 | 已实现 | [106-resume-police-skill.md](references/106-resume-police-skill.md) |
-| 107 | WeKnora 知识检索基础 Skill | 整库检索、课程分类与教材入口已验；学生技能已接入当前工作区，生产待部署 | [107-weknora-knowledge-retrieval.md](references/107-weknora-knowledge-retrieval.md) |
+| 107 | WeKnora 知识检索基础 Skill | 授权检索保留，12-18 取消公开教材授权及学生会话挂载 | [107-weknora-knowledge-retrieval.md](references/107-weknora-knowledge-retrieval.md) |
 | 126 | 岗位智能匹配、真实字典与100候选20推荐 | 已实现，真实低权报告与浏览器已验；全量模型质量待验 | [126-job-matching-and-verified-recruitment-api.md](references/126-job-matching-and-verified-recruitment-api.md) |
 | 127 | 真实JD反推能力与岗位胜任力初评 | 已实现，真实低权Flash报告与浏览器已验；多JD质量待验 | [127-jd-based-competency-assessment.md](references/127-jd-based-competency-assessment.md) |
 | 128 | 胜任力测评数据库画像优先（已撤回） | 已废弃，按用户要求恢复127的JD唯一流程 | [128-competency-database-profile-priority.md](references/128-competency-database-profile-priority.md) |
-| 125 | 学生个性化学习规划、课程包匹配与教材授权入口 | 已实现，新域名下已核验存量计划的教材预览与下载 | [125-student-learning-and-course-material-links.md](references/125-student-learning-and-course-material-links.md) |
+| 125 | 学生个性化学习规划与课程平台推荐 | 已实现，12-18 真实会话及 Zero4-UI 网页已验，旧教材直链全部停用 | [125-student-learning-and-course-material-links.md](references/125-student-learning-and-course-material-links.md) |
 | 108 | AI 面试练习：岗位命题、逐题追问、原话复盘与同题重练 | 已实现（广场与兼容 API 多轮验证） | [108-ai-interview-practice.md](references/108-ai-interview-practice.md) |
 | 122 | teaching-diagnosis：学勤教学诊断技能、csv/xlsx 附件通道与伴生挂载表 | 已实现（单测/构建/接口冒烟通过；Pi 端到端探针见记录） | [122-teaching-diagnosis-skill.md](references/122-teaching-diagnosis-skill.md) |
 | 123 | class-placement：智能分班技能、确定性求解器与审计留痕 | 已实现（脚本回归/全量测试通过；真实 Pi 端到端见记录） | [123-class-placement-skill.md](references/123-class-placement-skill.md) |

@@ -2,6 +2,8 @@
 
 **状态**：已实现并在公网验证（2026-11-03）。仅保留网页分享与资源下载；原复杂资源中心方案已废弃，保留在 Git 历史。当前公开入口为 `http://agents.foru-ai.com`。
 
+2026-12-18 起，[学生学习规划 125](125-student-learning-and-course-material-links.md) 停用教材授权。历史学习网页在响应中改为课程目录入口，取消教材下载的沙箱例外。其他智能体声明的独立附件继续按原协议交付。
+
 低权 Linux 打包权限、不可读清单不得静默成功、服务重启跨引擎历史合并的后续修复见 [089](089-conversation-restart-and-delivery-permissions.md)。首轮同用户测试未覆盖该权限边界，现已以真实 plaza-sandbox 打包与公网恢复验证补齐。
 
 前端展示位置已由 [090](090-conversation-resource-sidebar.md) 修订：完整网页/下载操作集中在右侧资源栏，消息下方仅留定位入口；下文初期 ReportOutput 内联按钮描述属于旧实现，后端交付契约继续生效。

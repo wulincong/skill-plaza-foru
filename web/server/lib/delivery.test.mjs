@@ -123,14 +123,14 @@ test('an unreadable declaration fails explicitly even when it predates this turn
   } finally { chmodSync(path, 0o600) }
 })
 
-test('learning material links permit downloads without restoring origin, popups or API access', async t=>{
+test('legacy material grants no longer enable downloads, popups or API access', async t=>{
   const f=setup(t)
   writeFileSync(join(f.workspace,'output/public/site/index.html'), '<!doctype html><a href="https://plaza.example.com/api/learning-materials/'+'a'.repeat(48)+'/preview">教材</a>')
   const result=publishDelivery(f.workspace,f.manifest,f.store,'https://plaza.example.com')
   const {base}=await listen(t,f.store)
   const response=await fetch(base+new URL(result.webLinks[0].url).pathname)
   const csp=response.headers.get('content-security-policy')
-  assert.match(csp,/sandbox allow-scripts allow-downloads;/)
+  assert.match(csp,/sandbox allow-scripts;/)
   assert.doesNotMatch(csp,/allow-same-origin|allow-popups|allow-top-navigation/)
   assert.match(csp,/connect-src .*\/p\//)
 })
@@ -159,7 +159,7 @@ test('retired deployment configuration and history links use the current public 
 test('published HTML remaps split material and cover URLs without changing stored bytes or attachments', async t => {
   const f = setup(t)
   const material = '/api/learning-materials/' + 'a'.repeat(48)
-  const html = 'x'.repeat(65520) + '<a href="' + origins.retired + material + '/preview">教材</a>' +
+  const html = 'x'.repeat(65520) + '<a href="' + origins.retired + material + '/preview">教材.pdf</a> · ' +
     "<a href='" + origins.retired + material + "/download'>下载</a>" +
     '<img src="' + origins.retired + '/p/' + 'b'.repeat(32) + '/0/assets/share-cover.png">' +
     '<a href="https://other.example' + material + '/preview">外部</a>'
@@ -168,8 +168,14 @@ test('published HTML remaps split material and cover URLs without changing store
   const { base } = await listen(t, f.store)
   const links = publishDelivery(f.workspace, f.manifest, f.store, base)
   const page = await fetch(links.webLinks[0].url)
-  assert.match(page.headers.get('content-security-policy'), /allow-downloads/)
-  assert.equal(await page.text(), html.replaceAll(origins.retired, origins.current))
+  assert.doesNotMatch(page.headers.get('content-security-policy'), /allow-downloads/)
+  const body = await page.text()
+  assert.equal(body.split('https://class.foru-ai.com/talent/course/list?extRes=false').length, 2)
+  assert.ok(body.includes('教材 · <a href='))
+  assert.doesNotMatch(body, /教材[.]pdf|下载/)
+  assert.equal(body.includes(origins.current + material), false)
+  assert.ok(body.includes(origins.current + '/p/'))
+  assert.ok(body.includes('https://other.example' + material + '/preview'))
   assert.equal(await (await fetch(links.downloads[0].url)).text(), html)
   const id = new URL(page.url).pathname.split('/')[2]
   assert.equal(readFileSync(join(f.store, id, 'web/0/index.html'), 'utf8'), html)

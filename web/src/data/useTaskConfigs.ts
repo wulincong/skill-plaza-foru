@@ -98,9 +98,9 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
   {
     slug: 'student-learning',
     eyebrow: '个性化学习规划',
-    lead: '说明目标岗位、当前基础和可投入时间。平台课程知识库提供匹配的课程包和教材。',
-    output: '学习路线、每日任务、阶段成果与对应教材入口',
-    promptInstruction: '请优先查询知识库课程包与教材，结合我的基础和时间安排学习顺序，生成带教材入口的个性化学习计划网页。缺少必要信息时先补问。',
+    lead: '说明目标岗位、当前基础和可投入时间，获取平台课程推荐与每日练习。',
+    output: '学习路线、平台课程详情、每日任务与阶段成果',
+    promptInstruction: '请匹配优才知路课程平台的课程，结合我的基础和时间安排学习顺序，生成带课程详情链接的个性化学习计划网页。缺少必要信息时先补问。',
     sections: [{
       number: '01', title: '填写学习需求', description: '目标岗位必填，其余信息帮助安排适合你的学习内容和时间。',
       fields: [
