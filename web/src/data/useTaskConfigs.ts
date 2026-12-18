@@ -98,17 +98,17 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
   {
     slug: 'student-learning',
     eyebrow: '个性化学习规划',
-    lead: '说明目标岗位、当前基础和可投入时间，获取平台课程推荐与每日练习。',
-    output: '学习路线、平台课程详情、每日任务与阶段成果',
-    promptInstruction: '请匹配优才知路课程平台的课程，结合我的基础和时间安排学习顺序，生成带课程详情链接的个性化学习计划网页。缺少必要信息时先补问。',
+    lead: '从目标岗位出发，按你的起点和时间安排理论学习、研究或实践。',
+    output: '岗位能力对照、学习路径图、周计划、每日任务与匹配的课程',
+    promptInstruction: '请结合岗位任务和我的基础设计学习单元，按先修顺序排出阶段、每周和每日计划，生成个性化学习网页。优先匹配优才知路课程，没有匹配的主题保留学习安排，不加外链。',
     sections: [{
       number: '01', title: '填写学习需求', description: '目标岗位必填，其余信息帮助安排适合你的学习内容和时间。',
       fields: [
         { id: 'role', label: '目标岗位', type: 'text', required: true, span: 'full', placeholder: '例如：人工智能模型训练助理' },
-        { id: 'goal', label: '学习目标', type: 'select', options: ['求职', '实习', '课程补基础', '项目实践'] },
-        { id: 'foundation', label: '当前基础', type: 'textarea', span: 'full', placeholder: '专业、年级、已掌握的知识或做过的项目' },
+        { id: 'goal', label: '学习目标', type: 'select', options: ['求职', '实习', '课程补基础', '理论进阶', '研究准备', '项目实践', '转岗提升'] },
+        { id: 'foundation', label: '当前基础', type: 'textarea', span: 'full', placeholder: '已掌握的知识、读过的课程、研究经历或做过的项目' },
         { id: 'availability', label: '可投入时间', type: 'text', span: 'full', placeholder: '例如：每周5天，每天1小时，希望8周完成' },
-        { id: 'notes', label: '补充说明', type: 'textarea', span: 'full', placeholder: '例如：希望重点学习的内容、已有设备条件，或其他学习要求' },
+        { id: 'notes', label: '补充说明', type: 'textarea', span: 'full', placeholder: '例如：偏重理论推导与文献阅读，已掌握的内容可跳过' },
       ],
     }],
     example: { role: '人工智能模型训练助理', goal: '实习', foundation: '计算机专业二年级，掌握 Python 基础，尚未训练过模型。', availability: '每周5天，每天1小时，希望8周完成', notes: '' },

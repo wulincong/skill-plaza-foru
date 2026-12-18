@@ -9,6 +9,8 @@ test('student form offers four basic inputs and optional notes and requires only
   const fields=config.sections.flatMap(s=>s.fields)
   assert.deepEqual(fields.map(f=>f.id),['role','goal','foundation','availability','notes'])
   assert.equal(fields.find(f=>f.id==='notes').type,'textarea')
+  const goals = fields.find(f=>f.id==='goal').options
+  for (const goal of ['理论进阶','研究准备','转岗提升','项目实践']) assert.ok(goals.includes(goal))
   assert.deepEqual(fields.filter(f=>f.required).map(f=>f.id),['role'])
   assert.equal('knowledge' in config,false)
   assert.ok(SKILLS.find(s=>s.slug==='student-learning'))

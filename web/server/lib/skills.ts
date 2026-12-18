@@ -175,8 +175,8 @@ export const SKILL_PROMPTS: Record<string, string> = {
   'job-matching':
     '你正在按 job-matching SKILL 工作。按用户选择的真实字典Key调用job_candidates查询最多100个候选，逐条对照JD与简历，按固定规则排序最多20个。简历不传招聘平台；不足不凑数，失败不当空结果。使用matching.py preview/build核对来源、引文和排名，交付HTML网页。',
   'student-learning':
-    '按 student-learning SKILL 工作。读取本轮 .learning-request.json 的 catalog，按目标岗位、基础与时间匹配平台课程。' +
-    '仅推荐目录内的课程详情页，不提供教材、原文、文件链接或附件。待开放课程仅供拓展，安排可独立完成的练习。' +
+    '按 student-learning SKILL 工作。根据岗位任务与个人能力差距设计递进阶段、学习单元与周计划，可选理论、研究或实践方向。' +
+    '再从 .learning-request.json 的 catalog 匹配平台课程，无匹配保留单元但不加外链。待开放课程仅供拓展，不提供教材或附件。' +
     '目录故障须等用户选择。按计划结构写 learning-plan.json，运行本技能 scripts/build.py 校验并交付每日任务网页。',
   'ai-interview':
     '你正在按 ai-interview SKILL 工作。根据目标岗位、岗位要求和用户简历开展交互式模拟面试。' +

@@ -1,4 +1,7 @@
 import json
+from copy import deepcopy
+import re
+from html.parser import HTMLParser
 from pathlib import Path
 import subprocess
 import sys
@@ -10,10 +13,25 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from build import build_page
 
 
+class Markup(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.links, self.scripts = [], []
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'a':
+            self.links.append(dict(attrs)['href'])
+        if tag == 'script':
+            self.scripts.append(dict(attrs))
+
+
 class PlanTest(unittest.TestCase):
     def setUp(self):
         self.plan = json.loads((ROOT / 'references/plan-format.md').read_text().split('```json')[1].split('```')[0])
-        self.task = self.plan['stages'][0]['days'][0]['tasks'][0]
+        self.unit = self.plan['stages'][0]['units'][0]
+        self.task = self.unit['days'][0]['tasks'][1]
         self.request = {'catalog': {'status': 'ok', 'courses': [
             dict(self.plan['courses'][0], access='待开放', periods=5)
         ]}, 'messages': ['我同意自主规划']}
@@ -24,18 +42,19 @@ class PlanTest(unittest.TestCase):
     def test_approved_links_and_exact_string_id(self):
         self.plan['profile']['role'] = '<script>alert(1)</script>'
         html = self.render()
-        self.assertNotIn('<script>', html)
+        self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', html)
+        self.assertEqual(Markup(html).scripts, [{'type':'text/javascript'}]*4)
         self.assertIn('待开放 · 拓展参考', html)
         self.assertIn('5 课时', html)
         self.assertEqual(html.count('https://class.foru-ai.com/talent/course/detail?id=2084547103303217153"'), 2)
-        self.assertNotRegex(html, 'learning-materials|download|preview|[.]pdf')
+        self.assertNotRegex(html.split('<script')[0], 'learning-materials|download|preview|[.]pdf')
         self.assertIn('40 分钟', html)
 
     def test_budget_and_usage(self):
         self.task['minutes'] = 46
         with self.assertRaisesRegex(ValueError, '超过'):
             self.render()
-        self.task['minutes'] = 45
+        self.task['minutes'] = 30
         self.task['course_ids'] = []
         with self.assertRaisesRegex(ValueError, '关联'):
             self.render()
@@ -68,7 +87,7 @@ class PlanTest(unittest.TestCase):
         self.request['catalog']['courses'] = []
         self.plan.update(mode='self', courses=[])
         self.task['course_ids'] = []
-        self.assertNotIn('detail?id=', self.render())
+        self.assertTrue(all(url.startswith('#') for url in Markup(self.render()).links))
         self.request['catalog']['status'] = 'unavailable'
         for value in [None, '不存在的授权']:
             self.plan['fallback_authorization'] = value
@@ -78,6 +97,50 @@ class PlanTest(unittest.TestCase):
         self.assertIn('本次未能访问平台', self.render())
         del self.request['catalog']
         with self.assertRaisesRegex(ValueError, '缺少'):
+            self.render()
+
+    def test_week_boundaries_and_mixed_coverage(self):
+        self.plan['days_per_week'] = 2
+        other = deepcopy(self.unit)
+        other['title'] = '一个独立的理论单元'
+        other['days'] = [{'tasks': [dict(self.task, minutes=30, kind='复盘', course_ids=[])]}]*2
+        self.plan['stages'].append(dict(self.plan['stages'][0], title='统计推断', units=[other]))
+        html = self.render()
+        self.assertEqual(re.findall(r'class="week" data-totals="([^"]+)"',html), ['[15, 0, 25, 30]', '[0, 0, 0, 30]'])
+        self.assertIn('第 2–3 天',html)
+        self.assertIn('一个独立的理论单元',html)
+        self.assertEqual(html.count('class="day"'),3)
+        self.assertIn('#day-3', Markup(html).links)
+        self.assertNotIn('course/list',html)
+        self.assertEqual(html.count('href="https://'),2)
+        self.plan['mode'] = 'full'
+        self.request['catalog']['courses'][0]['access'] = '免费'
+        with self.assertRaisesRegex(ValueError,'每个单元'):
+            self.render()
+
+    def test_multiday_units_span_partial_weeks(self):
+        self.plan['days_per_week'] = 5
+        self.unit['days'] *= 38
+        html = self.render()
+        self.assertEqual(html.count('class="week"'), 8)
+        self.assertEqual(html.count('class="day"'), 38)
+        self.assertIn('第 36–38 天', html)
+        self.assertIn('data-minutes="570"', html)
+        self.assertIn('data-minutes="950"', html)
+        self.assertEqual(len(re.findall(r'<details class="day"[^>]* open>', html)), 1)
+        links = Markup(html).links
+        self.assertTrue(all(f'#day-{i}' in links for i in range(1,39)))
+
+    def test_unit_and_path_contract(self):
+        self.unit['days'][0]['tasks'][0]['kind'] = '未分类'
+        with self.assertRaisesRegex(ValueError,'类型'):
+            self.render()
+        self.unit['days'][0]['tasks'][0]['kind'] = '方法'
+        self.plan['stages'][0]['units'].append(self.unit)
+        with self.assertRaisesRegex(ValueError,'重复'):
+            self.render()
+        self.unit['gap'] = ''
+        with self.assertRaisesRegex(ValueError,'差距'):
             self.render()
 
     def test_cli_replaces_old_manifest_and_publishes_one_page(self):

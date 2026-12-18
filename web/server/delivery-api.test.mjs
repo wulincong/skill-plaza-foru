@@ -45,10 +45,10 @@ for await(const line of createInterface({input:process.stdin})) {
    if(process.env.WEKNORA_API_KEY || process.env.COURSE_DB_PASSWORD || process.argv.some(a=>a.includes('weknora-retrieval')) || existsSync('.weknora-runtime.json')) throw Error('unexpected knowledge access');
    const {catalog}=JSON.parse(readFileSync('.learning-request.json','utf8'));
    const {id,name}=catalog.courses[0];
-   const task={task:'完成特征清洗',minutes:20,course_ids:[id],deliverable:'核对缺失值'};
-   const plan={profile:{role:'模型训练助理',availability:'每天半小时'},summary:'先练习数据清洗',mode:'full',
+   const task={kind:'方法',task:'完成特征清洗',minutes:20,course_ids:[id],deliverable:'核对缺失值'};
+   const plan={profile:{role:'模型训练助理',scope:'为模型准备训练样本',availability:'每天半小时'},summary:'先练习数据清洗',mode:'full',
     days_per_week:1,minutes_per_day:30,courses:[{id,name,reason:'补足基础'}],adjustments:'按需复习',
-    stages:[{title:'数据准备',goal:'处理数据',completion:'完成记录表',days:[{tasks:[task]}]}]};
+    stages:[{title:'数据准备',goal:'处理数据',prerequisite:'理解数据类型',completion:'完成记录表',units:[{title:'缺失值处理',work:'整理样本',skill:'识别缺失',gap:'需验证',days:[{tasks:[task]}]}]}]};
    writeFileSync('learning-plan.json',JSON.stringify(plan));
    execFileSync('python3',[process.argv.find(a=>a.endsWith('/student-learning'))+'/scripts/build.py','learning-plan.json']);
   } else if(!c.message.includes('follow-up') && !emptyBuild) {
@@ -184,7 +184,9 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     assert.equal(done.downloads,undefined)
     const html=await (await fetch(done.webLinks[0].url)).text()
     assert.ok(html.includes('https://class.foru-ai.com/talent/course/detail?id=1950121209189400577'))
-    assert.doesNotMatch(html,/learning-materials|\.pdf|download/i)
+    assert.doesNotMatch(html.split('<script')[0],/learning-materials|\.pdf|download/i)
+    assert.match(html,/岗位能力对照/)
+    assert.match(html,/data-totals="\[0, 20, 0, 0\]"/)
     assert.equal((await fetch(base+'/api/learning-materials/'+'a'.repeat(48)+'/preview')).status,410)
     const request=JSON.parse(readFileSync(join(serverDir,'workspace',sessionId,'.learning-request.json'),'utf8'))
     assert.equal(request.runId,done.runId)
