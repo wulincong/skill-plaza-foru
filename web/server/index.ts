@@ -2089,6 +2089,17 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
           caller:skill,messages:[...earlierIndustryMessages,originalUserText]}),{flag:'wx',mode:0o640})
         renameSync(queryScratch, join(entry.workspaceDir, 'talent-query-turn.json'))
       }
+      if (skill === 'student-learning' && entry) {
+        const scratch = join(entry.workspaceDir, `.learning-request-${runId}`)
+        const userMessages = [...new Set([
+          ...priorRuns.filter(r => r.skill === skill && r.userMessage).map(r => r.userMessage!),
+          ...params.messages.filter(m => m.role === 'user' && typeof m.content === 'string').map(m => m.content),
+          originalUserText,
+        ])]
+        writeFileSync(scratch, JSON.stringify({ runId, startedAt, messages: userMessages }), { flag: 'wx', mode: 0o640 })
+        chmodSync(scratch, 0o640)
+        renameSync(scratch, join(entry.workspaceDir, '.learning-request.json'))
+      }
       if(skill==='wechat-report' && entry) {
         const file=join(entry.workspaceDir,'report-turn.json')
         writeFileSync(file,JSON.stringify({schema:'plaza-report-turn/1',runId,startedAt,enabled:reportIntent.enabled,revision:reportRevisionRequested(originalUserText),requestText:originalUserText.slice(0,12000),originRequestText:reportIntent.originRequestText}))

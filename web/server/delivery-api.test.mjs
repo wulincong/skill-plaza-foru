@@ -168,6 +168,11 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     const runtime=JSON.parse(readFileSync(join(serverDir,'workspace',sessionId,'.weknora-runtime.json'),'utf8'))
     assert.deepEqual(runtime.kbIds,['b627daef-d505-4f16-9ee9-76474a6e5bde'])
     assert.equal(JSON.stringify(runtime).includes('WEKNORA_API_KEY'),false)
+    const request=JSON.parse(readFileSync(join(serverDir,'workspace',sessionId,'.learning-request.json'),'utf8'))
+    assert.equal(request.runId,done.runId)
+    assert.ok(request.messages.includes('目标岗位：模型训练助理 learning-fixture'))
+    const catalog=await (await fetch(base+'/api/skills')).json()
+    assert.equal(catalog.skills.find(s=>s.id==='student-learning')?.installed,true)
   })
   await t.test('wechat scope answers retain the report workflow and original request',async t=>{
     const sessionId='wechat-scope-'+randomBytes(10).toString('hex')

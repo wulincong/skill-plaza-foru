@@ -76,3 +76,13 @@
 `web/server/lib/weknora.ts:46、119` 以部署配置生成逐文档预览、下载入口。授权记录与域名无关。既有报告和沿用旧证据重新构建的网页在交付响应中兼容旧地址，保留令牌、文件和知识库校验，见 [088](088-artifact-presentation-and-web-hosting.md)。
 
 本机正式服务重启后，从新域名打开已有学习计划，66 处教材入口对应 22 份资料。逐一 GET 去重后的 44 个地址，均返回 200，检查响应头与文件开头，17 份 PDF 可内联预览，5 份 Office 文档按附件交付，22 个下载均为附件。Chrome 实际下载一份教材，未请求旧域名。未重新运行整份计划生成或重新签发授权。
+
+## 合并回归修复 · 2026-12-18
+
+修复 2026-11-25 合并提交 `9ba801b` 解冲突引入的三处回归：
+
+- `web/server/lib/skills.ts:278`：将 `student-learning` 恢复至 `INSTALLED_SKILLS`，恢复 Pi `--skill` 自动挂载、`installedTimeoutMs` 超时与 `/api/skills` 的 `installed: true` 及 `SKILL.md` frontmatter 描述。
+- `web/server/index.ts:2092-2102`：恢复 `student-learning` 轮次上下文 `.learning-request.json` 原子写入（合并 `priorRuns`、`params.messages` 与 `originalUserText`，权限 `0o640`），恢复 `.weknora-evidence.jsonl` 的 `runId` 隔离及故障后 `fallback_authorization` 原话校验。
+- `web/src/data/studentLearning.test.mjs:13`：随 `UseTaskConfig` 移除 `knowledge` 字段改为断言 `'knowledge' in config === false`；`web/server/delivery-api.test.mjs:171-175` 补充校验 `.learning-request.json` 与 `/api/skills` 的 `installed: true`。
+
+验证：`studentLearning.test.mjs`（1/1）、`weknora.test.mjs`（6/6）、`delivery-api.test.mjs`（12/12）、`test_build.py`（9/9）全部通过；重启 `skill-plaza-backend.service` 后 `127.0.0.1:8767/api/health`、`127.0.0.1:4188/api/health` 均返回 `ok: true`，`/api/skills` 已确认 `student-learning` 为 `installed: true`。真实模型故障降级与完整八周计划仍待业务验收。

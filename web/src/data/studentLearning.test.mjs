@@ -10,7 +10,7 @@ test('student form offers four basic inputs and optional notes and requires only
   assert.deepEqual(fields.map(f=>f.id),['role','goal','foundation','availability','notes'])
   assert.equal(fields.find(f=>f.id==='notes').type,'textarea')
   assert.deepEqual(fields.filter(f=>f.required).map(f=>f.id),['role'])
-  assert.equal(config.knowledge.length,0)
+  assert.equal('knowledge' in config,false)
   assert.ok(SKILLS.find(s=>s.slug==='student-learning'))
   assert.ok(INSTALLED_SKILLS.has('student-learning'))
   assert.ok(SKILL_PROMPTS['student-learning'])
