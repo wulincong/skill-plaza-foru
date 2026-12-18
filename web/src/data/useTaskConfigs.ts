@@ -99,8 +99,8 @@ export const USE_TASK_CONFIGS: UseTaskConfig[] = [
     slug: 'student-learning',
     eyebrow: '个性化学习规划',
     lead: '从目标岗位出发，按你的起点和时间安排理论学习、研究或实践。',
-    output: '岗位能力对照、学习路径图、周计划、每日任务与匹配的课程',
-    promptInstruction: '请结合岗位任务和我的基础设计学习单元，按先修顺序排出阶段、每周和每日计划，生成个性化学习网页。优先匹配优才知路课程，没有匹配的主题保留学习安排，不加外链。',
+    output: '岗位能力对照、学习路径图、周计划、每日任务与推荐课程',
+    promptInstruction: '请结合岗位任务和我的基础设计学习单元，按先修顺序排出阶段、每周和每日计划，生成个性化学习网页。请推荐适合我的课程，没有匹配的主题保留学习安排，不加外链。',
     sections: [{
       number: '01', title: '填写学习需求', description: '目标岗位必填，其余信息帮助安排适合你的学习内容和时间。',
       fields: [

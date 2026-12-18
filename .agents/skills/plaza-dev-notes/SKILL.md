@@ -79,7 +79,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 126 | 岗位智能匹配、真实字典与100候选20推荐 | 已实现，真实低权报告与浏览器已验；全量模型质量待验 | [126-job-matching-and-verified-recruitment-api.md](references/126-job-matching-and-verified-recruitment-api.md) |
 | 127 | 真实JD反推能力与岗位胜任力初评 | 已实现，真实低权Flash报告与浏览器已验；多JD质量待验 | [127-jd-based-competency-assessment.md](references/127-jd-based-competency-assessment.md) |
 | 128 | 胜任力测评数据库画像优先（已撤回） | 已废弃，按用户要求恢复127的JD唯一流程 | [128-competency-database-profile-priority.md](references/128-competency-database-profile-priority.md) |
-| 125 | 个性化岗位课程包、学习路径与课程平台推荐 | 已实现，12-18 真实四周计划、图表与无外链场景已验，教材直链停用 | [125-student-learning-and-course-material-links.md](references/125-student-learning-and-course-material-links.md) |
+| 125 | 个性化学习计划、学习路径与推荐课程 | 已实现，12-18 紧凑版完整日程、图表与无外链场景已验，教材直链停用 | [125-student-learning-and-course-material-links.md](references/125-student-learning-and-course-material-links.md) |
 | 108 | AI 面试练习：岗位命题、逐题追问、原话复盘与同题重练 | 已实现（广场与兼容 API 多轮验证） | [108-ai-interview-practice.md](references/108-ai-interview-practice.md) |
 | 122 | teaching-diagnosis：学勤教学诊断技能、csv/xlsx 附件通道与伴生挂载表 | 已实现（单测/构建/接口冒烟通过；Pi 端到端探针见记录） | [122-teaching-diagnosis-skill.md](references/122-teaching-diagnosis-skill.md) |
 | 123 | class-placement：智能分班技能、确定性求解器与审计留痕 | 已实现（脚本回归/全量测试通过；真实 Pi 端到端见记录） | [123-class-placement-skill.md](references/123-class-placement-skill.md) |

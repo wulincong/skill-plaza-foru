@@ -49,6 +49,28 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(html.count('https://class.foru-ai.com/talent/course/detail?id=2084547103303217153"'), 2)
         self.assertNotRegex(html.split('<script')[0], 'learning-materials|download|preview|[.]pdf')
         self.assertIn('40 分钟', html)
+        self.assertIn('<table class="path">', html)
+        self.assertIn('aria-label="第 1 天，统计粒度与可加性"', html)
+        self.assertEqual(html.count('class="activity"'), 2)
+        self.assertEqual(html.count('class="outcome"'), 2)
+
+    def test_finished_page_has_no_process_notes(self):
+        self.task['task'] = '用平台课程《大数据行业案例实训》复核分组结果。'
+        self.plan['profile'].update(availability='', foundation='未提供')
+        self.plan['assumptions'] = ['按用户授权暂定每日 45 分钟。']
+        body = self.render().split('<script')[0]
+        self.assertIn('<h2>推荐课程</h2>', body)
+        self.assertIn('用《大数据行业案例实训》复核分组结果。', body)
+        self.assertIn('建议每周 1 天', body)
+        self.assertIn(self.plan['profile']['preparation'], body)
+        self.assertNotRegex(body, '平台|优才知路|未提供|授权|规划假设|<footer|<details|<summary|全部展开|岗位课程包')
+
+    def test_unmatched_plan_skips_course_section(self):
+        self.plan.update(mode='self', courses=[])
+        self.task['course_ids'] = []
+        body = self.render().split('<script')[0]
+        self.assertNotRegex(body, '推荐课程|#courses|id="courses"|没有匹配|平台|未能访问')
+        self.assertIn(self.task['task'], body)
 
     def test_budget_and_usage(self):
         self.task['minutes'] = 46
@@ -94,7 +116,9 @@ class PlanTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '授权'):
                 self.render()
         self.plan['fallback_authorization'] = '我同意自主规划'
-        self.assertIn('本次未能访问平台', self.render())
+        body = self.render().split('<script')[0]
+        self.assertNotRegex(body, '本次未能|课程目录|平台|授权|推荐课程|#courses|id="courses"')
+        self.assertIn('每日学习安排', body)
         del self.request['catalog']
         with self.assertRaisesRegex(ValueError, '缺少'):
             self.render()
@@ -127,7 +151,8 @@ class PlanTest(unittest.TestCase):
         self.assertIn('第 36–38 天', html)
         self.assertIn('data-minutes="570"', html)
         self.assertIn('data-minutes="950"', html)
-        self.assertEqual(len(re.findall(r'<details class="day"[^>]* open>', html)), 1)
+        self.assertNotRegex(html.split('<script')[0], r'<details|<summary|全部展开|全部收起|max-height:')
+        self.assertEqual(html.count('<h5>第 '), 38)
         links = Markup(html).links
         self.assertTrue(all(f'#day-{i}' in links for i in range(1,39)))
 

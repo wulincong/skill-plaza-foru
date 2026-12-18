@@ -25,7 +25,11 @@ def text(value, label):
     require(isinstance(value, str) and value.strip(), f'缺少{label}')
     require(not re.search(r'https?://|/api/learning-materials|kb\.tringai\.cn|data:|\.(?:pdf|docx?)(?![a-z])', value, re.I),
             f'{label}请使用纯文字，课程链接由平台生成')
-    return escape(value.strip())
+    value = value.strip()
+    if label in ('任务内容', '匹配理由', '规划结论', '完成标准', '调整建议', '阶段目标', '学习准备'):
+        value = re.sub(r'(?:优才知路)?平台课程(?=《)', '', value)
+        value = re.sub(r'(?:优才知路)?平台课程', '推荐课程', value)
+    return escape(value)
 
 
 def integer(value, minimum, maximum, label):
@@ -76,9 +80,9 @@ def course_cards(courses, available, mode):
         name, access = text(row['name'], '课程名'), text(row['access'], '开放状态')
         periods = integer(row['periods'], 1, 100000, '课时数')
         label = '待开放 · 拓展参考' if access == '待开放' else access
-        cards.append(f'''<article class="course"><div class="meta"><span>{label}</span>{periods} 课时</div>
-<h3>{name}</h3><p>{text(course.get('reason'), '匹配理由')}</p>
-<a class="cta" href="{COURSE}{cid}" aria-label="查看{name}课程详情">查看课程 <span aria-hidden="true">↗</span></a></article>''')
+        cards.append(f'''<article class="course"><div><h3>{name}</h3><small>{label}　·　{periods} 课时</small></div>
+<p>{text(course.get('reason'), '匹配理由')}</p>
+<a href="{COURSE}{cid}" aria-label="查看{name}课程详情">查看课程 <span aria-hidden="true">↗</span></a></article>''')
 
     require(mode != 'full' or any(row['access'] != '待开放' for row in selected.values()),
             '待开放课程只能作为拓展，请补充独立练习')
@@ -101,11 +105,11 @@ def render_day(day, index, budget, selected, matched):
             row = selected[cid]
             require(cid not in ids[:offset], '同一任务不能重复关联课程')
             matched.add(cid)
-            prefix = '待开放 · 拓展' if row['access'] == '待开放' else row['access']
-            links.append(f'<a class="ref" href="{COURSE}{cid}">{prefix} · {escape(row["name"])} ↗</a>')
-        tasks.append(f'''<li><div class="line"><span class="kind" style="--tone:var(--c{pos})">{kind}</span>
-<strong>{text(task.get('task'), '任务内容')}</strong><small>{minutes} 分钟</small></div>
-<p>自查　{text(task.get('deliverable'), '完成标准')}</p>{"".join(links)}</li>''')
+            prefix = '待开放 · ' if row['access'] == '待开放' else ''
+            links.append(f'<a class="ref" href="{COURSE}{cid}">{prefix}{escape(row["name"])} ↗</a>')
+        tasks.append(f'''<li><span class="kind" style="--tone:var(--c{pos})">{kind}</span>
+<div class="activity">{text(task.get('task'), '任务内容')}{"".join(links)}</div>
+<p class="outcome">{text(task.get('deliverable'), '完成标准')}</p><small>{minutes} 分钟</small></li>''')
     minutes = sum(totals)
     require(minutes <= budget, f'第{index}天任务时间超过每日可投入时间')
     return totals, tasks
@@ -131,6 +135,8 @@ def build_page(plan, request):
     budget = integer(plan.get('minutes_per_day'), 1, 1440, '每日学习时间')
     assumptions = plan.get('assumptions', [])
     require(isinstance(assumptions, list), '规划假设格式无效')
+    for assumption in assumptions:
+        text(assumption, '规划假设')
     if not (profile.get('availability') or '').strip():
         require(assumptions, '未提供可投入时间，需写明时间安排假设')
 
@@ -158,10 +164,10 @@ def build_page(plan, request):
                     kinds[pos] += count
                     weeks[-1]['totals'][pos] += count
                 days.append(minutes)
-                shortcuts.append(f'<a href="#day-{index}" title="{topic} · {minutes} 分钟">第 {index} 天</a>')
-                unit_days.append(f'''<details class="day" id="day-{index}" data-totals="{json.dumps(totals)}" {"open" if index == first else ""}>
-<summary><b>第 {index} 天</b><span>第 {week} 周 · {len(tasks)} 项</span><small>{minutes} 分钟</small></summary>
-<ol>{"".join(tasks)}</ol></details>''')
+                shortcuts.append(f'<a href="#day-{index}" aria-label="第 {index} 天，{topic}" title="{topic} · {minutes} 分钟">{index}</a>')
+                unit_days.append(f'''<section class="day" id="day-{index}" data-totals="{json.dumps(totals)}">
+<h5>第 {index} 天<small>{minutes} 分钟</small></h5>
+<ol>{"".join(tasks)}</ol></section>''')
             used.update(matched)
             if mode == 'full':
                 require(any(selected[c]['access'] != '待开放' for c in matched), '完整匹配需要每个单元均有可选课程')
@@ -169,16 +175,15 @@ def build_page(plan, request):
             matrix.append(f'''<tr><td data-label="岗位任务">{text(unit.get('work'), '岗位任务')}</td>
 <td data-label="所需能力"><b>{text(unit.get('skill'), '所需能力')}</b></td>
 <td data-label="学习起点">{text(unit.get('gap'), '个人差距或自测条件')}</td>
-<td data-label="学习单元"><a href="#unit-{begin}">{topic} ↓</a><small>{period}</small></td></tr>''')
-            units.append(f'''<section id="unit-{begin}" class="unit"><div class="row"><h4>{topic}</h4>
-<small>{duration(sum(days[begin-1:]))}</small></div>{"".join(unit_days)}</section>''')
-        tone = f'--tone:var(--c{(number-1)%len(KINDS)})'
-        path.append(f'''<article class="panel" style="{tone}"><a href="#stage-{number}"><div class="step"><b>{number:02}</b>{span(first, len(days))}</div>
-<h3>{title}</h3><p>{text(stage.get('goal'), '阶段目标')}</p>
-<div class="pre">起点 · {text(stage.get('prerequisite'), '进入条件')}</div></a><div class="shortcuts">{"".join(shortcuts)}</div></article>''')
-        stages.append(f'''<article class="stage panel" id="stage-{number}" style="{tone}">
-<div class="step"><b>{number:02}</b>{span(first, len(days))}　·　{duration(sum(days[first-1:]))}</div>
-<h3>{title}</h3>{"".join(units)}<div class="check"><b>阶段验收</b>{text(stage.get('completion'), '阶段验收')}</div></article>''')
+<td data-label="学习单元"><a href="#unit-{begin}">{topic}</a><small>{period}</small></td></tr>''')
+            units.append(f'''<section id="unit-{begin}" class="unit"><h4>{topic}</h4>{"".join(unit_days)}</section>''')
+        path.append(f'''<tr><th scope="row"><a href="#stage-{number}"><span class="index">{number:02}</span>{title}</a></th>
+<td>{text(stage.get('goal'), '阶段目标')}</td><td class="pre">{text(stage.get('prerequisite'), '进入条件')}</td>
+<td><div class="shortcuts">{"".join(shortcuts)}</div></td></tr>''')
+        stages.append(f'''<article class="stage" id="stage-{number}">
+<div class="row"><h3><span class="index">{number:02}</span>{title}</h3><small>{span(first, len(days))}　·　{duration(sum(days[first-1:]))}</small></div>
+<div class="columns" aria-hidden="true"><span>学习日</span><span>类型</span><span>学习内容</span><span>自查标准</span><span>用时</span></div>
+{"".join(units)}<div class="check"><b>阶段目标</b>{text(stage.get('completion'), '阶段验收')}</div></article>''')
 
     require(used == set(selected), '每门推荐课程都要关联到每日任务')
     active = [i for i, n in enumerate(kinds) if n]
@@ -190,21 +195,20 @@ def build_page(plan, request):
         end = min(len(days), i * per_week)
         topics = '、'.join(f'<a href="#unit-{start_day}">{topic}</a>' for topic, start_day in week['units'].items())
         week_rows.append(f'''<tr class="week" data-totals="{json.dumps(week['totals'])}">
-<th scope="row"><a href="#day-{start}">第 {i} 周 ↓</a><small>{span(start, end)}</small></th>
+<th scope="row"><a href="#day-{start}">第 {i} 周</a><small>{span(start, end)}</small></th>
 <td>{topics}</td><td>{duration(sum(week['totals']))}</td></tr>''')
     total = sum(days)
     require(total == sum(kinds), '时间合计不一致')
     amount, unit_label = duration(total).split(' ', 1)
-    facts = ''.join(f'<div><dt>{label}</dt><dd>{text(profile.get(key) or "未提供", label)}</dd></div>'
-                    for key, label in [('goal', '学习目标'), ('foundation', '当前基础'), ('availability', '可投入时间')])
-    notes = ''.join(f'<p>规划假设 · {text(x, "规划假设")}</p>' for x in assumptions)
-    course_note = ('学习权限以平台详情为准。待开放课程仅供拓展，相关任务可独立完成。'
-                   if cards else '按你的选择自主规划，本次未能访问平台核实课程。' if unavailable
-                   else '本轮没有匹配的优才知路平台课程，可按下方单元自主学习。')
-    courses_section = f'''<section id="courses"><h2>平台课程</h2><p>{course_note}</p>
-<div class="cards">{"".join(cards)}</div></section>''' if cards else f'<p class="notice">{course_note}</p>'
-    course_jump = '<a href="#courses">选课</a>' if cards else ''
-    source = '课程信息来自优才知路课程平台 · ' if cards else ''
+    fields = [('foundation', '已有基础'), ('preparation', '学习准备')]
+    facts = ''.join(f'<div><dt>{label}</dt><dd>{text(profile[key], label)}</dd></div>'
+                    for key, label in fields if (profile.get(key) or '').strip() not in ('', '未提供', '未知', '未说明'))
+    profile_section = f'<dl class="profile">{facts}</dl>' if facts else ''
+    cadence = '每周' if (profile.get('availability') or '').strip() else '建议每周'
+    summary = text(plan.get('summary'), '规划结论')
+    courses_section = f'''<section id="courses"><h2>推荐课程</h2>
+{"".join(cards)}</section>''' if cards else ''
+    course_jump = '<a href="#courses">推荐课程</a>' if cards else ''
     key = ''.join(f'<span style="--tone:var(--c{i})"><i></i>{KINDS[i]}</span>' for i in active)
     css = (ASSETS / 'plan.css').read_text(encoding='utf-8')
     return f'''<!doctype html>
@@ -212,30 +216,29 @@ def build_page(plan, request):
 <link rel="icon" href="data:,"><meta name="referrer" content="no-referrer"><title>{role} · 个性化学习计划</title><style>{css}</style></head>
 <body><header><nav><a href="#top" class="brand"><i aria-hidden="true"></i>学习计划</a>
 <a href="#path">路径</a><a href="#abilities">能力</a><a href="#schedule">周计划</a>{course_jump}<a href="#route">日程</a></nav></header>
-<main id="top"><section class="hero"><div class="intro"><div class="kicker">个性化学习规划　/　岗位课程包</div>
-<h1>{role}</h1><p>{text(plan.get('summary'), '规划结论')}</p>
-<div class="stats"><div><strong>{len(weeks)}</strong> 周<small>每周 {per_week} 天</small></div>
-<div><strong>{len(days)}</strong> 天<small>每天最多 {budget} 分钟</small></div>
-<div><strong>{len(matrix)}</strong> 个单元<small>共 {len(stages)} 个阶段</small></div></div></div>
-<figure class="panel mix"><figcaption>时间分配</figcaption><div class="split"><div class="dial"><div id="mix"></div>
+<main id="top"><section class="hero"><div class="intro">
+<h1>{role}</h1><p>{summary}</p>
+<div class="stats"><span>{len(weeks)} 周</span><span>{len(days)} 个学习日</span><span>{len(matrix)} 个单元</span><span>{cadence} {per_week} 天，每天最多 {budget} 分钟</span></div>
+{profile_section}</div>
+<figure class="mix" aria-label="学习时间分配"><div class="dial"><div id="mix"></div>
 <div class="center"><strong>{amount}</strong><small>{unit_label}</small></div></div>
-<ul>{legend}</ul></div></figure></section>
-<details class="profile"><summary>学习起点与时间安排</summary><dl>{facts}</dl>{notes}</details>
-<section id="path"><div class="row"><h2>学习路径</h2><a class="cta" href="#day-1">开始第 1 天 ↓</a></div>
-<div class="path">{"".join(path)}</div></section>
+<ul>{legend}</ul></figure></section>
+<section id="path"><h2>学习路径</h2>
+<table class="path"><thead><tr><th>阶段</th><th>学习重点</th><th>先修要求</th><th>学习日</th></tr></thead>
+<tbody>{"".join(path)}</tbody></table></section>
 <section id="abilities"><h2>岗位能力对照</h2><p>{text(profile.get('scope'), '目标岗位的工作范围')}</p>
-<div class="panel"><table class="matrix"><thead><tr><th>岗位任务</th><th>所需能力</th><th>学习起点与差距</th><th>学习单元</th></tr></thead>
-<tbody>{"".join(matrix)}</tbody></table></div></section>
+<table class="matrix"><thead><tr><th>岗位任务</th><th>所需能力</th><th>学习起点与差距</th><th>学习单元</th></tr></thead>
+<tbody>{"".join(matrix)}</tbody></table></section>
 <section id="schedule"><h2>每周学习安排</h2><div class="calendar">
-<figure class="panel load"><div class="row"><figcaption>计划用时 <small>分钟</small></figcaption>
+<figure class="load"><div class="row"><figcaption>计划用时 <small>分钟</small></figcaption>
 <div class="switch" hidden><button data-period="周">按周</button><button data-period="天">按天</button></div></div>
 <div class="plot"><div id="load"></div></div><div class="legend">{key}</div></figure>
-<div class="panel"><table class="weekly"><thead><tr><th>周次</th><th>学习主题</th><th>用时</th></tr></thead>
-<tbody>{"".join(week_rows)}</tbody></table></div></div></section>
+<table class="weekly"><thead><tr><th>周次</th><th>学习主题</th><th>用时</th></tr></thead>
+<tbody>{"".join(week_rows)}</tbody></table></div></section>
 {courses_section}
-<section id="route"><div class="row"><h2>每日学习日程</h2><button id="toggle" hidden>全部展开</button></div>{"".join(stages)}</section>
-<section class="adjust panel"><h2>如何调整进度</h2><p>{text(plan.get('adjustments'), '调整建议')}</p></section>
-<footer>{source}岗位能力与学习安排为个性化建议</footer></main>{scripts()}</body></html>'''
+<section id="route"><h2>每日学习安排</h2>{"".join(stages)}</section>
+<section class="adjust"><h2>进度调整</h2><p>{text(plan.get('adjustments'), '调整建议')}</p></section>
+</main>{scripts()}</body></html>'''
 
 
 def main():
