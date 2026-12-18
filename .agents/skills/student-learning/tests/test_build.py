@@ -16,7 +16,7 @@ from build import build_page
 class Markup(HTMLParser):
     def __init__(self, html):
         super().__init__()
-        self.links, self.scripts = [], []
+        self.links, self.scripts, self.stylesheets = [], [], []
         self.feed(html)
         self.close()
 
@@ -25,6 +25,8 @@ class Markup(HTMLParser):
             self.links.append(dict(attrs)['href'])
         if tag == 'script':
             self.scripts.append(dict(attrs))
+        if tag == 'link' and dict(attrs).get('rel') == 'stylesheet':
+            self.stylesheets.append(dict(attrs))
 
 
 class PlanTest(unittest.TestCase):
@@ -38,6 +40,16 @@ class PlanTest(unittest.TestCase):
 
     def render(self):
         return build_page(self.plan, self.request)
+
+    def test_zero4_theme_is_embedded_without_external_assets(self):
+        head = self.render().split('</head>')[0]
+        tokens = (ROOT.parent / 'zero4-ui/assets/tokens.css').read_text(encoding='utf-8')
+        self.assertIn(tokens, head)
+        styles = head.split(tokens, 1)[1]
+        for token in ('glass-blur-nav', 'shadow-card', 'radius-pill', 'color-chart-1', 'font-heading'):
+            self.assertIn(f'var(--{token})', styles)
+        self.assertEqual(Markup(head).stylesheets, [])
+        self.assertNotRegex(head, r'@import|url\(')
 
     def test_approved_links_and_exact_string_id(self):
         self.plan['profile']['role'] = '<script>alert(1)</script>'

@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COURSE = 'https://class.foru-ai.com/talent/course/detail?id='
 KINDS = ('原理', '方法', '应用', '复盘')
 ASSETS = ROOT / 'assets'
+TOKENS = ROOT.parent / 'zero4-ui/assets/tokens.css'
 VENDOR = ROOT.parent / 'recharts-skill/assets/standalone/vendor'
 
 
@@ -210,12 +211,14 @@ def build_page(plan, request):
 {"".join(cards)}</section>''' if cards else ''
     course_jump = '<a href="#courses">推荐课程</a>' if cards else ''
     key = ''.join(f'<span style="--tone:var(--c{i})"><i></i>{KINDS[i]}</span>' for i in active)
-    css = (ASSETS / 'plan.css').read_text(encoding='utf-8')
+    css = '\n'.join(path.read_text(encoding='utf-8') for path in (TOKENS, ASSETS / 'plan.css'))
     return f'''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,"><meta name="referrer" content="no-referrer"><title>{role} · 个性化学习计划</title><style>{css}</style></head>
-<body><header><nav><a href="#top" class="brand"><i aria-hidden="true"></i>学习计划</a>
-<a href="#path">路径</a><a href="#abilities">能力</a><a href="#schedule">周计划</a>{course_jump}<a href="#route">日程</a></nav></header>
+<body><header><nav><a href="#top" class="brand">
+<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+<path d="M12 6Q8 3 2 4.5V19Q8 17.5 12 20.5Q16 17.5 22 19V4.5Q16 3 12 6V20.5"/></svg>学习计划</a>
+<a href="#path">路径</a><a href="#abilities">能力</a><a href="#schedule">周计划</a>{course_jump}<a class="jump" href="#route">日程</a></nav></header>
 <main id="top"><section class="hero"><div class="intro">
 <h1>{role}</h1><p>{summary}</p>
 <div class="stats"><span>{len(weeks)} 周</span><span>{len(days)} 个学习日</span><span>{len(matrix)} 个单元</span><span>{cadence} {per_week} 天，每天最多 {budget} 分钟</span></div>
