@@ -1,6 +1,6 @@
 # 统一平台登录
 
-点击页头登录，经统一平台认证后回到原页面，显示昵称和头像。刷新页面从后端重新获取用户资料；退出同时跳转中心退出入口。手机号验证码、微信扫码等由统一平台提供。
+点击页头登录时，浏览器直接跳转统一认证中心。登录后回到发起页面，保留原查询参数和 hash，换票后显示昵称和头像。刷新时从后端恢复用户资料，退出时清理共享凭据并跳转中心退出入口。
 
 ## 配置
 
@@ -15,25 +15,27 @@
 
 部署使用另一个已登记应用时，通过 `PLAZA_AUTH_APP_ID` 指定，并核对该环境的回调登记。广场后端需要能访问对应平台和资料网关。
 
-将实际前端 origin 加入 `PLAZA_ALLOWED_ORIGINS`。登录回调为该 origin 下的 `/api/auth/callback`，须由统一平台允许用于原 appId。认证接口同时要求 origin 的 host 与请求 Host 一致。反向代理应保留浏览器的 Host，并将 `/api/*` 原样转发到广场后端（包括查询参数和 Set-Cookie）；无需新增 `/platform-api` 或 `/gateway` 浏览器代理。
+将实际前端 origin 加入 `PLAZA_ALLOWED_ORIGINS`，并确认该 appId 的回调白名单允许发起页面的完整 URL。反向代理保留浏览器的 `Host`（含端口），将 `/api/*`、`Origin`、`Sec-Fetch-Site` 和响应的 `Set-Cookie` 按原链路转发。HTTPS 在代理终止时，由入口设置并覆盖 `X-Forwarded-Proto: https`。内网换票从广场后端发出。
 
-后端配置修改后，先确认无运行任务，再按项目约定用 systemd 重启后端；前端按现有流程构建和发布。
+部署时按现有流程构建发布前端。启用 `PLAZA_TASK_API_URL` 的环境应同时升级 `skill-plaza-backend.service` 和 `skill-plaza-task-api.service`，确认两者的平台和环境一致，待任务空闲后按项目约定用 systemd 重启。SSO 应用 ID 和中心地址从运行中的后端读取，调整这两项配置后重启广场后端即可生效。
 
 ## 接口与边界
 
-- `GET /api/auth/login?origin=...&returnTo=...`：创建十分钟登录事务，跳转中心；返回路径限制在站内。
-- `GET /api/auth/callback?state=...&st=...`：校验浏览器事务、消费一次票据，调用平台 `POST /api/oauth/anno/unionLogin`，请求 `{code: st, skipLoginCache: true}`，再读取用户资料，成功后回原页。
-- `GET /api/auth/me`：用平台 token 调用 `/gateway/user/auth/users/view`，返回 `{user:{id,nickname,phone,avatar}}`；未登录/失效为 401，上游暂不可用为 502。
-- `POST /api/auth/logout`：要求允许的 Origin 和 `X-Plaza-Auth: 1`，清除本地 Cookie，返回中心退出 URL。
+- `GET /api/auth/config` 返回公开的 `{ appId, centerUrl }`。前端将 `app_id` 和当前完整 URL `redirect_url` 传给中心的 `/login`。
+- `POST /api/auth/exchange` 接收 JSON `{ code: st }`，要求同源且通过 `PLAZA_ALLOWED_ORIGINS` 所在的来源检查。前端兼容页面查询串和 hash 路由查询串里的 `st`，有重复值时使用最后一个，并在换票前清掉两处的 `st` 和 `login_error`。后端使用 `{ code: st, skipLoginCache: true }` 调用平台 `POST /api/oauth/anno/unionLogin`，返回 `{ token }`。成功后前端写 Cookie，失败时提示重试。
+- `GET /api/auth/me` 优先读 `TOKEN`，其次读 `TOKEN_ROLE_GROUP_COLLEGE`，通过 `/gateway/user/auth/users/view` 返回 `{ user: { id, nickname, phone, avatar } }`。上游明确拒绝凭据时返回 401 并清除两枚 Cookie。上游暂不可用时返回 502 并保留 Cookie。
+- `POST /api/auth/logout` 要求同源来源和 `X-Plaza-Auth: 1`，清除两枚共享 Cookie 及旧 `/api/auth` 路径的 test、prod 登录与事务 Cookie，返回 `{ url }` 供浏览器跳转中心退出。
 
-token 仅存于广场 host 的 HttpOnly Cookie，Path 为 `/api/auth`，有效期一天，HTTPS 下带 Secure；上游有效期仍由平台判断。测试和正式 Cookie 名隔离，不复用父域 `TOKEN`。前端清理旧演示 localStorage。登录事务暂存在进程内，服务重启后未完成的登录需要重新发起；部署多实例时需共享事务或启用粘性会话。
+`/exchange` 用一次性票据取得 token，`/me` 用已有 token 校验并恢复用户资料，所以刷新页面只需要调用 `/me`。培养方案项目的 `checkLoginStatus()` 承担同样的资料校验职责，它通过 `@company/yc-auth` 调用 `/collegeapi/user/myinfo`。广场使用平台的用户资料接口，因此保留自己的 `/me`。
 
-本阶段没有为聊天、历史、附件新增用户权限；用户 `id` 仅用于展示数据模型，尚未确认为跨应用稳定身份。其他站点退出时主动通知广场、账号切换即时同步属于后续范围。
+前端将同一个平台 token 写入 `TOKEN` 和 `TOKEN_ROLE_GROUP_COLLEGE`，均为 host-only，属性为 `Path=/; SameSite=Lax; Max-Age=86400`。`gatewayKb` 查询读取角色组 Cookie，上传和预览读取 `TOKEN`。相同主机名的不同端口共享凭据，`localhost` 与 `127.0.0.1` 各自独立。测试和正式环境使用相同 Cookie 名，同一主机上会互相覆盖。任务 API 经原代理读取这两枚 Cookie，并向配置环境的平台验证身份，任务归属继续按环境和平台账号区分。
+
+共享 Cookie 对同主机页面的 JavaScript 可见，并随该主机的请求发送。换票接口有同源、来源白名单和输入校验。登录回跳已移除旧的 `state` 事务绑定。同主机应用会在重新读取 Cookie、请求受保护资源或刷新时识别退出，已经显示的用户资料由各应用在重新校验时更新。
 
 ## 验收
 
-自动验证：`node --experimental-strip-types --test web/server/lib/unifiedAuth.test.mjs web/src/composables/useChatApi.test.mjs`；前端 `npm run build`。
+在 `web` 运行 `node --test` 和 `npm run build`，在 `sandbox-v2` 运行 `npm test`。登录测试使用模拟上游。
 
-部署到新环境时，用真实账号从指定域名登录，核对已登记回调能完成换票和资料读取，并返回原 hash 页面。验证刷新和新标签页能恢复登录、退出后再次访问显示未登录，以及票据过期或中心恢复后可以重新登录。自动测试使用模拟上游。
+用真实测试账号从带查询参数和 hash 的页面登录，确认 SSO 白名单允许回跳且地址没有残留 `st`。用同一浏览器访问相同主机名的培养方案项目，验证两枚 Cookie、知识库 `queryCurrentKbs` 和 `/collegeapi/user/myinfo` 的实际权限。再验证任务列表、刷新恢复、退出后两站重新校验及无效票据提示。如果中心仅允许旧固定回调，先确认能否扩大白名单，再决定是否启用仅负责同站 302 转发票据的兼容回调。
 
-参考：`D:/project/cjrh-education-web/utils/auth.js`、`pages/unionLogin.vue`、`utils/request-cjrh.js`、`utils/request.js`、`api/user.js`、三份环境配置。旧架构背景见开发手记 132。
+对照源码见培养方案项目的 `project/src/api/gatewayKb.ts` 和 `project/src/api/auth.ts`。换票契约沿用教育项目 `pages/unionLogin.vue`。设计取舍与验证记录见开发手记 132。

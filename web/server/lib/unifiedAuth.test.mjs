@@ -1,107 +1,140 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer, request as httpRequest } from 'node:http'
+import { createServer } from 'node:http'
 import { createUnifiedAuth } from './unifiedAuth.ts'
 
-// Use raw HTTP so proxy-preserved Host can be exercised (fetch overrides Host).
-function fetch(url, options = {}) {
-  return new Promise((resolve, reject) => {
-    const req = httpRequest(url, { method: options.method || 'GET', headers: options.headers }, res => {
-      const chunks = []
-      res.on('data', c => chunks.push(c))
-      res.on('end', () => {
-        const headers = new Headers()
-        for (let i = 0; i < res.rawHeaders.length; i += 2) headers.append(res.rawHeaders[i], res.rawHeaders[i + 1])
-        resolve(new Response(Buffer.concat(chunks), { status: res.statusCode, headers }))
-      })
-    })
-    req.on('error', reject)
-    req.end()
+async function setup(t, options = {}) {
+  let origin
+  const handler = createUnifiedAuth({ originAllowed: value => value === origin, ...options })
+  const server = createServer((req, res) => { void handler(req, res) })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  origin = `http://127.0.0.1:${server.address().port}`
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  return { origin, base: `${origin}/api/auth` }
+}
+
+function exchange(base, origin, body, headers = {}) {
+  return fetch(`${base}/exchange`, {
+    method: 'POST', body,
+    headers: { ...(origin ? { origin } : {}), 'content-type': 'application/json', ...headers },
   })
 }
 
-test('统一登录：事务绑定、换票、资料恢复和退出', async () => {
-  const calls = []
-  const handler = createUnifiedAuth({ env: 'test', originAllowed: o => o === 'http://plaza.test', fetch: async (url, options) => {
-    calls.push([String(url), options])
-    return Response.json(String(url).endsWith('unionLogin')
-      ? { code: 0, data: { token: 'real-token' } }
-      : { code: 200, data: { id: 'u1', nickname: '张老师', userHead: 'https://example.com/a.png' } })
-  } })
-  const server = createServer((req, res) => { void handler(req, res) })
-  await new Promise(r => server.listen(0, '127.0.0.1', r))
-  const base = `http://127.0.0.1:${server.address().port}/api/auth`
-  try {
-    assert.equal((await fetch(`${base}/login?origin=http://plaza.test`, { redirect: 'manual' })).status, 403)
-    const start = await fetch(`${base}/login?origin=http://plaza.test&returnTo=${encodeURIComponent('/#/experience?skill=a&x=b')}`, { redirect: 'manual', headers: { host: 'plaza.test' } })
-    assert.equal(start.status, 302)
-    const login = new URL(start.headers.get('location'))
-    assert.equal(login.searchParams.get('app_id'), '3f363349005111ef808d0242ac110006')
-    const callback = new URL(login.searchParams.get('redirect_url'))
-    assert.equal(callback.pathname, '/api/auth/callback')
-    const transaction = start.headers.get('set-cookie').split(';')[0]
-    const callbackPath = `${base}/callback${callback.search}&st=one-use-ticket`
-    assert.equal((await fetch(callbackPath, { redirect: 'manual' })).status, 400)
-    const result = await fetch(callbackPath, { headers: { cookie: transaction }, redirect: 'manual' })
-    assert.equal(result.status, 302)
-    assert.equal(result.headers.get('location'), 'http://plaza.test/#/experience?skill=a&x=b')
-    const cookies = result.headers.getSetCookie()
-    const token = cookies.find(c => c.startsWith('plaza_auth_test='))
-    assert.match(token, /HttpOnly/)
-    assert.match(token, /SameSite=Lax/)
-    assert.equal(JSON.parse(calls[0][1].body).code, 'one-use-ticket')
-    assert.equal(JSON.parse(calls[0][1].body).skipLoginCache, true)
-    const cookie = token.split(';')[0]
-    const me = await fetch(`${base}/me`, { headers: { cookie } })
-    assert.equal((await me.json()).user.nickname, '张老师')
-    assert.equal(calls.at(-1)[1].headers.token, 'Bearer real-token')
-    assert.equal((await fetch(callbackPath, { headers: { cookie: transaction }, redirect: 'manual' })).status, 400)
-    assert.equal((await fetch(`${base}/me`)).status, 401)
-    assert.equal((await fetch(`${base}/logout`, { method: 'POST' })).status, 403)
-    const out = await fetch(`${base}/logout`, { method: 'POST', headers: { host: 'plaza.test', origin: 'http://plaza.test', 'x-plaza-auth': '1' } })
-    assert.equal(out.status, 200)
-    assert.match(out.headers.get('set-cookie'), /Max-Age=0/)
-    assert.match((await out.json()).url, /login.tringai.cn\/logout/)
-    assert.equal((await fetch(`${base}/login?origin=https://evil.test`, { redirect: 'manual' })).status, 403)
-  } finally { server.closeAllConnections(); await new Promise(r => server.close(r)) }
+function assertExpired(cookies, expected) {
+  assert.equal(cookies.length, Object.keys(expected).length)
+  for (const [name, path] of Object.entries(expected)) {
+    const cookie = cookies.find(value => value.startsWith(`${name}=;`))
+    assert.ok(cookie, name)
+    assert.ok(cookie.split('; ').includes(`Path=${path}`))
+    assert.match(cookie, /Max-Age=0/)
+    if (path === '/') assert.doesNotMatch(cookie, /HttpOnly/)
+  }
+}
+
+const shared = { TOKEN: '/', TOKEN_ROLE_GROUP_COLLEGE: '/' }
+
+test('config 返回当前环境的公开 SSO 配置', async t => {
+  for (const [options, expected] of [
+    [{ env: 'test' }, { appId: '3f363349005111ef808d0242ac110006', centerUrl: 'https://login.tringai.cn' }],
+    [{}, { appId: 'dc8d609d021711ef8e910242ac120010', centerUrl: 'https://login.tringai.cn' }],
+    [{ appId: 'override', centerUrl: 'https://sso.example/' }, { appId: 'override', centerUrl: 'https://sso.example' }],
+  ]) {
+    const { base } = await setup(t, options)
+    const response = await fetch(`${base}/config`)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await response.json(), expected)
+  }
 })
 
-test('正式配置、HTTPS Cookie、站外返回拦截和失效处理', async () => {
+test('exchange 经平台换票，只返回 token 并移除旧登录端点', async t => {
+  const calls = []
+  const { base, origin } = await setup(t, { env: 'test', fetch: async (url, options) => {
+    calls.push([url, JSON.parse(options.body)])
+    return Response.json({ code: 0, data: { token: 'real-token', extra: 'hidden' } })
+  } })
+  const response = await exchange(base, origin, JSON.stringify({ code: 'one-use-ticket' }))
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.deepEqual(await response.json(), { token: 'real-token' })
+  assert.deepEqual(calls, [['http://192.168.8.2:19000/api/oauth/anno/unionLogin', { code: 'one-use-ticket', skipLoginCache: true }]])
+  for (const action of ['login', 'callback']) assert.equal((await fetch(`${base}/${action}`)).status, 404)
+})
+
+test('exchange 拒绝跨源、白名单拒绝和无效输入，上游失败不写入 cookie', async t => {
+  let calls = 0
+  let unavailable = false
+  const { origin, base } = await setup(t, { fetch: async () => {
+    calls++
+    if (unavailable) throw new TypeError('network failure')
+    return Response.json({ code: -10 })
+  } })
+  const valid = JSON.stringify({ code: 'ticket' })
+  for (const source of [undefined, 'null', 'https://evil.test', `https://${new URL(origin).host}`, 'http://127.0.0.1:9']) {
+    assert.equal((await exchange(base, source, valid)).status, 403)
+  }
+  assert.equal((await exchange(base, origin, valid, { 'sec-fetch-site': 'same-site' })).status, 403)
+  const blocked = await setup(t, { originAllowed: () => false })
+  assert.equal((await exchange(blocked.base, blocked.origin, valid)).status, 403)
+  for (const body of ['{', 'null', '{"code":" "}', '{"code":42}', JSON.stringify({ code: 'a'.repeat(4097) })]) {
+    assert.equal((await exchange(base, origin, body)).status, 400)
+  }
+  assert.equal((await exchange(base, origin, JSON.stringify({ code: 'a'.repeat(17_000) }))).status, 413)
+  assert.equal((await exchange(base, origin, valid, { 'content-type': 'text/plain' })).status, 415)
+  assert.equal(calls, 0)
+  const response = await exchange(base, origin, valid)
+  assert.equal(response.status, 400)
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.equal(calls, 1)
+  unavailable = true
+  const broken = await exchange(base, origin, valid)
+  assert.equal(broken.status, 502)
+  assert.equal(broken.headers.get('set-cookie'), null)
+  assert.equal(calls, 2)
+})
+
+test('me 优先 TOKEN，缺失时回退角色组，明确失效才清理两枚 Cookie', async t => {
+  const tokens = []
   let mode = 'success'
-  const handler = createUnifiedAuth({ originAllowed: o => o === 'https://plaza.test', fetch: async (url) => {
+  const { base } = await setup(t, { fetch: async (_url, options) => {
+    tokens.push(options.headers.token)
     if (mode === 'network') throw new Error('unavailable')
     if (mode === 'http401') return new Response(null, { status: 401 })
     if (mode === 'expired') return Response.json({ code: 301 })
-    return Response.json(String(url).endsWith('unionLogin') ? { code: 0, data: { token: 'valid-token' } } : { code: 200, data: { nickname: '真实用户' } })
+    return Response.json({ code: 200, data: { id: 'u1', nickname: '张老师' } })
   } })
-  const server = createServer((req, res) => { void handler(req, res) })
-  await new Promise(r => server.listen(0, '127.0.0.1', r))
-  const base = `http://127.0.0.1:${server.address().port}/api/auth`
-  try {
-    const start = await fetch(`${base}/login?origin=https://plaza.test&returnTo=//evil.test`, { redirect: 'manual', headers: { host: 'plaza.test' } })
-    assert.match(start.headers.get('set-cookie'), /; Secure/)
-    const login = new URL(start.headers.get('location'))
-    assert.equal(login.searchParams.get('app_id'), 'dc8d609d021711ef8e910242ac120010')
-    const callback = new URL(login.searchParams.get('redirect_url'))
-    const result = await fetch(`${base}/callback${callback.search}&st=ticket`, { headers: { cookie: start.headers.get('set-cookie').split(';')[0] }, redirect: 'manual' })
-    assert.equal(result.headers.get('location'), 'https://plaza.test/')
-    assert.match(result.headers.getSetCookie().find(c => c.startsWith('plaza_auth_prod=')), /; Secure/)
-    mode = 'network'
-    const unavailable = await fetch(`${base}/me`, { headers: { cookie: 'plaza_auth_prod=valid-token' } })
-    assert.equal(unavailable.status, 502)
-    assert.equal(unavailable.headers.get('set-cookie'), null)
-    mode = 'expired'
-    const expired = await fetch(`${base}/me`, { headers: { cookie: 'plaza_auth_prod=invalid-token' } })
+  const me = cookie => fetch(`${base}/me`, { headers: { cookie } })
+  assert.equal((await me('plaza_auth_test=old')).status, 401)
+  const primary = await me('TOKEN_ROLE_GROUP_COLLEGE=college; TOKEN=primary')
+  assert.equal(primary.status, 200)
+  assert.equal((await primary.json()).user.nickname, '张老师')
+  assert.equal((await me('TOKEN=%FF; TOKEN_ROLE_GROUP_COLLEGE=college')).status, 200)
+  assert.deepEqual(tokens, ['Bearer primary', 'Bearer college'])
+  mode = 'network'
+  const unavailable = await me('TOKEN=primary')
+  assert.equal(unavailable.status, 502)
+  assert.equal(unavailable.headers.get('set-cookie'), null)
+  for (mode of ['expired', 'http401']) {
+    const expired = await me('TOKEN=primary')
     assert.equal(expired.status, 401)
-    assert.match(expired.headers.get('set-cookie'), /Max-Age=0/)
-    mode = 'http401'
-    const rejected = await fetch(`${base}/me`, { headers: { cookie: 'plaza_auth_prod=invalid-token' } })
-    assert.equal(rejected.status, 401)
-    mode = 'expired'
-    const again = await fetch(`${base}/login?origin=https://plaza.test`, { redirect: 'manual', headers: { host: 'plaza.test' } })
-    const failedCallback = new URL(new URL(again.headers.get('location')).searchParams.get('redirect_url'))
-    const failed = await fetch(`${base}/callback${failedCallback.search}&st=bad`, { headers: { cookie: again.headers.get('set-cookie').split(';')[0] }, redirect: 'manual' })
-    assert.equal(failed.headers.get('location'), 'https://plaza.test/?login_error=1')
-    assert.match(failed.headers.getSetCookie().find(c => c.startsWith('plaza_auth_prod=')), /Max-Age=0/)
-  } finally { server.closeAllConnections(); await new Promise(r => server.close(r)) }
+    assertExpired(expired.headers.getSetCookie(), shared)
+  }
+})
+
+test('logout 核对来源并清理新旧 Cookie，返回中心退出地址', async t => {
+  const { base, origin } = await setup(t)
+  assert.equal((await fetch(`${base}/logout`, { method: 'POST', headers: { origin } })).status, 403)
+  const response = await fetch(`${base}/logout`, { method: 'POST', headers: { origin, 'x-plaza-auth': '1' } })
+  assert.equal(response.status, 200)
+  assertExpired(response.headers.getSetCookie(), {
+    ...shared,
+    plaza_auth_test: '/api/auth',
+    plaza_auth_prod: '/api/auth',
+    plaza_auth_test_transaction: '/api/auth',
+    plaza_auth_prod_transaction: '/api/auth',
+  })
+  const target = new URL((await response.json()).url)
+  assert.equal(target.origin + target.pathname, 'https://login.tringai.cn/logout')
+  assert.equal(target.searchParams.get('redirect_url'), `${origin}/`)
 })

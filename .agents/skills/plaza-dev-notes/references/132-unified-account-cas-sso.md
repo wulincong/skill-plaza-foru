@@ -1,6 +1,18 @@
 # 132 · 优才知路与智能体广场的统一平台登录
 
-**状态**　登录、回调、用户展示、刷新恢复和退出已接入现有平台应用。2026-11-30 维护方反馈登录已完成，本次复跑覆盖模拟上游。双向单点登录、独立应用登记和任务归属属于后续设计。
+**状态**　2026-12-18，广场已实现 gatewayKb 共享登录模式。真实中心回跳、院校角色权限和已部署任务实例待联调。下文从「广场登录闭环」起为旧方案及历史记录。
+
+## 前端直跳与共享 Cookie
+
+**动机**　同一主机名上的广场与培养方案项目需要跨端口复用登录。gatewayKb 的知识库查询读取 `TOKEN_ROLE_GROUP_COLLEGE`，上传和预览读取 `TOKEN`。
+
+**约定**　`web/src/composables/session.ts:66` 从 `GET /api/auth/config` 获取后端当前的 `{ appId, centerUrl }`，带完整页面 URL 跳转中心。`web/src/main.ts:9` 启动恢复，`session.ts:16` 以 `{ code: st }` 请求换票。中心实测将票据追加到 hash 路由查询串，修复后兼容两处查询串并取最后一张票，换票前清理认证参数，成功后将同一 token 写入两个 host-only Cookie，属性为 `Path=/; SameSite=Lax; Max-Age=86400`。`web/server/lib/unifiedAuth.ts:92` 校验同源与来源白名单，通过原 `unionLogin` 交接 `{ code, skipLoginCache: true }` 并返回 `{ token }`，`:144` 校验资料并按失效状态清理两枚共享 Cookie，`:155` 退出时另清理 test、prod 登录及事务 Cookie，并返回中心退出 URL。
+
+`web/shared/authCookies.ts:1` 定义读取顺序，优先 `TOKEN`，其次 `TOKEN_ROLE_GROUP_COLLEGE`。`sandbox-v2/src/identity.ts:61` 与 `sandbox-v2/src/task-api.ts:151` 直接读取共享 Cookie，保留上游验证、Bearer 请求及 `unified:<test|prod>:<账号 ID>` 任务归属。启用任务代理的实例须同步升级广场后端和任务 API。
+
+**成本与取舍**　薄服务端换票避开浏览器直连内网的跨域问题，公开配置从后端读取以保持运行环境一致。共享根路径 Cookie 扩大同主机 JavaScript 可见范围和请求发送范围，登录回跳移除旧 state 绑定，test 与 prod 共用 Cookie 名。任务服务直接适配 Cookie，代理保持透传。
+
+**验证与后续**　Windows 上初版 8 项登录专项通过，hash 回跳修复后 9 项专项和生产构建通过。前端专项文件随后按要求移除。浏览器真实换票成功仍待确认。临时规范化镜像路径分隔符并只加载公众号任务声明后，任务换票及所有者隔离、身份上游状态、代理范围三项通过。原样全量运行仍受 Windows 上 Pi 测试进程、沙箱技能登记和文件锁等问题影响。真实联调需验证 SSO 完整页面回跳、`queryCurrentKbs` 与 `/collegeapi/user/myinfo` 权限，以及两站退出后的重新校验。若中心只允许旧固定路径，再评估只转发 `st` 的同站回跳。[部署指南](../../../../web/docs/unified-login.md)
 
 ## 广场登录闭环
 

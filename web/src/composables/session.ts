@@ -1,5 +1,6 @@
 import { ref } from 'vue'
-import { toast } from './toast'
+import { AUTH_COOKIE_NAMES } from '../../shared/authCookies.ts'
+import { toast } from './toast.ts'
 
 export interface SessionUser {
   id: string
@@ -16,13 +17,44 @@ export function useSession() {
     if (initialized) return
     initialized = true
     try { localStorage.removeItem('skill-plaza:user') } catch { /* storage may be disabled */ }
-    const url = new URL(location.href)
-    if (url.searchParams.has('login_error')) {
-      url.searchParams.delete('login_error')
-      history.replaceState(history.state, '', url.pathname + url.search + url.hash)
-      toast('登录未成功，请重试')
-    }
     try {
+      const url = new URL(location.href)
+      const hashQuery = /^(#[^?#]*)\?([^#]*)(#.*)?$/.exec(url.hash)
+      const hashParams = new URLSearchParams(hashQuery?.[2])
+      const tickets = [...url.searchParams.getAll('st'), ...hashParams.getAll('st')]
+      const code = tickets[tickets.length - 1]
+      let failed = url.searchParams.has('login_error') || hashParams.has('login_error')
+      if (code !== undefined || failed) {
+        url.searchParams.delete('st')
+        url.searchParams.delete('login_error')
+        if (hashQuery && (hashParams.has('st') || hashParams.has('login_error'))) {
+          hashParams.delete('st')
+          hashParams.delete('login_error')
+          const query = hashParams.toString()
+          url.hash = hashQuery[1] + (query ? `?${query}` : '') + (hashQuery[3] || '')
+        }
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash)
+      }
+      let token: string | undefined
+      if (code !== undefined) {
+        try {
+          const response = await fetch('/api/auth/exchange', {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(20_000),
+            referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
+          })
+          if (!response.ok) throw new Error()
+          const data = await response.json()
+          if (typeof data.token !== 'string' || !data.token) throw new Error()
+          token = data.token
+        } catch { failed = true }
+      }
+      if (token) {
+        const value = encodeURIComponent(token)
+        for (const name of AUTH_COOKIE_NAMES) {
+          document.cookie = `${name}=${value}; Path=/; SameSite=Lax; Max-Age=86400`
+        }
+      }
+      if (failed && !token) toast('登录未成功，请重试')
       const response = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(20_000) })
       if (response.status === 401) { user.value = null; return }
       if (!response.ok) throw new Error()
@@ -31,9 +63,17 @@ export function useSession() {
     } catch { toast('暂时无法获取用户信息，请稍后刷新') }
     finally { loading.value = false }
   }
-  function openLogin() {
-    const params = new URLSearchParams({ origin: location.origin, returnTo: location.pathname + location.search + location.hash })
-    location.assign(`/api/auth/login?${params}`)
+  async function openLogin() {
+    const returnTo = location.origin + location.pathname + location.search + location.hash
+    try {
+      const response = await fetch('/api/auth/config', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(20_000) })
+      if (!response.ok) throw new Error()
+      const { appId, centerUrl } = await response.json()
+      const target = new URL(`${centerUrl}/login`)
+      target.searchParams.set('app_id', appId)
+      target.searchParams.set('redirect_url', returnTo)
+      location.assign(target.href)
+    } catch { toast('登录未成功，请重试') }
   }
   async function logout() {
     try {

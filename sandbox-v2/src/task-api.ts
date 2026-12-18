@@ -148,8 +148,7 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
   const registry = await loadSkillRegistry()
   const allowedOrigins = new Set(options.allowedOrigins ?? [])
   const invitedOwners = options.invitedOwners === undefined ? null : new Set(options.invitedOwners)
-  /* 只有配置环境对应的登录 Cookie 会被当作凭据 */
-  const cookieNames = options.sources.map((source) => source.cookieName).filter((name): name is string => Boolean(name))
+  const cookieNames = options.sources.flatMap((source) => source.cookieNames ?? [])
   type Subscriber = { taskId: string; cursor: number; res: ServerResponse; lastWrite: number }
   const subscribers = new Set<Subscriber>()
   function replay(subscriber: Subscriber): string | undefined {

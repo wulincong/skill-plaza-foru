@@ -1,5 +1,7 @@
 # 137 · 单机任务库、内部任务 API 与常驻 Worker
 
+2026-12-18 更新。任务接口仍走 `/api/auth/sandbox`，通过透明代理接收 `TOKEN` 和 `TOKEN_ROLE_GROUP_COLLEGE` 根路径共享 Cookie。下文关于旧 `plaza_auth_*` 的内容为迁移前记录。平台校验及按环境区分的任务归属继续生效。[132 共享登录迁移](132-unified-account-cas-sso.md)
+
 **状态**　2026-11-30 已实现并在本机实测。这是 [129](129-sandbox-v2-greenfield-migration.md) 的第三步：范围是单机、每个状态目录一个 Worker、公众号报告一种任务。后续本机业务暂停续跑、Worker 意外退出及同机备份恢复已分别验收，结果见 [129 第四、五步](129-sandbox-v2-greenfield-migration.md)。对外邀请与放行另验。现网服务没有改动，主后端新增的同源入口默认关闭。
 
 ## 动机

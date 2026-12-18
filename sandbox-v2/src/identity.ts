@@ -8,7 +8,8 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
-import { authCookieName, createPlatformClient, type PlatformProfile } from '../../web/server/lib/unifiedAuth.ts'
+import { createPlatformClient, type PlatformProfile } from '../../web/server/lib/unifiedAuth.ts'
+import { AUTH_COOKIE_NAMES, readAuthCookie } from '../../web/shared/authCookies.ts'
 
 export interface Identity {
   ownerId: string
@@ -21,8 +22,8 @@ export type Identification = { ok: true; identity: Identity } | { ok: false; rea
 
 export interface IdentitySource {
   readonly name: string
-  /* 该来源认可的登录 Cookie 名；没有则只认 Authorization 里的令牌 */
-  readonly cookieName?: string
+  /* 该来源认可的登录 Cookie 名，按读取优先级排列 */
+  readonly cookieNames?: readonly string[]
   /* 返回 null 表示这个来源不认识该凭据，交给下一个来源 */
   resolve(token: string): Promise<Identification | null>
 }
@@ -37,28 +38,14 @@ export function validAccountId(id: unknown): id is string {
   return typeof id === 'string' && id.length >= 1 && id.length <= 128 && /^[^\s\x00-\x1f\x7f]+$/.test(id)
 }
 
-/* 令牌只从 Authorization: Bearer 或指定名字的登录 Cookie 读取。
-   浏览器把广场登录 Cookie 限定在 /api/auth 路径，任务接口也在这个路径下，所以同一份 Cookie 直接可用；
-   只接受配置环境对应的那一个 Cookie，另一个环境的 Cookie 不参与。 */
+/* 令牌从 Authorization: Bearer 或指定的共享 Cookie 读取 */
 export function tokenOf(req: IncomingMessage, cookieNames: readonly string[] = []): string | null {
   const header = req.headers.authorization
   if (typeof header === 'string') {
     const match = /^Bearer ([^\s,;]{1,3000})$/.exec(header.trim())
     return match ? match[1] : null
   }
-  for (const cookieName of cookieNames) {
-    for (const part of (Array.isArray(req.headers.cookie) ? req.headers.cookie.join(';') : req.headers.cookie || '').split(';')) {
-      const piece = part.trim()
-      if (!piece.startsWith(`${cookieName}=`)) continue
-      try {
-        const value = decodeURIComponent(piece.slice(cookieName.length + 1))
-        return value && value.length <= 3000 ? value : null
-      } catch {
-        return null
-      }
-    }
-  }
-  return null
+  return readAuthCookie(req.headers.cookie || '', cookieNames)
 }
 
 export async function identify(token: string, sources: readonly IdentitySource[]): Promise<Identification> {
@@ -75,7 +62,7 @@ export function createUnifiedIdentity(options: PlatformOptions): IdentitySource 
   const client = createPlatformClient(options)
   return {
     name: 'unified',
-    cookieName: authCookieName(client.test),
+    cookieNames: AUTH_COOKIE_NAMES,
     async resolve(token) {
       let who: PlatformProfile
       try {
