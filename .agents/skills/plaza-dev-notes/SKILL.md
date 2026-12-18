@@ -195,7 +195,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 |---|---|---|---|
 | 003 | 开发任务 GitHub issue 生命周期与 push 关闭 | 已实现（GitHub 认证后待实测） | [003-task-issue-lifecycle.md](references/003-task-issue-lifecycle.md) |
 | 005 | 新仓库协作初始化 Skill：手记、Issue hooks 与项目约定 | 已实现（GitHub 远端待验证） | [005-repo-bootstrap-skill.md](references/005-repo-bootstrap-skill.md) |
-| 092 | 主仓库远程迁移、技能全部内置与普通克隆 | 已实现（GitHub wlc 已发布，三个技能树及普通远端克隆验证通过） | [092-main-repository-remote-migration.md](references/092-main-repository-remote-migration.md) |
+| 092 | 主仓库远程迁移、技能全部内置与普通克隆 | 已实现，含 Zero4-UI 项目内置与公开目录隔离验证 | [092-main-repository-remote-migration.md](references/092-main-repository-remote-migration.md) |
 | 105 | 本机前后端的独立 systemd 用户服务与重启约定 | 已实现（端口、独立重启、用户权限与公网热更新验证） | [105-systemd-user-services.md](references/105-systemd-user-services.md) |
 | 104 | 独立管理后台、技能发布、密钥轮换与测试人员共享续聊 | 已实现（浏览器、双协议、真实 Pi 沙箱和现存索引验收） | [104-admin-console.md](references/104-admin-console.md) |
 | 132 | 优才知路与智能体广场的统一平台登录 | 登录已接入，11-30 按当前测试应用复跑模拟回归通过。任务归属待实现，双向免登待联调 | [132-unified-account-cas-sso.md](references/132-unified-account-cas-sso.md) |

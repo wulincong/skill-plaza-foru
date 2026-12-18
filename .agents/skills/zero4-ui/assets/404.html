@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>404 · Zero4-UI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: ['selector', '[data-theme="dark"]'],
+    theme: { extend: {
+      colors: {"primary":{"DEFAULT":"var(--color-primary)","hover":"var(--color-primary-hover)","foreground":"var(--color-primary-foreground)"},"ios":{"separator":"var(--color-ios-separator)"},"ink":{"DEFAULT":"var(--color-ink)","hover":"var(--color-ink-hover)"},"surface":{"popover":"var(--color-surface-popover)","input":"var(--color-surface-input)","input-border":"var(--color-surface-input-border)","fill":"var(--color-surface-fill)"},"fg":{"body":"var(--text-body)","muted":"var(--text-muted)","faint":"var(--text-faint)"}},
+      fontFamily: { body: "\"Plus Jakarta Sans\",-apple-system,\"PingFang SC\",sans-serif", heading: "\"Outfit\",-apple-system,\"PingFang SC\",sans-serif" },
+      borderRadius: { pill: "980px", sm: "10px", chip: "8px" },
+      boxShadow: { "primary-glow": "var(--shadow-primary-glow)" },
+      transitionTimingFunction: { standard: "cubic-bezier(.25,1,.5,1)", spring: "cubic-bezier(.34,1.56,.64,1)" },
+    } },
+  };
+</script>
+<link rel="stylesheet" href="tokens.css">
+<script>
+  (() => { const t = localStorage.getItem('zero4-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+</script>
+<style>
+  body { font-family: var(--font-body); color: var(--color-foreground); background: var(--color-background);
+         transition: background-color .35s ease, color .35s ease; min-height: 100vh; }
+  .orb-field { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  .orb { position: absolute; filter: blur(70px); pointer-events: none;
+    transition: background 1.2s linear; will-change: transform; }
+  /* 规律漂移：小幅椭圆 + 缓慢自转（blob 轮廓慢慢翻身），幅度/周期/相位/转角 per-orb 变量给定 */
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes orbDrift {
+      0%, 100% { transform: translate(calc(-1 * var(--dx, 5vw)), 0) rotate(calc(-1 * var(--rot, 10deg))) scale(1); }
+      25%      { transform: translate(0, calc(-1 * var(--dy, 3.5vh))) rotate(var(--rot, 10deg)) scale(1.05); }
+      50%      { transform: translate(var(--dx, 5vw), 0) rotate(calc(-1 * var(--rot, 10deg))) scale(1); }
+      75%      { transform: translate(0, var(--dy, 3.5vh)) rotate(var(--rot, 10deg)) scale(.95); }
+    }
+    .orb { animation: orbDrift var(--dur, 18s) ease-in-out infinite; animation-delay: var(--ph, 0s); }
+  }
+  .code-404 { font-family: var(--font-heading); font-size: clamp(96px, 18vw, 148px); font-weight: 800;
+    line-height: 1; letter-spacing: -.04em;
+    background: var(--gradient-blue); -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: glassReveal .8s var(--ease-standard) both; }
+  .btn-primary { display: inline-flex; height: 44px; align-items: center; justify-content: center; gap: 7px;
+    border: none; border-radius: var(--radius-pill); padding: 0 26px; background: var(--color-primary);
+    color: var(--color-primary-foreground); font-size: 14px; font-weight: 600; cursor: pointer;
+    box-shadow: var(--shadow-primary-glow); transition: all .3s var(--ease-spring); }
+  .btn-primary:hover { background: var(--color-primary-hover); transform: scale(1.03); }
+  .btn-ghost { display: inline-flex; height: 44px; align-items: center; justify-content: center; gap: 7px;
+    border: 1px solid var(--color-surface-input-border); border-radius: var(--radius-pill); padding: 0 22px;
+    background: var(--color-surface-input); color: var(--text-body); font-size: 14px; font-weight: 500;
+    cursor: pointer; transition: background-color .2s, border-color .2s; }
+  .btn-ghost:hover { background: var(--color-surface-fill); }
+  .seg { display: flex; gap: 3px; border-radius: var(--radius-sm); padding: 3px; background: var(--color-surface-fill); }
+  .seg button { height: 26px; border: none; border-radius: 7px; padding: 0 13px; font-family: inherit;
+    font-size: 12px; font-weight: 500; color: var(--text-secondary); background: transparent; cursor: pointer; }
+  .seg button.on { background: var(--color-surface-popover); color: var(--text-body);
+    box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-ios-separator); }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+</style>
+</head>
+<body class="flex items-center justify-center p-6">
+  <!-- 流动光球场（位置/大小/颜色随机漂移，见底部脚本） -->
+  <div class="orb-field" id="orb-field" aria-hidden="true"></div>
+
+  <div class="seg fixed right-5 top-5 z-50" role="group" aria-label="主题">
+    <button data-set-theme="auto" class="on">自动</button>
+    <button data-set-theme="light">浅色</button>
+    <button data-set-theme="dark">深色</button>
+  </div>
+
+  <main class="relative z-10 text-center" style="animation: fadeUp .6s var(--ease-standard) .1s both;">
+    <div class="code-404">404</div>
+    <h1 class="mt-6 font-heading text-[26px] font-semibold" style="letter-spacing:-.02em">这个页面走丢了</h1>
+    <p class="mx-auto mt-2.5 max-w-[400px] text-[15px] leading-[1.7]" style="color:var(--text-muted)">
+      它可能已被移动、删除，或者从未存在过——就像一个返回 <code style="font-family:var(--font-mono);font-size:.88em;color:var(--color-ios-purple);background:color-mix(in srgb, var(--color-ios-purple) 8%, transparent);border-radius:var(--radius-xs);padding:.1em .4em">undefined</code> 的技能调用。
+    </p>
+    <div class="mt-8 flex items-center justify-center gap-3">
+      <a href="login.html" class="btn-primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 9"/><path d="M5 10v10a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V10"/></svg>
+        返回首页
+      </a>
+      <a href="skill-detail.html" class="btn-ghost">看看示例技能</a>
+    </div>
+    <p class="mt-10 font-mono text-[11.5px]" style="color:var(--text-faint)">ERROR_CODE: PAGE_NOT_FOUND · 技能广场仍在运行</p>
+  </main>
+
+<script>
+// —— 不规则光斑场：2–3 个随机色 blob（同 login） ——
+(() => {
+  const field = document.getElementById('orb-field');
+  const KEYS = ['--color-ios-blue', '--color-ios-purple', '--color-ios-pink',
+    '--color-ios-orange', '--color-ios-green', '--color-chart-3'];
+  const palette = () => KEYS.map(v => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  // 固定构图：左二（上/下错落）+ 右一（色斑中心锚在水平黄金分割点 61.8%）
+  const zones = [
+    { l: rnd(2, 10), t: rnd(8, 22) },
+    { l: rnd(4, 14), t: rnd(58, 72) },
+    { golden: true, t: rnd(32, 44) },
+  ];
+  const order = [...KEYS.keys()].sort(() => Math.random() - .5);
+  const paint = o => {
+    const p = palette();
+    const g = o._g;
+    o.style.background = 'radial-gradient(circle at ' + g.cx + '% ' + g.cy + '%, ' +
+      p[g.c1] + ', ' + p[g.c2] + ' ' + g.sp + '%, transparent 82%)';
+  };
+  const orbs = zones.map((z, i) => {
+    const o = document.createElement('div');
+    o.className = 'orb';
+    const w = rnd(260, 420);
+    o.style.width = w + 'px';
+    o.style.height = (w * rnd(.72, 1.18)).toFixed(0) + 'px';
+    o.style.left = z.golden ? 'calc(61.8% - ' + (w / 2).toFixed(0) + 'px)' : z.l + '%';
+    o.style.top = z.t + '%';
+    o.style.opacity = rnd(.22, .34).toFixed(2);
+    const r = () => rnd(34, 66).toFixed(0);
+    o.style.borderRadius = r() + '% ' + r() + '% ' + r() + '% ' + r() + '% / ' +
+      r() + '% ' + r() + '% ' + r() + '% ' + r() + '%';
+    o._g = { c1: order[i * 2 % 6], c2: order[(i * 2 + 1) % 6],
+             cx: rnd(25, 75).toFixed(0), cy: rnd(25, 75).toFixed(0), sp: rnd(45, 70).toFixed(0) };
+    paint(o);
+    o.style.setProperty('--dx', rnd(4, 6.5).toFixed(1) + 'vw');
+    o.style.setProperty('--dy', rnd(2.5, 4.5).toFixed(1) + 'vh');
+    o.style.setProperty('--dur', rnd(14, 24).toFixed(0) + 's');
+    o.style.setProperty('--ph', (-rnd(0, 12)).toFixed(0) + 's');
+    o.style.setProperty('--rot', rnd(6, 16).toFixed(0) + 'deg');
+    field.appendChild(o);
+    return o;
+  });
+  window.__orbRecolor = () => orbs.forEach(paint);
+})();
+
+document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => {
+  const mode = b.dataset.setTheme;
+  if (mode === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = mode;
+  localStorage.setItem('zero4-theme', mode);
+  document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x === b));
+  window.__orbRecolor?.();
+}));
+(() => { const t = localStorage.getItem('zero4-theme');
+  if (t) document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x.dataset.setTheme === t)); })();
+</script>
+</body>
+</html>

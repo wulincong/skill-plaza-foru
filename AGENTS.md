@@ -50,7 +50,7 @@
 
 ## UI设计
 
-遵守 $zero4-ui skill的设计原则，其位置在/home/wlc/.codex/skills/zero4-ui
+遵守项目内 `$zero4-ui` 的[设计原则](.agents/skills/zero4-ui/SKILL.md)。该技能仅供项目开发使用。
 
 为智能体广场撰写或审核涉及产教融合的页面、智能体卡片和使用指南时，使用仓库内部的 [产教融合政策与文案参考](.agents/skills/industry-education-policy/SKILL.md) 核对读者语境与术语出处。
 

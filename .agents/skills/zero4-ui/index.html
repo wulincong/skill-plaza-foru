@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zero4-UI — iOS 风极简设计系统 · 一个文件夹装下 Apple 级的设计感</title>
+<meta name="description" content="「Apple 官网 × Claude × Linear」气质的 iOS 风极简设计系统：142 个主题变量、26 件组件配方、82 个图标、12 个可交互 demo，明暗双主题开箱即用。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23007aff'/%3E%3Cstop offset='1' stop-color='%235ac8fa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M10 22 22 10M12 10h10v10' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>document.documentElement.classList.add('js');</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: ['selector', '[data-theme="dark"]'],
+    theme: { extend: {
+      colors: {"primary":{"DEFAULT":"var(--color-primary)","hover":"var(--color-primary-hover)","foreground":"var(--color-primary-foreground)","soft":"var(--color-primary-soft)","tint":"var(--color-primary-tint)"},"ios":{"blue":"var(--color-ios-blue)","green":"var(--color-ios-green)","red":"var(--color-ios-red)","orange":"var(--color-ios-orange)","separator":"var(--color-ios-separator)"},"ink":{"DEFAULT":"var(--color-ink)","hover":"var(--color-ink-hover)"},"surface":{"popover":"var(--color-surface-popover)","input":"var(--color-surface-input)","input-border":"var(--color-surface-input-border)","fill":"var(--color-surface-fill)"}},
+      fontFamily: { body: "var(--font-body)", heading: "var(--font-heading)", mono: "var(--font-mono)" },
+    } },
+  };
+</script>
+<link rel="stylesheet" href="assets/tokens.css">
+<script>
+  (() => { const t = localStorage.getItem('zero4-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+</script>
+<style>
+  /* ============ 基底 ============ */
+  html { scroll-behavior: smooth; }
+  body { font-family: var(--font-body); color: var(--color-foreground); background: var(--color-background);
+         transition: background-color .35s ease, color .35s ease; overflow-x: hidden; }
+  h1,h2,h3,.font-heading { font-family: var(--font-heading); }
+  ::selection { background: var(--color-primary-soft); }
+
+  /* 环境光斑：玻璃拟态需要彩色底才可见 */
+  .aura { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .aura i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .5;
+            transition: opacity .5s ease; }
+  .aura i:nth-child(1) { width: 560px; height: 560px; top: -180px; left: -120px;
+    background: radial-gradient(circle, rgba(0,122,255,.32), transparent 65%); }
+  .aura i:nth-child(2) { width: 520px; height: 520px; top: -120px; right: -140px;
+    background: radial-gradient(circle, rgba(175,82,222,.22), transparent 65%); }
+  .aura i:nth-child(3) { width: 640px; height: 640px; bottom: -300px; left: 30%;
+    background: radial-gradient(circle, rgba(90,200,250,.20), transparent 65%); }
+  [data-theme="dark"] .aura i { opacity: .3; }
+
+  /* ============ 导航 ============ */
+  .nav { position: fixed; left: 0; right: 0; top: 0; z-index: 50;
+    background: var(--glass-nav-bg); backdrop-filter: var(--glass-blur-nav);
+    -webkit-backdrop-filter: var(--glass-blur-nav);
+    border-bottom: var(--glass-nav-border);
+    box-shadow: var(--glass-nav-highlight); }
+  .nav-inner { max-width: calc(var(--layout-container) + 96px); margin: 0 auto; min-height: var(--layout-nav);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(16px, 4vw, 48px); }
+  .nav-link { display: inline-flex; align-items: center; height: 38px; padding: 0 10px;
+    font-size: 14px; letter-spacing: -.01em; color: var(--text-secondary); transition: color .2s; }
+  .nav-link:hover { color: var(--text-strong); }
+  .mark { width: 28px; height: 28px; border-radius: 8px; background: var(--gradient-blue);
+    box-shadow: var(--shadow-primary-glow); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    height: 38px; padding: 0 18px; border-radius: var(--radius-pill); border: none; cursor: pointer;
+    font-family: inherit; font-size: 14px; font-weight: 500;
+    transition: background-color .2s, border-color .2s, color .2s, transform .25s var(--ease-spring), box-shadow .25s; }
+  .btn:active { transform: scale(.97); }
+  .btn svg { width: 15px; height: 15px; }
+  .btn-ink { background: var(--color-ink); color: var(--color-background); box-shadow: var(--shadow-ink); }
+  .btn-ink:hover { background: var(--color-ink-hover); }
+  .btn-ghost { background: var(--color-surface-input); color: var(--text-body);
+    border: 1px solid var(--color-surface-input-border); }
+  .btn-ghost:hover { background: var(--color-surface-fill); }
+  .btn-primary { background: var(--color-primary); color: var(--color-primary-foreground);
+    box-shadow: var(--shadow-primary-glow); }
+  .btn-primary:hover { background: var(--color-primary-hover); box-shadow: var(--shadow-primary-glow-hover); }
+  .btn-danger { background: color-mix(in srgb, var(--color-ios-red) 10%, transparent);
+    color: var(--color-ios-red); }
+  .btn-danger:hover { background: color-mix(in srgb, var(--color-ios-red) 18%, transparent); }
+  .btn.sm { height: 30px; padding: 0 13px; font-size: 12.5px; }
+
+  .theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 34px; padding: 0 6px 0 12px; border-radius: var(--radius-pill); cursor: pointer;
+    border: 1px solid var(--color-surface-input-border); background: var(--color-surface-input);
+    font-family: inherit; font-size: 12.5px; font-weight: 500; color: var(--text-secondary);
+    transition: background-color .2s, color .2s, transform .25s var(--ease-spring); }
+  .theme-btn:hover { background: var(--color-surface-fill); }
+  .theme-btn:active { transform: scale(.95); }
+  .theme-btn .dot { display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 22px; border-radius: 999px;
+    background: color-mix(in srgb, var(--color-foreground) 7%, transparent); }
+  .theme-btn svg { width: 13px; height: 13px; }
+
+  /* ============ 通用版式 ============ */
+  /* 注意：内边距不用百分比——padding % 按视口解析，窗口越宽会把内容挤得越窄 */
+  .wrap { max-width: calc(var(--layout-container) + 96px); margin-inline: auto;
+    padding-inline: clamp(16px, 4vw, 48px); }
+  section { position: relative; }
+  .sec { padding: 96px 0 8px; }
+  .kicker { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px;
+    border-radius: var(--radius-pill); font-family: var(--font-mono); font-size: 12px;
+    letter-spacing: .08em; color: var(--text-secondary);
+    background: var(--color-surface-input); border: 1px solid var(--color-surface-input-border); }
+  .sec-title { font-size: 40px; font-weight: 500; letter-spacing: -.028em; line-height: 1.25;
+    margin-top: 18px; text-align: center; }
+  .sec-desc { margin: 14px auto 0; max-width: 620px; text-align: center;
+    font-size: 15px; line-height: 1.75; color: var(--text-muted); }
+
+  .card { background: var(--glass-bg); border: var(--glass-border); border-radius: var(--radius-xl);
+    backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--shadow-glass);
+    transition: transform .45s var(--ease-spring), box-shadow .45s var(--ease-standard); }
+  .card.lift:hover { transform: translateY(-3px); box-shadow: var(--shadow-glass-hover); }
+
+  /* 滚动入场 */
+  .js .rv { opacity: 0; transform: translateY(22px);
+    transition: opacity .7s var(--ease-standard), transform .7s var(--ease-standard); }
+  .js .rv.in { opacity: 1; transform: none; }
+  .js .rv.d1 { transition-delay: .08s } .js .rv.d2 { transition-delay: .16s } .js .rv.d3 { transition-delay: .24s }
+
+  /* ============ Hero ============ */
+  .hero { padding-top: 172px; padding-bottom: 40px; text-align: center; }
+  .hero-badge { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px;
+    border-radius: var(--radius-pill); font-size: 12.5px; font-weight: 500; color: var(--text-secondary);
+    background: var(--color-surface-input); border: 1px solid var(--color-surface-input-border);
+    box-shadow: var(--shadow-soft); }
+  .hero-badge svg { width: 13px; height: 13px; color: var(--color-primary); }
+  .hero h1 { margin-top: 26px; font-size: 56px; font-weight: 500; line-height: 64px; letter-spacing: -.035em; text-wrap: balance; }
+  @media (max-width: 720px) { .hero h1 { font-size: 38px; line-height: 46px; } }
+  .grad { background: var(--gradient-blue); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero-sub { margin: 18px auto 0; max-width: 640px; font-size: 15px; line-height: 1.8; color: var(--text-muted); }
+  .hero-sub b { color: var(--text-body); font-weight: 600; }
+  .hero-cta { margin-top: 32px; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  .hero h1 .ch { display: inline-block; opacity: 0; transform: translateY(.4em);
+    animation: chIn .55s var(--ease-standard) forwards; }
+  @keyframes chIn { to { opacity: 1; transform: none; } }
+
+  /* 安装胶囊 */
+  .install-pill { display: inline-flex; align-items: center; gap: 12px; height: 48px;
+    max-width: 460px; width: 100%; padding: 0 6px 0 20px; border-radius: var(--radius-pill);
+    background: var(--color-surface-input); border: 1px solid var(--color-surface-input-border);
+    box-shadow: var(--shadow-soft); margin-top: 22px; }
+  .install-pill code { font-family: var(--font-mono); font-size: 13px; color: var(--text-secondary);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .install-pill .btn { height: 36px; margin-left: auto; flex: none; }
+
+  /* ============ Hero 展示窗 ============ */
+  .showcase { margin: 64px auto 0; max-width: 1060px; border-radius: var(--radius-glow);
+    background: var(--glass-bg-strong); border: var(--glass-border-strong);
+    backdrop-filter: var(--glass-blur-strong); -webkit-backdrop-filter: var(--glass-blur-strong);
+    box-shadow: var(--shadow-glass-strong); overflow: hidden; text-align: left;
+    animation: floatY 7s ease-in-out infinite; }
+  @keyframes floatY { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+  .sc-bar { display: flex; align-items: center; gap: 8px; padding: 12px 18px;
+    border-bottom: 1px solid var(--color-ios-separator-soft); }
+  .sc-bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--color-surface-muted); }
+  .sc-bar i:nth-child(1) { background: #ff5f57 } .sc-bar i:nth-child(2) { background: #febc2e } .sc-bar i:nth-child(3) { background: #28c840 }
+  .sc-url { margin-left: 10px; flex: 1; height: 26px; display: flex; align-items: center; padding: 0 12px;
+    border-radius: var(--radius-pill); background: var(--color-surface-fill);
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); }
+  .sc-grid { display: grid; grid-template-columns: 1.25fr 1fr .9fr; gap: 0; }
+  .sc-col { padding: 18px; border-right: 1px solid var(--color-ios-separator-soft); }
+  .sc-col:last-child { border-right: none; }
+  .sc-label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .1em;
+    color: var(--text-faint); margin-bottom: 12px; }
+  @media (max-width: 860px) {
+    .sc-grid { grid-template-columns: 1fr 1fr; }
+    .sc-col { border-right: none; border-bottom: 1px solid var(--color-ios-separator-soft); }
+    .sc-col:first-child { grid-column: 1 / -1; }
+    .sc-col:nth-child(2) { border-right: 1px solid var(--color-ios-separator-soft); }
+    .sc-col:last-child { border-bottom: none; }
+  }
+  @media (max-width: 560px) {
+    .sc-grid { grid-template-columns: 1fr; }
+    .sc-col:first-child { grid-column: auto; }
+    .sc-col:nth-child(2) { border-right: none; }
+    .sc-col:nth-child(2) { border-bottom: 1px solid var(--color-ios-separator-soft); }
+  }
+
+  /* mini 聊天 */
+  .mbub { max-width: 88%; padding: 9px 13px; border-radius: 16px; font-size: 12px; line-height: 1.6; }
+  .mbub.u { margin-left: auto; background: var(--color-ink); color: var(--color-background); border-bottom-right-radius: 5px; }
+  .mbub.a { background: var(--color-surface-input); border: 1px solid var(--color-surface-input-border);
+    color: var(--text-body); border-bottom-left-radius: 5px; }
+  .mtool { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 11px;
+    border-radius: var(--radius-pill); font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--text-secondary); background: var(--color-surface-fill);
+    border: 1px solid var(--color-ios-separator-soft); }
+  .mtool svg { width: 11px; height: 11px; color: var(--color-primary); }
+  .mdots { display: inline-flex; gap: 4px; align-items: center; padding: 4px 2px; }
+  .mdots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint);
+    animation: dotB 1.2s ease-in-out infinite; }
+  .mdots i:nth-child(2) { animation-delay: .15s } .mdots i:nth-child(3) { animation-delay: .3s }
+  @keyframes dotB { 0%,60%,100% { transform: none; opacity: .5 } 30% { transform: translateY(-4px); opacity: 1 } }
+  .mhitl { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-md);
+    background: var(--color-surface-input); border: 1px solid var(--color-surface-input-border); }
+  .mhitl p { font-size: 11px; color: var(--text-secondary); margin: 0 0 8px; }
+
+  /* mini 表格 */
+  .mtable { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .mtable th { text-align: left; font-weight: 600; color: var(--text-faint); padding: 6px 8px;
+    border-bottom: 1px solid var(--color-ios-separator-soft); font-size: 10.5px; letter-spacing: .02em; }
+  .mtable td { padding: 8px; border-bottom: 1px solid var(--color-ios-separator-soft); color: var(--text-body); }
+  .mtable tr:last-child td { border-bottom: none; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* 状态徽章 */
+  .badge { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 9px;
+    border-radius: var(--radius-pill); font-size: 10.5px; font-weight: 500; }
+  .badge svg, .badge i { width: 5px; height: 5px; border-radius: 50%; }
+  .badge.ok   { background: color-mix(in srgb, var(--color-ios-green) 12%, transparent); color: var(--color-ios-green); }
+  .badge.run  { background: color-mix(in srgb, var(--color-primary) 10%, transparent); color: var(--color-primary); }
+  .badge.err  { background: color-mix(in srgb, var(--color-ios-red) 10%, transparent); color: var(--color-ios-red); }
+  .badge.draft{ background: var(--color-surface-fill); color: var(--text-secondary); }
+  .badge.run i { background: var(--color-primary); animation: dotB 1.2s ease-in-out infinite; }
+
+  /* mini 分页 */
+  .mpage { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 12px; }
+  .mpage b, .mpage span, .mpage em { display: inline-flex; align-items: center; justify-content: center;
+    min-width: 24px; height: 24px; border-radius: 7px; font-size: 11px; font-style: normal;
+    color: var(--text-secondary); }
+  .mpage b { background: var(--color-ink); color: var(--color-background); font-weight: 500; }
+
+  /* ============ 控件（现场可玩） ============ */
+  .ctl-label { font-size: 12px; color: var(--text-secondary); }
+  .switch { position: relative; flex: none; width: 44px; height: 26px; border: none; border-radius: 999px;
+    background: var(--color-surface-switch-off); cursor: pointer; padding: 0;
+    transition: background-color .25s var(--ease-standard); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px;
+    border-radius: 999px; background: #fff; box-shadow: 0 3px 6px rgba(0,0,0,.18), 0 0 1px rgba(0,0,0,.12);
+    transition: transform .3s var(--ease-spring); }
+  .switch[aria-checked="true"] { background: var(--color-ios-green); }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); }
+  .switch:disabled { opacity: .55; cursor: not-allowed; }
+  .switch:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-primary-soft); }
+
+  .cbx { position: relative; flex: none; width: 22px; height: 22px; border-radius: 6px;
+    border: 1.5px solid var(--color-ios-separator); background: var(--color-surface-input);
+    cursor: pointer; appearance: none; -webkit-appearance: none; padding: 0;
+    transition: background-color .2s, border-color .2s; display: inline-flex; align-items: center; justify-content: center; }
+  .cbx:checked, .cbx:indeterminate { background: var(--color-primary); border-color: var(--color-primary); }
+  .cbx::after { content: ""; width: 11px; height: 6px; border-left: 2px solid #fff; border-bottom: 2px solid #fff;
+    transform: rotate(-45deg) scale(0); margin-top: -3px;
+    transition: transform .25s var(--ease-spring); }
+  .cbx:checked::after { transform: rotate(-45deg) scale(1); }
+  .cbx:indeterminate::after { width: 10px; height: 0; border-left: none; border-bottom: 2px solid #fff;
+    transform: none; margin: 0; }
+
+  .rb { position: relative; flex: none; width: 22px; height: 22px; border-radius: 50%;
+    border: 1.5px solid var(--color-ios-separator); background: var(--color-surface-input);
+    cursor: pointer; appearance: none; -webkit-appearance: none; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: border-color .2s; }
+  .rb:checked { border-color: var(--color-primary); }
+  .rb::after { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--color-primary);
+    transform: scale(0); transition: transform .25s var(--ease-spring); }
+  .rb:checked::after { transform: scale(1); }
+
+  .field { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px;
+    border-radius: var(--radius-field); border: 1px solid var(--color-surface-input-border);
+    background: var(--color-surface-input); font-size: 13px; color: var(--text-body);
+    transition: border-color .2s, box-shadow .2s; width: 100%; font-family: inherit; }
+  select.field { appearance: none; -webkit-appearance: none; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%), linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+    background-position: calc(100% - 17px) 15px, calc(100% - 12px) 15px; background-size: 5px 5px; background-repeat: no-repeat; }
+
+  /* 进度 */
+  .lp { position: relative; height: 6px; border-radius: 999px; background: var(--color-surface-fill); overflow: hidden; }
+  .lp b { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 999px;
+    background: var(--color-primary); transition: width .9s var(--ease-standard); }
+  .lp.done b { background: var(--color-ios-green); }
+  .ring { transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 5; }
+  .ring .trk { stroke: var(--color-surface-fill); }
+  .ring .bar { stroke: var(--color-primary); stroke-linecap: round;
+    stroke-dasharray: 106.8; stroke-dashoffset: 106.8; transition: stroke-dashoffset .9s var(--ease-standard), stroke .3s; }
+  .ring.done .bar { stroke: var(--color-ios-green); }
+
+  /* 骨架屏 */
+  .skel { position: relative; overflow: hidden; border-radius: 6px;
+    background: color-mix(in srgb, var(--color-foreground) 6%, transparent); }
+  .skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-foreground) 7%, transparent), transparent);
+    animation: shimmer 1.6s infinite; }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+
+  /* Tooltip */
+  .tip { position: relative; display: inline-flex; }
+  .tip-b { position: absolute; bottom: calc(100% + 9px); left: 50%; transform: translateX(-50%) translateY(4px);
+    background: var(--color-ink); color: var(--color-background); font-size: 11.5px; padding: 5px 11px; border-radius: 8px;
+    white-space: nowrap; opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .25s var(--ease-spring); z-index: 5; }
+  .tip-b::after { content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+    border: 4px solid transparent; border-top-color: var(--color-ink); }
+  .tip:hover .tip-b, .tip:focus-within .tip-b { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* 模态 / 抽屉 */
+  .mask { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
+    padding: 20px; background: color-mix(in srgb, var(--color-foreground) 28%, transparent);
+    backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%);
+    opacity: 0; pointer-events: none; transition: opacity .28s ease; }
+  .mask.open { opacity: 1; pointer-events: auto; }
+  .modal { width: min(92vw, 400px); border-radius: var(--radius-xl); padding: 26px;
+    background: var(--color-surface-popover); border: var(--glass-border);
+    box-shadow: var(--shadow-menu); transform: scale(.94); transition: transform .32s var(--ease-spring); }
+  .mask.open .modal { transform: scale(1); }
+  .sheet-mask { align-items: flex-end; padding: 0; }
+  .sheet { width: min(100%, 480px); margin: 0 auto; border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding: 10px 22px 26px; background: var(--color-surface-popover); border: var(--glass-border);
+    box-shadow: var(--shadow-menu); transform: translateY(102%); transition: transform .38s var(--ease-sheet); }
+  .sheet-mask.open .sheet { transform: translateY(0); }
+  .grabber { width: 38px; height: 4.5px; border-radius: 999px; background: var(--color-surface-muted);
+    margin: 6px auto 16px; }
+
+  /* Toast */
+  .toast-wrap { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 80;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+  .toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 440px);
+    padding: 10px 10px 10px 15px; border-radius: 999px; font-size: 13.5px; color: var(--text-body);
+    background: var(--color-surface-popover); backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur); border: var(--glass-border);
+    box-shadow: var(--shadow-glass-strong); animation: toastIn .42s var(--ease-spring) both; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(-12px) scale(.94); } to { opacity: 1; transform: none; } }
+  .toast.hide { animation: toastOut .22s ease-in forwards; }
+  @keyframes toastOut { to { opacity: 0; transform: translateY(-6px) scale(.97); } }
+  .toast svg { width: 16px; height: 16px; flex: none; color: var(--color-ios-green); }
+
+  /* 字幕式导航提示（点击顶部标签时浮现，数秒后自动消失） */
+  .caption { position: fixed; left: 50%; bottom: 64px; z-index: 60;
+    transform: translateX(-50%) translateY(14px);
+    display: flex; align-items: center; gap: 11px; max-width: min(90vw, 820px);
+    padding: 14px 28px; border-radius: var(--radius-pill);
+    background: var(--color-primary); color: var(--color-primary-foreground);
+    font-size: 20px; font-weight: 500; letter-spacing: -.01em; line-height: 1.5; text-align: center;
+    border: 1px solid color-mix(in srgb, #ffffff 22%, transparent);
+    box-shadow: var(--shadow-primary-glow), 0 10px 34px color-mix(in srgb, var(--color-primary) 38%, transparent);
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s var(--ease-standard), transform .45s var(--ease-spring); }
+  .caption.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  .caption .cap-dot { width: 8px; height: 8px; border-radius: 50%;
+    background: #fff; flex: none;
+    animation: dotB 1.2s ease-in-out infinite; }
+
+  /* ============ 统计 ============ */
+  .stats { margin-top: 72px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  @media (max-width: 1000px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 560px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .stat { padding: 18px 10px 16px; text-align: center; }
+  .stat b { display: block; font-family: var(--font-heading); font-size: 30px; font-weight: 600;
+    letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .stat span { display: block; margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+
+  /* ============ 风格三卡 ============ */
+  .trio { margin-top: 44px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  @media (max-width: 900px) { .trio { grid-template-columns: 1fr; } }
+  .trio .card { padding: 26px; }
+  .trio h3 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+  .trio p { margin-top: 8px; font-size: 13px; line-height: 1.75; color: var(--text-muted); }
+  .trio .vis { margin-top: 18px; padding: 16px; border-radius: var(--radius-md);
+    background: var(--color-surface-input); border: 1px solid var(--color-ios-separator-soft); }
+  .sw { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sw i { width: 34px; height: 34px; border-radius: 10px; box-shadow: inset 0 1px rgba(255,255,255,.35), var(--shadow-soft); }
+  .typo-demo p { margin: 0; color: var(--text-body); }
+  .rad-demo { display: flex; align-items: flex-end; gap: 10px; }
+  .rad-demo i { background: var(--color-surface-popover); border: 1px solid var(--color-ios-separator);
+    box-shadow: var(--shadow-card); }
+  .principle-chips { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .pchip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px;
+    border-radius: var(--radius-pill); font-size: 12.5px; color: var(--text-secondary);
+    background: var(--color-surface-input); border: 1px solid var(--color-surface-input-border); }
+  .pchip svg { width: 13px; height: 13px; color: var(--color-primary); }
+
+  /* ============ Token 管线 ============ */
+  .pipe { margin: 48px auto 0; display: flex; align-items: stretch; justify-content: center; gap: 14px; flex-wrap: wrap; }
+  .pnode { flex: 1; min-width: 210px; max-width: 300px; padding: 20px; text-align: center; }
+  .pnode .ico { width: 40px; height: 40px; margin: 0 auto 12px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center; background: var(--color-primary-tint);
+    color: var(--color-primary); }
+  .pnode .ico svg { width: 19px; height: 19px; }
+  .pnode h4 { font-family: var(--font-mono); font-size: 13px; font-weight: 500; letter-spacing: 0; }
+  .pnode p { margin-top: 7px; font-size: 12px; line-height: 1.7; color: var(--text-muted); }
+  .parrow { display: flex; align-items: center; color: var(--text-faint); align-self: center; }
+  .parrow svg { width: 22px; height: 22px; }
+  .code-card { margin-top: 20px; padding: 0; overflow: hidden; }
+  .code-head { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--color-ios-separator-soft); }
+  .code-head span { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-faint); }
+  pre { margin: 0; padding: 16px 18px; overflow-x: auto; font-family: var(--font-mono);
+    font-size: 12.5px; line-height: 1.8; color: var(--text-body); }
+  pre .c { color: var(--text-faint); } pre .k { color: var(--color-primary); }
+  pre .s { color: var(--color-ios-green); } pre .n { color: var(--color-ios-orange); }
+  .copy-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px;
+    border-radius: var(--radius-pill); border: 1px solid var(--color-surface-input-border);
+    background: var(--color-surface-input); color: var(--text-secondary); cursor: pointer;
+    font-family: inherit; font-size: 11.5px; flex: none;
+    transition: background-color .2s, color .2s, transform .25s var(--ease-spring); }
+  .copy-btn:hover { background: var(--color-surface-fill); color: var(--text-body); }
+  .copy-btn:active { transform: scale(.95); }
+  .copy-btn svg { width: 12px; height: 12px; }
+
+  /* ============ 组件陈列 ============ */
+  .demo-grid { margin-top: 44px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  @media (max-width: 1080px) { .demo-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .demo-grid { grid-template-columns: 1fr; } }
+  .demo-card { padding: 20px; min-height: 150px; display: flex; flex-direction: column; }
+  .demo-card .tag { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .1em;
+    color: var(--text-faint); }
+  .demo-card .stage { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; margin-top: 10px; }
+  .shot { margin-top: 16px; padding: 10px; }
+  .shot img { width: 100%; height: 600px; object-fit: cover; object-position: top;
+    border-radius: var(--radius-md); display: block; border: 1px solid var(--color-ios-separator-soft); }
+  .shot figcaption { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 10px; }
+
+  /* 播放逐字 */
+  .typeline { font-family: var(--font-heading); font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
+  .typeline .ch { display: inline-block; opacity: 0; }
+  .typeline.play .ch { animation: chIn .45s var(--ease-standard) forwards; }
+
+  /* ============ 图标墙 ============ */
+  .icon-wall { margin-top: 44px; padding: 26px; }
+  .itile { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px;
+    margin: 3px; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer;
+    background: transparent; color: var(--text-secondary); padding: 0;
+    transition: color .2s, background-color .2s, border-color .2s, transform .3s var(--ease-spring); }
+  .itile:hover { color: var(--color-primary); background: var(--color-primary-tint);
+    border-color: var(--color-primary-soft); transform: translateY(-3px); }
+  .itile svg { width: 20px; height: 20px; }
+  .imore { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 46px; margin: 3px; padding: 0 16px; border-radius: var(--radius-pill);
+    font-size: 12.5px; font-weight: 500; color: var(--color-primary);
+    background: var(--color-primary-tint); border: 1px solid var(--color-primary-soft);
+    text-decoration: none; transition: transform .3s var(--ease-spring); }
+  .imore:hover { transform: translateY(-3px); }
+  .imore svg { width: 14px; height: 14px; }
+
+  /* ============ 页面卡 ============ */
+  .page-grid { margin-top: 44px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  @media (max-width: 1000px) { .page-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 620px) { .page-grid { grid-template-columns: 1fr; } .page-grid > * { grid-column: auto !important; } }
+  .page-card { display: block; padding: 24px; text-decoration: none; color: inherit; position: relative; }
+  .page-card .pico { width: 42px; height: 42px; border-radius: var(--radius-md);
+    display: flex; align-items: center; justify-content: center; }
+  .page-card h3 { margin-top: 16px; font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+  .page-card p { margin-top: 6px; font-size: 12.5px; line-height: 1.75; color: var(--text-muted); }
+  .page-card .go { margin-top: 14px; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12.5px; font-weight: 500; color: var(--color-primary); }
+  .page-card .go svg { width: 13px; height: 13px; transition: transform .25s var(--ease-spring); }
+  .page-card:hover .go svg { transform: translateX(3px); }
+  .page-card .pill-new { position: absolute; top: 18px; right: 18px; }
+
+  /* ============ 安装 ============ */
+  .seg { display: inline-flex; gap: 3px; border-radius: var(--radius-sm); padding: 3px;
+    background: var(--color-surface-fill); margin: 34px auto 0; }
+  .seg button { height: 34px; border: none; border-radius: 8px; padding: 0 18px;
+    font-family: inherit; font-size: 13px; font-weight: 500; color: var(--text-secondary);
+    background: transparent; cursor: pointer; transition: color .2s, background-color .2s, box-shadow .2s; }
+  .seg button.on { background: var(--color-surface-popover); color: var(--text-body);
+    box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-ios-separator); }
+  .install-panel { max-width: 780px; margin: 18px auto 0; display: none; }
+  .install-panel.on { display: block; }
+  .prompt-quote { margin: 14px 0 0; padding: 14px 18px; border-radius: var(--radius-md);
+    background: var(--color-primary-tint); border: 1px solid var(--color-primary-soft);
+    font-size: 13px; line-height: 1.8; color: var(--text-body); }
+  .prompt-quote::before { content: "对话示例"; display: block; font-family: var(--font-mono);
+    font-size: 10.5px; letter-spacing: .1em; color: var(--color-primary); margin-bottom: 5px; }
+
+  /* ============ 许可 & 页脚 ============ */
+  .lic { margin-top: 90px; padding: 26px 0; border-top: 1px solid var(--color-ios-separator-soft);
+    display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+  .lic-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 15px;
+    border-radius: var(--radius-pill); font-size: 12.5px; color: var(--text-secondary);
+    background: var(--color-surface-input); border: 1px solid var(--color-surface-input-border); }
+  .lic-chip svg { width: 13px; height: 13px; color: var(--color-ios-green); }
+  footer { margin-top: 26px; padding: 44px 0 56px;
+    background: var(--glass-nav-bg); backdrop-filter: var(--glass-blur-nav);
+    -webkit-backdrop-filter: var(--glass-blur-nav); border-top: var(--glass-nav-border); }
+  .foot-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 28px; }
+  @media (max-width: 860px) { .foot-grid { grid-template-columns: 1fr 1fr; } }
+  .foot-grid h5 { font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--text-faint); margin: 0 0 12px; }
+  .foot-grid a { display: block; font-size: 13px; color: var(--text-secondary); text-decoration: none;
+    padding: 4.5px 0; transition: color .2s; }
+  .foot-grid a:hover { color: var(--color-primary); }
+  .foot-bottom { margin-top: 36px; padding-top: 22px; border-top: 1px solid var(--color-ios-separator-soft);
+    font-size: 12px; color: var(--text-faint); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important; }
+    .js .rv { opacity: 1; transform: none; }
+    .hero h1 .ch { opacity: 1; transform: none; }
+  }
+
+  /* 超宽屏自适应：内容区随窗口逐级加宽（默认 1280，token 原值）——放最后以保证覆盖 */
+  @media (min-width: 1600px) {
+    :root { --layout-container: 1440px; }
+    .showcase { max-width: 1180px; }
+  }
+  @media (min-width: 2000px) {
+    :root { --layout-container: 1600px; }
+    .showcase { max-width: 1280px; }
+    .hero h1 { font-size: 64px; line-height: 72px; }
+    .sec-title { font-size: 44px; }
+  }
+</style>
+</head>
+<body>
+<div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<!-- ================= 导航 ================= -->
+<header class="nav">
+  <div class="nav-inner">
+    <a href="#top" class="flex items-center gap-2.5 font-semibold tracking-tight" style="text-decoration:none;color:inherit">
+      <span class="mark"></span>Zero4-UI
+    </a>
+    <nav class="hidden gap-1 md:flex">
+      <a class="nav-link" href="#style">风格</a>
+      <a class="nav-link" href="#tokens">Token</a>
+      <a class="nav-link" href="#components">组件</a>
+      <a class="nav-link" href="#icons">图标</a>
+      <a class="nav-link" href="#pages">页面</a>
+      <a class="nav-link" href="#install">安装</a>
+    </nav>
+    <div class="flex items-center gap-2.5">
+      <button class="theme-btn" id="themeBtn" aria-label="切换明暗主题">
+        <span id="themeLabel">跟随系统</span><span class="dot" id="themeIcon"></span>
+      </button>
+      <a href="#install" class="btn btn-ink hidden sm:inline-flex">开始使用</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ================= Hero ================= -->
+  <section class="hero wrap">
+    <span class="hero-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/></svg>框架无关 · 明暗双主题 · 开箱即用</span>
+    <h1 id="heroTitle">一个文件夹，装下<span class="grad">「Apple 级」</span>的设计感</h1>
+    <p class="hero-sub"><b>Zero4-UI</b> 是「Apple 官网 × Claude × Linear」气质的 iOS 风极简设计系统 ——
+      142 个主题变量、26 件组件配方、82 个线性图标、12 个可交互 demo，明暗双主题开箱即用，
+      纯 CSS / Tailwind / 任意框架都能直接接。</p>
+    <div class="hero-cta">
+      <a class="btn btn-ink" href="assets/gallery.html" target="_blank">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>30 秒样式总览
+      </a>
+      <a class="btn btn-ghost" href="#install">查看安装方法</a>
+    </div>
+    <div class="install-wrap" style="display:flex;justify-content:center">
+      <div class="install-pill">
+        <code>npx zero4-ui init</code>
+        <button class="btn btn-ink sm copy-btn-big" data-copy="npx zero4-ui init">复制</button>
+      </div>
+    </div>
+
+    <!-- 展示窗：三栏小样（聊天 / 表格 / 控件） -->
+    <div class="showcase rv" aria-label="Zero4-UI 组件全景小样">
+      <div class="sc-bar"><i></i><i></i><i></i><span class="sc-url">zero4-ui · 组件全景 — 全部由本设计系统实时渲染</span></div>
+      <div class="sc-grid">
+        <div class="sc-col">
+          <div class="sc-label">AI 对话界面</div>
+          <div class="mbub u">帮我做一个技能广场页</div>
+          <div style="height:8px"></div>
+          <div class="mbub a">好的，正在用 Zero4-UI 组件方案搭广场页…<span class="mdots"><i></i><i></i><i></i></span></div>
+          <span class="mtool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4M6 8l-4 4 4 4M14.5 4l-5 16"/></svg>read_file · plaza-page.md ✓</span>
+          <div class="mhitl">
+            <p>需要你确认：列表默认按什么排序？</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-primary sm" style="height:26px;padding:0 12px;font-size:11.5px">按热度</button>
+              <button class="btn btn-ghost sm" style="height:26px;padding:0 12px;font-size:11.5px">按最新</button>
+            </div>
+          </div>
+        </div>
+        <div class="sc-col">
+          <div class="sc-label">数据展示 Table</div>
+          <table class="mtable">
+            <thead><tr><th>技能</th><th>状态</th><th style="text-align:right">安装量</th></tr></thead>
+            <tbody>
+              <tr><td>数据看板</td><td><span class="badge ok"><i></i>运行中</span></td><td class="num" style="text-align:right">12.4k</td></tr>
+              <tr><td>代码审查</td><td><span class="badge run"><i></i>构建中</span></td><td class="num" style="text-align:right">8.2k</td></tr>
+              <tr><td>周报生成</td><td><span class="badge draft"><i></i>草稿</span></td><td class="num" style="text-align:right">3.1k</td></tr>
+            </tbody>
+          </table>
+          <div class="mpage"><span>‹</span><b>1</b><span>2</span><span>…</span><span>8</span><span>›</span></div>
+        </div>
+        <div class="sc-col">
+          <div class="sc-label">表单 · 反馈 · 进度</div>
+          <div style="display:flex;align-items:center;justify-content:space-between"><span class="ctl-label">自动暗色</span><button class="switch" role="switch" aria-checked="true" aria-label="自动暗色"></button></div>
+          <div style="display:flex;align-items:center;gap:9px"><input class="cbx" type="checkbox" checked aria-label="已选"><span class="ctl-label">记住偏好</span></div>
+          <div style="display:flex;align-items:center;gap:9px"><input class="rb" type="radio" name="scRadio" checked aria-label="紧凑"><span class="ctl-label">紧凑密度</span></div>
+          <div class="lp"><b style="width:72%"></b></div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <svg class="ring" width="44" height="44" viewBox="0 0 44 44"><circle class="trk" cx="22" cy="22" r="17"/><circle class="bar" cx="22" cy="22" r="17" style="stroke-dashoffset:29.9"/></svg>
+            <span class="ctl-label num" style="font-size:15px;font-weight:600;letter-spacing:-.02em">72%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 统计 -->
+    <div class="stats rv">
+      <div class="card stat"><b data-count="142">0</b><span>主题变量 · 明暗双通道</span></div>
+      <div class="card stat"><b data-count="16">0</b><span>动效 keyframes</span></div>
+      <div class="card stat"><b data-count="26">0</b><span>组件配方</span></div>
+      <div class="card stat"><b data-count="82">0</b><span>线性图标</span></div>
+      <div class="card stat"><b data-count="12">0</b><span>可交互 Demo</span></div>
+      <div class="card stat"><b data-count="10">0</b><span>参考文档</span></div>
+    </div>
+  </section>
+
+  <!-- ================= 01 风格 ================= -->
+  <section class="sec" id="style">
+    <div class="wrap">
+      <div class="text-center rv"><span class="kicker">01 · STYLE</span></div>
+      <h2 class="sec-title rv">白底、近黑、一点 iOS 蓝</h2>
+      <p class="sec-desc rv">大面积只有白 + 近黑 + 灰阶透明度分层，彩色仅做点缀；
+        中文大标题负字距收紧，小件全用胶囊圆角，阴影透明度从不超过 8% —— 克制，但每个像素都有细节。</p>
+
+      <div class="trio">
+        <div class="card lift rv" style="padding:26px">
+          <h3>配色纪律</h3>
+          <p>主色即 iOS 系统色：蓝 #007aff、绿 #34c759、红 #ff3b30……全部内置为 token，暗色自动翻转，绝不大面积铺色。</p>
+          <div class="vis sw">
+            <i style="background:#007aff"></i><i style="background:#5ac8fa"></i><i style="background:#34c759"></i>
+            <i style="background:#ff9500"></i><i style="background:#af52de"></i><i style="background:#ff2d55"></i>
+            <i style="background:#1c1c1e"></i><i style="background:#8e8e93"></i><i style="background:#f2f2f7"></i>
+          </div>
+        </div>
+        <div class="card lift rv d1" style="padding:26px">
+          <h3>字距收紧</h3>
+          <p>中文大标题 letter-spacing −0.02em ~ −0.04em，56px 标题用 −1.96px —— 这是「精致感」的最大来源之一。</p>
+          <div class="vis typo-demo">
+            <p style="font-family:var(--font-heading);font-size:26px;font-weight:600;letter-spacing:-.028em">设计系统 Aa</p>
+            <p style="font-size:15px;letter-spacing:0;color:var(--text-muted);margin-top:6px">正文 15px · 行高 22px · 0 字距</p>
+            <p style="font-family:var(--font-mono);font-size:12px;margin-top:6px;color:var(--text-faint)">JetBrains Mono · 代码 12.5px</p>
+          </div>
+        </div>
+        <div class="card lift rv d2" style="padding:26px">
+          <h3>双层圆角 + 超浅阴影</h3>
+          <p>小件全用胶囊（pill 980px），容器卡片 12–24px 圆角 + 1px 浅边框；阴影多层叠加、宁浅勿深。</p>
+          <div class="vis rad-demo">
+            <i style="width:58px;height:58px;border-radius:999px"></i>
+            <i style="width:58px;height:58px;border-radius:20px"></i>
+            <i style="width:58px;height:58px;border-radius:12px"></i>
+            <i style="width:58px;height:58px;border-radius:8px"></i>
+          </div>
+        </div>
+      </div>
+
+      <div class="principle-chips rv">
+        <span class="pchip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/></svg>内容 1280px 容器</span>
+        <span class="pchip">Hero 居中 · pt 200px</span>
+        <span class="pchip">玻璃三件套 blur 18–32px</span>
+        <span class="pchip">saturate 150–200%</span>
+        <span class="pchip">hover 弹簧上浮 −3px</span>
+        <span class="pchip">active 按压 scale .97</span>
+        <span class="pchip">标准曲线 .25,1,.5,1</span>
+        <span class="pchip">弹簧曲线 .34,1.56,.64,1</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 02 Token ================= -->
+  <section class="sec" id="tokens">
+    <div class="wrap">
+      <div class="text-center rv"><span class="kicker">02 · TOKENS</span></div>
+      <h2 class="sec-title rv">改一处 JSON，明暗两套全自动</h2>
+      <p class="sec-desc rv">所有视觉决策沉淀为单一事实源 design-tokens.json，一键生成 CSS 变量与 Tailwind preset。
+        暗色模式是内建的双通道（跟随系统 + 手动切换），不是事后补丁 —— 试试右上角的主题开关。</p>
+
+      <div class="pipe rv">
+        <div class="card pnode">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2v6h6M4 4h11l5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg></div>
+          <h4>design-tokens.json</h4>
+          <p>唯一事实源：颜色 / 排印 / 圆角 / 阴影 / 动效 / 断点，含完整 dark 段</p>
+        </div>
+        <div class="parrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+        <div class="card pnode">
+          <div class="ico" style="background:color-mix(in srgb,var(--color-ios-green) 10%,transparent);color:var(--color-ios-green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg></div>
+          <h4>node build-tokens.mjs</h4>
+          <p>一行命令重新生成，浅色 71 变量 + 暗色覆盖 71 变量 + 16 个 keyframes</p>
+        </div>
+        <div class="parrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+        <div class="card pnode">
+          <div class="ico" style="background:color-mix(in srgb,var(--color-ios-purple) 10%,transparent);color:var(--color-ios-purple)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg></div>
+          <h4>tokens.css + preset.js</h4>
+          <p>CSS 变量双通道输出 + Tailwind 语义类名，暗色对全部类名自动生效</p>
+        </div>
+      </div>
+
+      <div class="grid gap-5 md:grid-cols-2 rv" style="margin-top:22px">
+        <div class="card code-card">
+          <div class="code-head"><span>纯 CSS — 引一个文件就够</span>
+            <button class="copy-btn" data-copy="@import &quot;assets/tokens.css&quot;;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>复制</button></div>
+<pre><span class="c">/* 任何框架都能用：值全部走 var()，暗色自动翻转 */</span>
+.card {
+  background: <span class="k">var(--color-surface-card)</span>;
+  border-radius: <span class="k">var(--radius-xl)</span>;
+  box-shadow: <span class="k">var(--shadow-glass)</span>;
+}
+.btn {
+  background: <span class="k">var(--color-ink)</span>;
+  border-radius: <span class="k">var(--radius-pill)</span>;
+  transition: transform .3s <span class="k">var(--ease-spring)</span>;
+}</pre>
+        </div>
+        <div class="card code-card">
+          <div class="code-head"><span>Tailwind — 语义类名</span>
+            <button class="copy-btn" data-copy="module.exports = { presets: [require('./assets/tailwind.preset.js')], content: ['./src/**/*'] };"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>复制</button></div>
+<pre><span class="c">// tailwind.config.js</span>
+module.exports = {
+  <span class="k">presets</span>: [require(<span class="s">'./assets/tailwind.preset.js'</span>)],
+  content: [<span class="s">'./src/**/*'</span>],
+};
+
+<span class="c">&lt;!-- 之后直接写 --&gt;</span>
+&lt;button class=<span class="s">"rounded-pill bg-primary shadow-glass
+  transition ease-spring active:scale-[.97]"</span>&gt;
+  发布 Skill
+&lt;/button&gt;</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 03 组件 ================= -->
+  <section class="sec" id="components">
+    <div class="wrap">
+      <div class="text-center rv"><span class="kicker">03 · COMPONENTS</span></div>
+      <h2 class="sec-title rv">26 件组件配方，全部现场可玩</h2>
+      <p class="sec-desc rv">不是截图，是真的组件 —— 下面每一个都可以直接点：开关、复选、下拉、Toast、模态、抽屉、排序、进度，全部按 iOS HIG 控件规格实现。</p>
+
+      <div class="demo-grid">
+        <div class="card demo-card rv">
+          <span class="tag">BUTTONS</span>
+          <div class="stage" style="align-items:flex-start;gap:10px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-ink sm">主按钮</button>
+              <button class="btn btn-primary sm">iOS 蓝</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-ghost sm">次按钮</button>
+              <button class="btn btn-danger sm">危险操作</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card demo-card rv">
+          <span class="tag">SWITCH / CHECKBOX / RADIO</span>
+          <div class="stage">
+            <div style="display:flex;align-items:center;justify-content:space-between"><span class="ctl-label">消息推送</span><button class="switch" role="switch" aria-checked="true" aria-label="消息推送"></button></div>
+            <div style="display:flex;align-items:center;gap:9px"><input class="cbx" type="checkbox" id="cb1" checked><label for="cb1" class="ctl-label">全选（试试半选）</label></div>
+            <div style="display:flex;gap:16px">
+              <label style="display:flex;align-items:center;gap:8px"><input class="rb" type="radio" name="r1" checked><span class="ctl-label">日</span></label>
+              <label style="display:flex;align-items:center;gap:8px"><input class="rb" type="radio" name="r1"><span class="ctl-label">周</span></label>
+              <label style="display:flex;align-items:center;gap:8px"><input class="rb" type="radio" name="r1"><span class="ctl-label">月</span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card demo-card rv">
+          <span class="tag">SELECT</span>
+          <div class="stage">
+            <select class="field" aria-label="密度选择">
+              <option>紧凑密度 · 32px 行高</option>
+              <option>常规密度 · 44px 行高</option>
+              <option>宽松密度 · 56px 行高</option>
+            </select>
+            <select class="field" aria-label="框架选择">
+              <option>原生 HTML / CSS</option>
+              <option>Tailwind（preset 接入）</option>
+              <option>Next.js / React / Vue</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card demo-card rv">
+          <span class="tag">TOOLTIP</span>
+          <div class="stage" style="align-items:center">
+            <span class="tip"><button class="btn btn-ghost sm">悬停我</button><span class="tip-b">iOS HIG · 44pt 触控热区</span></span>
+            <span class="ctl-label" style="text-align:center">纯 CSS 实现 · 键盘聚焦同样触发</span>
+          </div>
+        </div>
+
+        <div class="card demo-card rv">
+          <span class="tag">TOAST / MODAL / SHEET</span>
+          <div class="stage" style="align-items:flex-start">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-ink sm" onclick="toast('已复制到剪贴板')">弹 Toast</button>
+              <button class="btn btn-ghost sm" onclick="openMask('modalMask')">开模态</button>
+              <button class="btn btn-ghost sm" onclick="openMask('sheetMask')">开抽屉</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card demo-card rv">
+          <span class="tag">PROGRESS · 线性 / 圆环</span>
+          <div class="stage">
+            <div class="lp" id="lpDemo"><b></b></div>
+            <div style="display:flex;align-items:center;gap:12px">
+              <svg class="ring" id="ringDemo" width="44" height="44" viewBox="0 0 44 44"><circle class="trk" cx="22" cy="22" r="17"/><circle class="bar" cx="22" cy="22" r="17"/></svg>
+              <span class="ctl-label num" id="ringNum" style="font-size:15px;font-weight:600">0%</span>
+              <button class="btn btn-ghost sm" style="margin-left:auto" onclick="runProgress()">重播</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card demo-card rv">
+          <span class="tag">SKELETON / EMPTY</span>
+          <div class="stage">
+            <div style="display:flex;gap:10px;align-items:center">
+              <div class="skel" style="width:34px;height:34px;border-radius:50%"></div>
+              <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+                <div class="skel" style="height:9px;width:70%"></div>
+                <div class="skel" style="height:9px;width:45%"></div>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;color:var(--text-faint)">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 21H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h5l2 3h9a2 2 0 0 1 2 2v2"/><path d="M17.8 19.2 16 22l-1-3 1.8-1.8a2 2 0 1 1 2-2Z"/></svg>
+              <span class="ctl-label">空态自带行动入口，不裸奔</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card demo-card rv">
+          <span class="tag">TABLE · 排序 / 徽章 / 分页</span>
+          <div class="stage" style="gap:6px">
+            <table class="mtable">
+              <thead><tr>
+                <th style="cursor:pointer" onclick="toggleSort(this)">技能 <span class="sort-ind">↓</span></th>
+                <th>状态</th><th style="text-align:right">调用</th></tr></thead>
+              <tbody>
+                <tr><td>数据看板</td><td><span class="badge ok"><i></i>稳定</span></td><td class="num" style="text-align:right">12.4k</td></tr>
+                <tr><td>代码审查</td><td><span class="badge run"><i></i>构建中</span></td><td class="num" style="text-align:right">8.2k</td></tr>
+              </tbody>
+            </table>
+            <a class="go" href="assets/data-table.html" target="_blank" style="font-size:12px;color:var(--color-primary);text-decoration:none;margin-top:4px">完整 Table + Pagination demo →</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 逐字入场 -->
+      <div class="card rv" style="margin-top:16px;padding:26px;display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+        <div style="flex:1;min-width:240px">
+          <span class="tag" style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;color:var(--text-faint)">MOTION · 逐字入场</span>
+          <p class="typeline" id="typeline" style="margin:10px 0 0">大标题逐字浮现，弹簧曲线收尾</p>
+        </div>
+        <button class="btn btn-ink sm" onclick="playType()">重播动画</button>
+      </div>
+
+      <figure class="card shot rv">
+        <img src="assets/components-extra.png" alt="Modal / Checkbox / Radio / Skeleton / Empty / Progress 组件整页截图" width="1264" height="2385" loading="lazy">
+        <figcaption>组件 demo 整页截图（顶部区域）—— <a href="assets/components-extra.html" target="_blank" style="color:var(--color-primary)">打开这个 demo</a></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ================= 04 图标 ================= -->
+  <section class="sec" id="icons">
+    <div class="wrap">
+      <div class="text-center rv"><span class="kicker">04 · ICONS</span></div>
+      <h2 class="sec-title rv">82 个线性图标，一个不少</h2>
+      <p class="sec-desc rv">SF Symbols 气质 · Lucide（ISC 开源）· 24 网格 / 2px 描边 / currentColor——
+        换色、改粗细、缩放全部跟手，文档附 SF Symbols 映射表与扩充方法。</p>
+
+      <div class="card icon-wall rv">
+        <button class="itile" title="arrow-left" aria-label="图标 arrow-left" onclick="toast('arrow-left · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m12 19-7-7 7-7" /> <path d="M19 12H5" /> </svg></button>
+        <button class="itile" title="arrow-right" aria-label="图标 arrow-right" onclick="toast('arrow-right · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M5 12h14" /> <path d="m12 5 7 7-7 7" /> </svg></button>
+        <button class="itile" title="arrow-up-right" aria-label="图标 arrow-up-right" onclick="toast('arrow-up-right · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M7 7h10v10" /> <path d="M7 17 17 7" /> </svg></button>
+        <button class="itile" title="at-sign" aria-label="图标 at-sign" onclick="toast('at-sign · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="4" /> <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /> </svg></button>
+        <button class="itile" title="bell-off" aria-label="图标 bell-off" onclick="toast('bell-off · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742" /> <path d="m2 2 20 20" /> <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05" /> </svg></button>
+        <button class="itile" title="bell" aria-label="图标 bell" onclick="toast('bell · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /> </svg></button>
+        <button class="itile" title="book-open" aria-label="图标 book-open" onclick="toast('book-open · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 7v14" /> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /> </svg></button>
+        <button class="itile" title="bot" aria-label="图标 bot" onclick="toast('bot · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 8V4H8" /> <rect width="16" height="12" x="4" y="8" rx="2" /> <path d="M2 14h2" /> <path d="M20 14h2" /> <path d="M15 13v2" /> <path d="M9 13v2" /> </svg></button>
+        <button class="itile" title="calendar" aria-label="图标 calendar" onclick="toast('calendar · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M8 2v4" /> <path d="M16 2v4" /> <rect width="18" height="18" x="3" y="4" rx="2" /> <path d="M3 10h18" /> </svg></button>
+        <button class="itile" title="check" aria-label="图标 check" onclick="toast('check · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M20 6 9 17l-5-5" /> </svg></button>
+        <button class="itile" title="chevron-down" aria-label="图标 chevron-down" onclick="toast('chevron-down · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m6 9 6 6 6-6" /> </svg></button>
+        <button class="itile" title="chevron-left" aria-label="图标 chevron-left" onclick="toast('chevron-left · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m15 18-6-6 6-6" /> </svg></button>
+        <button class="itile" title="chevron-right" aria-label="图标 chevron-right" onclick="toast('chevron-right · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m9 18 6-6-6-6" /> </svg></button>
+        <button class="itile" title="chevron-up" aria-label="图标 chevron-up" onclick="toast('chevron-up · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m18 15-6-6-6 6" /> </svg></button>
+        <button class="itile" title="circle-alert" aria-label="图标 circle-alert" onclick="toast('circle-alert · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <line x1="12" x2="12" y1="8" y2="12" /> <line x1="12" x2="12.01" y1="16" y2="16" /> </svg></button>
+        <button class="itile" title="circle-check" aria-label="图标 circle-check" onclick="toast('circle-check · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <path d="m9 12 2 2 4-4" /> </svg></button>
+        <button class="itile" title="circle-help" aria-label="图标 circle-help" onclick="toast('circle-help · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /> <path d="M12 17h.01" /> </svg></button>
+        <button class="itile" title="circle-x" aria-label="图标 circle-x" onclick="toast('circle-x · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <path d="m15 9-6 6" /> <path d="m9 9 6 6" /> </svg></button>
+        <button class="itile" title="clipboard" aria-label="图标 clipboard" onclick="toast('clipboard · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /> </svg></button>
+        <button class="itile" title="clock" aria-label="图标 clock" onclick="toast('clock · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 6v6l4 2" /> <circle cx="12" cy="12" r="10" /> </svg></button>
+        <button class="itile" title="code" aria-label="图标 code" onclick="toast('code · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m16 18 6-6-6-6" /> <path d="m8 6-6 6 6 6" /> </svg></button>
+        <button class="itile" title="copy" aria-label="图标 copy" onclick="toast('copy · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /> </svg></button>
+        <button class="itile" title="cpu" aria-label="图标 cpu" onclick="toast('cpu · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 20v2" /> <path d="M12 2v2" /> <path d="M17 20v2" /> <path d="M17 2v2" /> <path d="M2 12h2" /> <path d="M2 17h2" /> <path d="M2 7h2" /> <path d="M20 12h2" /> <path d="M20 17h2" /> <path d="M20 7h2" /> <path d="M7 20v2" /> <path d="M7 2v2" /> <rect x="4" y="4" width="16" height="16" rx="2" /> <rect x="8" y="8" width="8" height="8" rx="1" /> </svg></button>
+        <button class="itile" title="database" aria-label="图标 database" onclick="toast('database · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5V19A9 3 0 0 0 21 19V5" /> <path d="M3 12A9 3 0 0 0 21 12" /> </svg></button>
+        <button class="itile" title="download" aria-label="图标 download" onclick="toast('download · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /> </svg></button>
+        <button class="itile" title="ellipsis-vertical" aria-label="图标 ellipsis-vertical" onclick="toast('ellipsis-vertical · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="1" /> <circle cx="12" cy="5" r="1" /> <circle cx="12" cy="19" r="1" /> </svg></button>
+        <button class="itile" title="ellipsis" aria-label="图标 ellipsis" onclick="toast('ellipsis · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /> </svg></button>
+        <button class="itile" title="external-link" aria-label="图标 external-link" onclick="toast('external-link · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M15 3h6v6" /> <path d="M10 14 21 3" /> <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /> </svg></button>
+        <button class="itile" title="eye-off" aria-label="图标 eye-off" onclick="toast('eye-off · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /> </svg></button>
+        <button class="itile" title="eye" aria-label="图标 eye" onclick="toast('eye · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /> </svg></button>
+        <button class="itile" title="file-text" aria-label="图标 file-text" onclick="toast('file-text · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /> </svg></button>
+        <button class="itile" title="filter" aria-label="图标 filter" onclick="toast('filter · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z" /> </svg></button>
+        <button class="itile" title="folder" aria-label="图标 folder" onclick="toast('folder · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /> </svg></button>
+        <button class="itile" title="git-branch" aria-label="图标 git-branch" onclick="toast('git-branch · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <line x1="6" x2="6" y1="3" y2="15" /> <circle cx="18" cy="6" r="3" /> <circle cx="6" cy="18" r="3" /> <path d="M18 9a9 9 0 0 1-9 9" /> </svg></button>
+        <button class="itile" title="github" aria-label="图标 github" onclick="toast('github · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /> <path d="M9 18c-4.51 2-5-2-7-2" /> </svg></button>
+        <button class="itile" title="globe" aria-label="图标 globe" onclick="toast('globe · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /> </svg></button>
+        <button class="itile" title="heart" aria-label="图标 heart" onclick="toast('heart · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /> </svg></button>
+        <button class="itile" title="house" aria-label="图标 house" onclick="toast('house · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /> </svg></button>
+        <button class="itile" title="image" aria-label="图标 image" onclick="toast('image · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /> </svg></button>
+        <button class="itile" title="info" aria-label="图标 info" onclick="toast('info · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <path d="M12 16v-4" /> <path d="M12 8h.01" /> </svg></button>
+        <button class="itile" title="key-round" aria-label="图标 key-round" onclick="toast('key-round · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /> </svg></button>
+        <button class="itile" title="languages" aria-label="图标 languages" onclick="toast('languages · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m5 8 6 6" /> <path d="m4 14 6-6 2-3" /> <path d="M2 5h12" /> <path d="M7 2h1" /> <path d="m22 22-5-10-5 10" /> <path d="M14 18h6" /> </svg></button>
+        <button class="itile" title="layers" aria-label="图标 layers" onclick="toast('layers · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /> </svg></button>
+        <button class="itile" title="layout-grid" aria-label="图标 layout-grid" onclick="toast('layout-grid · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="7" height="7" x="3" y="3" rx="1" /> <rect width="7" height="7" x="14" y="3" rx="1" /> <rect width="7" height="7" x="14" y="14" rx="1" /> <rect width="7" height="7" x="3" y="14" rx="1" /> </svg></button>
+        <button class="itile" title="link" aria-label="图标 link" onclick="toast('link · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /> <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /> </svg></button>
+        <button class="itile" title="list" aria-label="图标 list" onclick="toast('list · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" /> </svg></button>
+        <button class="itile" title="loader-circle" aria-label="图标 loader-circle" onclick="toast('loader-circle · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M21 12a9 9 0 1 1-6.219-8.56" /> </svg></button>
+        <button class="itile" title="lock" aria-label="图标 lock" onclick="toast('lock · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /> </svg></button>
+        <button class="itile" title="log-out" aria-label="图标 log-out" onclick="toast('log-out · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m16 17 5-5-5-5" /> <path d="M21 12H9" /> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /> </svg></button>
+        <button class="itile" title="mail" aria-label="图标 mail" onclick="toast('mail · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /> <rect x="2" y="4" width="20" height="16" rx="2" /> </svg></button>
+        <button class="itile" title="menu" aria-label="图标 menu" onclick="toast('menu · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M4 5h16" /> <path d="M4 12h16" /> <path d="M4 19h16" /> </svg></button>
+        <button class="itile" title="message-circle" aria-label="图标 message-circle" onclick="toast('message-circle · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /> </svg></button>
+        <button class="itile" title="minus" aria-label="图标 minus" onclick="toast('minus · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M5 12h14" /> </svg></button>
+        <button class="itile" title="monitor" aria-label="图标 monitor" onclick="toast('monitor · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect width="20" height="14" x="2" y="3" rx="2" /> <line x1="8" x2="16" y1="21" y2="21" /> <line x1="12" x2="12" y1="17" y2="21" /> </svg></button>
+        <button class="itile" title="moon" aria-label="图标 moon" onclick="toast('moon · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /> </svg></button>
+        <button class="itile" title="package" aria-label="图标 package" onclick="toast('package · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" /> </svg></button>
+        <button class="itile" title="paperclip" aria-label="图标 paperclip" onclick="toast('paperclip · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" /> </svg></button>
+        <button class="itile" title="pause" aria-label="图标 pause" onclick="toast('pause · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect x="14" y="3" width="5" height="18" rx="1" /> <rect x="5" y="3" width="5" height="18" rx="1" /> </svg></button>
+        <button class="itile" title="pencil" aria-label="图标 pencil" onclick="toast('pencil · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /> </svg></button>
+        <button class="itile" title="play" aria-label="图标 play" onclick="toast('play · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /> </svg></button>
+        <button class="itile" title="plus" aria-label="图标 plus" onclick="toast('plus · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M5 12h14" /> <path d="M12 5v14" /> </svg></button>
+        <button class="itile" title="refresh-cw" aria-label="图标 refresh-cw" onclick="toast('refresh-cw · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /> </svg></button>
+        <button class="itile" title="search" aria-label="图标 search" onclick="toast('search · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /> </svg></button>
+        <button class="itile" title="send" aria-label="图标 send" onclick="toast('send · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /> <path d="m21.854 2.147-10.94 10.939" /> </svg></button>
+        <button class="itile" title="settings" aria-label="图标 settings" onclick="toast('settings · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /> </svg></button>
+        <button class="itile" title="share-2" aria-label="图标 share-2" onclick="toast('share-2 · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="18" cy="5" r="3" /> <circle cx="6" cy="12" r="3" /> <circle cx="18" cy="19" r="3" /> <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" /> <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" /> </svg></button>
+        <button class="itile" title="shield-check" aria-label="图标 shield-check" onclick="toast('shield-check · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /> </svg></button>
+        <button class="itile" title="sliders-horizontal" aria-label="图标 sliders-horizontal" onclick="toast('sliders-horizontal · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /> </svg></button>
+        <button class="itile" title="smile" aria-label="图标 smile" onclick="toast('smile · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="10" /> <path d="M8 14s1.5 2 4 2 4-2 4-2" /> <line x1="9" x2="9.01" y1="9" y2="9" /> <line x1="15" x2="15.01" y1="9" y2="9" /> </svg></button>
+        <button class="itile" title="sparkles" aria-label="图标 sparkles" onclick="toast('sparkles · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /> </svg></button>
+        <button class="itile" title="star" aria-label="图标 star" onclick="toast('star · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" /> </svg></button>
+        <button class="itile" title="sun" aria-label="图标 sun" onclick="toast('sun · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" /> </svg></button>
+        <button class="itile" title="tag" aria-label="图标 tag" onclick="toast('tag · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" /> <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /> </svg></button>
+        <button class="itile" title="terminal" aria-label="图标 terminal" onclick="toast('terminal · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 19h8" /> <path d="m4 17 6-6-6-6" /> </svg></button>
+        <button class="itile" title="trash-2" aria-label="图标 trash-2" onclick="toast('trash-2 · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /> </svg></button>
+        <button class="itile" title="triangle-alert" aria-label="图标 triangle-alert" onclick="toast('triangle-alert · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /> </svg></button>
+        <button class="itile" title="upload" aria-label="图标 upload" onclick="toast('upload · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 3v12" /> <path d="m17 8-5-5-5 5" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> </svg></button>
+        <button class="itile" title="user-plus" aria-label="图标 user-plus" onclick="toast('user-plus · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /> <line x1="19" x2="19" y1="8" y2="14" /> <line x1="22" x2="16" y1="11" y2="11" /> </svg></button>
+        <button class="itile" title="user" aria-label="图标 user" onclick="toast('user · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /> </svg></button>
+        <button class="itile" title="users" aria-label="图标 users" onclick="toast('users · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /> </svg></button>
+        <button class="itile" title="x" aria-label="图标 x" onclick="toast('x · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M18 6 6 18" /> <path d="m6 6 12 12" /> </svg></button>
+        <button class="itile" title="zap" aria-label="图标 zap" onclick="toast('zap · SVG 已就绪，完整复制请进图标页')"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" /> </svg></button>
+        <a class="imore" href="assets/icons.html" target="_blank">可搜索 · 点击复制的图标页
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 05 页面 ================= -->
+  <section class="sec" id="pages">
+    <div class="wrap">
+      <div class="text-center rv"><span class="kicker">05 · PAGES</span></div>
+      <h2 class="sec-title rv">三套整页方案 + 四张模板</h2>
+      <p class="sec-desc rv">不是组件拼盘，是拿得出手的整页：从落地页到 AI 对话界面，每张都构建在 token 层上、自带暗色、可以整页抄。</p>
+
+      <div class="page-grid">
+        <a class="card lift page-card rv" href="assets/example-page.html" target="_blank">
+          <span class="pico" style="background:var(--color-ink);color:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V16c0-5 3-8 8-8h8"/><path d="m20 5-4 3 4 3"/><path d="M4 22h16"/></svg></span>
+          <h3>落地页 / 官网首页</h3>
+          <p>玻璃导航、Hero 大标题、复制安装胶囊、玻璃卡片三件套、榜单冠军深色卡、玻璃页脚——Claude / Linear 气质。</p>
+          <span class="go">打开 demo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <a class="card lift page-card rv" href="assets/plaza-demo.html" target="_blank">
+          <span class="pico" style="background:color-mix(in srgb,var(--color-primary) 12%,transparent);color:var(--color-primary)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg></span>
+          <h3>Skill 广场页</h3>
+          <p>卡片 ⇄ 列表双视图实时切换、排序 tab、搜索筛选、徽章体系——技能市场 / 插件商店的完整范式。</p>
+          <span class="go">打开 demo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <a class="card lift page-card rv" href="assets/chat-demo.html" target="_blank">
+          <span class="pico" style="background:color-mix(in srgb,var(--color-ios-purple) 12%,transparent);color:var(--color-ios-purple)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg></span>
+          <h3>大模型对话界面</h3>
+          <p>历史会话侧栏、流式输出、Markdown 排版、工具调用组、HITL 人机交互卡（选项 / 确认 / 输入）。</p>
+          <span class="go">打开 demo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <a class="card lift page-card rv" href="assets/login.html" target="_blank">
+          <span class="pill-new badge ok"><i></i>iOS 26</span>
+          <span class="pico" style="background:color-mix(in srgb,var(--color-ios-green) 12%,transparent);color:var(--color-ios-green)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18v3c0 .6.4 1 1 1h4v-3h3v-3h2l1.4-1.4a6.5 6.5 0 1 0-4-4Z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg></span>
+          <h3>登录 / 注册页</h3>
+          <p>iOS 26 拟态液态玻璃登录卡：SVG 位移贴图折射 + 铬环 + 流光，随鼠标微微视差。</p>
+          <span class="go">打开 demo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <a class="card lift page-card rv" href="assets/skill-detail.html" target="_blank">
+          <span class="pico" style="background:color-mix(in srgb,var(--color-ios-orange) 12%,transparent);color:var(--color-ios-orange)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12h11M21 12v4a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2 2h9a2 2 0 0 1 2 2v2Z"/></svg></span>
+          <h3>技能详情页</h3>
+          <p>版本历史、安装量趋势、README 排版、相关技能推荐——产品详情页的完整骨架。</p>
+          <span class="go">打开 demo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <a class="card lift page-card rv" href="assets/settings.html" target="_blank">
+          <span class="pico" style="background:color-mix(in srgb,var(--color-ios-gray) 15%,transparent);color:var(--color-ios-gray)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <h3>个人设置页</h3>
+          <p>iOS 设置 App 同款分组列表：图标色块、分组圆角卡、Switch 行、退出登录红字行。</p>
+          <span class="go">打开 demo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <a class="card lift page-card rv" href="assets/404.html" target="_blank">
+          <span class="pico" style="background:color-mix(in srgb,var(--color-ios-pink) 12%,transparent);color:var(--color-ios-pink)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><path d="M9 9h.01M15 9h.01"/></svg></span>
+          <h3>404 错误页</h3>
+          <p>大号错码 + 玻璃卡片 + 回家按钮，明暗双主题自动适配，暗色实拍见下图。</p>
+          <span class="go">打开 demo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
+        <div class="card rv" style="padding:10px;grid-column:span 2;display:flex;align-items:center;gap:14px;overflow:hidden">
+          <img src="assets/tpl-404-dark.png" alt="404 模板暗色实拍" width="1280" height="720" loading="lazy" style="width:200px;height:auto;border-radius:var(--radius-md);border:1px solid var(--color-ios-separator-soft);display:block">
+          <div style="padding-right:14px">
+            <span class="tag" style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;color:var(--text-faint)">SCREENSHOT</span>
+            <p style="margin:8px 0 0;font-size:13px;line-height:1.75;color:var(--text-muted)">404 模板暗色实拍。所有 demo 的暗色模式都由同一套 token 变量驱动 —— 没有一行单独写的暗色样式。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 06 安装 ================= -->
+  <section class="sec" id="install">
+    <div class="wrap">
+      <div class="text-center rv"><span class="kicker">06 · INSTALL</span></div>
+      <h2 class="sec-title rv">三种用法，总有一种适合你</h2>
+      <p class="sec-desc rv">给 AI 当技能、给项目当设计系统、或者直接抄 demo —— 零构建、零依赖安装，复制文件夹即完成。</p>
+
+      <div class="text-center rv">
+        <div class="seg" role="tablist">
+          <button class="on" data-tab="t1" role="tab">给 AI 编码助手</button>
+          <button data-tab="t2" role="tab">纯 CSS 项目</button>
+          <button data-tab="t3" role="tab">Tailwind 项目</button>
+        </div>
+      </div>
+
+      <div class="install-panel on" id="t1">
+        <div class="card code-card">
+          <div class="code-head"><span>装进 Agent 的技能目录（ZCode / Claude Code 等）</span>
+            <button class="copy-btn" data-copy="cp -r zero4-ui ~/.zcode/skills/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>复制</button></div>
+<pre><span class="c"># ZCode</span>
+cp -r zero4-ui ~/.zcode/skills/
+<span class="c"># Claude Code</span>
+cp -r zero4-ui ~/.claude/skills/
+<span class="c"># 之后重启会话，技能以「zero4-ui」注册，按触发词自动生效</span></pre>
+        </div>
+        <div class="prompt-quote">用 Zero4-UI 风格给我做一个产品落地页，要有玻璃拟态导航和卡片列表双视图。</div>
+      </div>
+
+      <div class="install-panel" id="t2">
+        <div class="card code-card">
+          <div class="code-head"><span>引一个 CSS 文件，全部变量可用</span>
+            <button class="copy-btn" data-copy='&lt;link rel="stylesheet" href="assets/tokens.css"&gt;'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>复制</button></div>
+<pre>&lt;<span class="k">link</span> rel=<span class="s">"stylesheet"</span> href=<span class="s">"assets/tokens.css"</span>&gt;
+
+<span class="c">/* 142 个变量 + 16 个 keyframes 全部就位，暗色跟随系统 */</span>
+<span class="c">/* 手动切换：document.documentElement.dataset.theme = 'dark' */</span></pre>
+        </div>
+      </div>
+
+      <div class="install-panel" id="t3">
+        <div class="card code-card">
+          <div class="code-head"><span>tailwind.config.js 引 preset</span>
+            <button class="copy-btn" data-copy="module.exports = { presets: [require('./assets/tailwind.preset.js')], content: ['./src/**/*'] };"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>复制</button></div>
+<pre>module.exports = {
+  <span class="k">presets</span>: [require(<span class="s">'./assets/tailwind.preset.js'</span>)],
+  content: [<span class="s">'./src/**/*'</span>],
+};
+<span class="c">// bg-primary / rounded-pill / shadow-glass / ease-spring …语义类名直接写</span>
+<span class="c">// ⚠ preset 颜色指向 var(--*)，需与 tokens.css 一起引入</span></pre>
+        </div>
+      </div>
+
+      <div class="card rv" style="max-width:780px;margin:20px auto 0;padding:22px 26px;display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+        <div style="flex:1;min-width:240px">
+          <span class="tag" style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;color:var(--text-faint)">CUSTOM THEME</span>
+          <p style="margin:8px 0 0;font-size:13.5px;line-height:1.75;color:var(--text-muted)">想改主色、换圆角、调字体？只改 <code style="font-family:var(--font-mono);font-size:12px;color:var(--color-primary)">design-tokens.json</code> 一处，浅色暗色一起变 —— 别手改生成物。</p>
+        </div>
+        <button class="copy-btn" style="height:34px;padding:0 16px;font-size:12.5px" data-copy="cd assets && node build-tokens.mjs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>node build-tokens.mjs</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 许可 -->
+  <div class="wrap">
+    <div class="lic rv">
+      <span class="lic-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>自制内容 · 版权归作者所有</span>
+      <span class="lic-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>图标 Lucide · ISC</span>
+      <span class="lic-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>控件尺寸遵循 Apple HIG 公开规格 · 与 Apple Inc. 无关联</span>
+    </div>
+  </div>
+</main>
+
+<!-- ================= 页脚 ================= -->
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="flex items-center gap-2.5 font-semibold tracking-tight" href="#top" style="text-decoration:none;color:inherit">
+          <span class="mark"></span>Zero4-UI
+        </a>
+        <p style="margin-top:12px;font-size:12.5px;line-height:1.8;color:var(--text-muted);max-width:280px">「Apple 官网 × Claude × Linear」气质的 iOS 风极简设计系统。本页由 Zero4-UI 自身实时渲染 —— 所见即所得。</p>
+      </div>
+      <div>
+        <h5>整页方案</h5>
+        <a href="assets/example-page.html" target="_blank">落地页</a>
+        <a href="assets/plaza-demo.html" target="_blank">Skill 广场</a>
+        <a href="assets/chat-demo.html" target="_blank">AI 对话界面</a>
+        <a href="assets/gallery.html" target="_blank">样式总览画廊</a>
+      </div>
+      <div>
+        <h5>组件 Demo</h5>
+        <a href="assets/form-feedback-demo.html" target="_blank">表单 / 弹层 / 反馈</a>
+        <a href="assets/components-extra.html" target="_blank">Modal / 骨架 / 进度</a>
+        <a href="assets/data-table.html" target="_blank">Table / Pagination</a>
+        <a href="assets/icons.html" target="_blank">图标库（82 个）</a>
+      </div>
+      <div>
+        <h5>模板与文档</h5>
+        <a href="assets/login.html" target="_blank">登录（液态玻璃）</a>
+        <a href="assets/settings.html" target="_blank">设置页</a>
+        <a href="assets/404.html" target="_blank">404 页</a>
+        <a href="README.md">README · 使用指南</a>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 Zero4-UI · 图标 Lucide（ISC）</span>
+      <span>本包不含任何第三方站点资产</span>
+    </div>
+  </div>
+</footer>
+
+<!-- ================= 浮层 ================= -->
+<div class="caption" id="caption" role="status" aria-live="polite"><i class="cap-dot"></i><span></span></div>
+<div class="toast-wrap" id="toastWrap"></div>
+
+<div class="mask" id="modalMask" onclick="maskClick(event,'modalMask')">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="确认删除">
+    <h3 style="font-size:17px;font-weight:600;letter-spacing:-.02em;margin:0">删除 3 个技能？</h3>
+    <p style="margin:10px 0 22px;font-size:13.5px;line-height:1.75;color:var(--text-muted)">删除后关联的定时任务与快捷指令将一并移除，此操作不可撤销。</p>
+    <div style="display:flex;justify-content:flex-end;gap:10px">
+      <button class="btn btn-ghost sm" onclick="closeMask('modalMask')">取消</button>
+      <button class="btn btn-danger sm" onclick="closeMask('modalMask');toast('已删除 3 个技能')">确认删除</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask sheet-mask" id="sheetMask" onclick="maskClick(event,'sheetMask')">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="分享">
+    <div class="grabber"></div>
+    <h3 style="font-size:16px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px">分享 Zero4-UI</h3>
+    <p style="margin:0 0 16px;font-size:12.5px;color:var(--text-muted)">底部抽屉 · 弹簧下滑出场 · 点击遮罩或按 Esc 关闭</p>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button class="btn btn-ghost" style="justify-content:flex-start" onclick="closeMask('sheetMask');toast('链接已复制')">复制安装命令 npx zero4-ui init</button>
+      <button class="btn btn-ghost" style="justify-content:flex-start" onclick="closeMask('sheetMask');toast('打包导出中…')">导出为零依赖 zip 包</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============ 主题 ============ */
+const themeBtn = document.getElementById('themeBtn'),
+      themeIcon = document.getElementById('themeIcon'),
+      themeLabel = document.getElementById('themeLabel');
+const SUN = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>';
+function paintTheme() {
+  const m = document.documentElement.dataset.theme
+    || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  themeIcon.innerHTML = m === 'dark' ? MOON : SUN;
+  themeLabel.textContent = m === 'dark' ? '暗色' : '亮色';
+}
+themeBtn.addEventListener('click', () => {
+  const cur = document.documentElement.dataset.theme
+    || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('zero4-theme', next);
+  paintTheme();
+});
+paintTheme();
+
+/* ============ Toast ============ */
+function toast(msg) {
+  const wrap = document.getElementById('toastWrap');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg><span></span>';
+  el.querySelector('span').textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 240); }, 2400);
+}
+
+/* ============ 字幕式导航提示 ============ */
+const CAPTION_TEXT = {
+  '#top':        '精致，看得见。本页，就是最好的证明。',
+  '#style':      '白，不简单。一点蓝，刚刚好。',
+  '#tokens':     '改一处，处处新。白天黑夜，自动好看。',
+  '#components': '好看，更好点。手感，一试便知。',
+  '#icons':      '小图标，大讲究。跟字变色，随取随用。',
+  '#pages':      '整页的美，拿来就用。上线，快人一步。',
+  '#install':    '复制，粘贴，就开始。连 AI，都能替你干活。'
+};
+const captionEl = document.getElementById('caption');
+let captionTimer = null;
+function showCaption(text) {
+  captionEl.querySelector('span').textContent = text;
+  captionEl.classList.remove('show');
+  void captionEl.offsetWidth;                        // 重启过渡
+  captionEl.classList.add('show');
+  clearTimeout(captionTimer);
+  captionTimer = setTimeout(() => captionEl.classList.remove('show'), 3200);
+}
+document.querySelectorAll('a[href^="#"]').forEach(a =>
+  a.addEventListener('click', () => {
+    const t = CAPTION_TEXT[a.getAttribute('href')];
+    if (t) showCaption(t);
+  }));
+
+/* ============ 复制 ============ */
+function doCopy(t) {
+  let notified = false;
+  const done = () => { if (!notified) { notified = true; toast('已复制：' + (t.length > 34 ? t.slice(0, 34) + '…' : t)); } };
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    } catch (e) { /* 某些环境两者都不可用，仍给出反馈 */ }
+    done();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    let settled = false;
+    navigator.clipboard.writeText(t)
+      .then(() => { settled = true; done(); })
+      .catch(() => { settled = true; fallback(); });
+    setTimeout(() => { if (!settled) fallback(); }, 600);   // 权限挂起时兜底
+  } else fallback();
+}
+document.querySelectorAll('.copy-btn,.copy-btn-big').forEach(b =>
+  b.addEventListener('click', () => doCopy(b.dataset.copy)));
+
+/* ============ 安装方式选项卡 ============ */
+document.querySelectorAll('.seg button').forEach(b =>
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.install-panel').forEach(p => p.classList.toggle('on', p.id === b.dataset.tab));
+  }));
+
+/* ============ 开关 / 半选 ============ */
+document.querySelectorAll('.switch').forEach(s =>
+  s.addEventListener('click', () => s.setAttribute('aria-checked', s.getAttribute('aria-checked') !== 'true')));
+const cb1 = document.getElementById('cb1');
+cb1.addEventListener('click', () => { if (cb1.readOnly) cb1.checked = cb1.readOnly = false; });
+cb1.readOnly = true; cb1.indeterminate = true;   // 初始半选，点击可循环 全选→全不选
+
+/* ============ 模态 / 抽屉 ============ */
+function openMask(id) { document.getElementById(id).classList.add('open'); }
+function closeMask(id) { document.getElementById(id).classList.remove('open'); }
+function maskClick(e, id) { if (e.target.id === id) closeMask(id); }
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.querySelectorAll('.mask.open').forEach(m => m.classList.remove('open'));
+});
+
+/* ============ 进度 ============ */
+function runProgress() {
+  const lp = document.getElementById('lpDemo'), ring = document.getElementById('ringDemo'),
+        num = document.getElementById('ringNum');
+  lp.classList.remove('done'); ring.classList.remove('done');
+  lp.querySelector('b').style.width = '0%';
+  ring.querySelector('.bar').style.strokeDashoffset = '106.8';
+  num.textContent = '0%';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const p = 72;
+    lp.querySelector('b').style.width = p + '%';
+    ring.querySelector('.bar').style.strokeDashoffset = 106.8 * (1 - p / 100);
+    const t0 = performance.now();
+    (function tick(t) {
+      const k = Math.min(1, (t - t0) / 900);
+      num.textContent = Math.round(p * k) + '%';
+      if (k < 1) requestAnimationFrame(tick);
+      else { lp.classList.add('done'); ring.classList.add('done'); }
+    })(t0);
+  }));
+}
+
+/* ============ 表头排序（视觉三态） ============ */
+function toggleSort(th) {
+  const ind = th.querySelector('.sort-ind');
+  ind.textContent = ind.textContent === '↓' ? '↑' : ind.textContent === '↑' ? '' : '↓';
+  if (!ind.textContent) ind.textContent = '↓';
+}
+
+/* ============ 逐字入场 ============ */
+function splitChars(el) {
+  [...el.childNodes].forEach(n => {
+    if (n.nodeType === 3) {
+      const frag = document.createDocumentFragment();
+      [...n.textContent].forEach(c => {
+        const s = document.createElement('span');
+        s.className = 'ch'; s.textContent = c; frag.appendChild(s);
+      });
+      n.replaceWith(frag);
+    }
+  });
+}
+const heroTitle = document.getElementById('heroTitle');
+splitChars(heroTitle);
+heroTitle.querySelectorAll('.ch').forEach((s, i) => s.style.animationDelay = (0.05 + i * 0.032) + 's');
+
+const typeline = document.getElementById('typeline');
+splitChars(typeline);
+function playType() {
+  typeline.classList.remove('play');
+  void typeline.offsetWidth;
+  typeline.querySelectorAll('.ch').forEach((s, i) => s.style.animationDelay = (i * 0.045) + 's');
+  typeline.classList.add('play');
+}
+
+/* ============ 统计数字滚动 ============ */
+const cnt = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  cnt.unobserve(e.target);
+  const el = e.target, end = +el.dataset.count, t0 = performance.now();
+  (function tick(t) {
+    const k = Math.min(1, (t - t0) / 1100), ease = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(end * ease);
+    if (k < 1) requestAnimationFrame(tick);
+  })(t0);
+}), { threshold: .6 });
+document.querySelectorAll('[data-count]').forEach(el => cnt.observe(el));
+
+/* ============ 滚动入场 / 进度自启 ============ */
+const rvo = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { e.target.classList.add('in'); rvo.unobserve(e.target); }
+}), { threshold: .15 });
+document.querySelectorAll('.rv').forEach(el => rvo.observe(el));
+
+const pgo = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { runProgress(); pgo.unobserve(e.target); }
+}), { threshold: .5 });
+pgo.observe(document.getElementById('lpDemo'));
+
+setTimeout(playType, 400);
+</script>
+</body>
+</html>

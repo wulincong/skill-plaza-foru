@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zero4-UI 组件盒 · Token 层总览（含暗色模式）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  /* 内联镜像 tailwind.preset.js 的 theme.extend（生成物同步；真实项目直接 require preset）
+     颜色/阴影 = var() 引用 → 暗色（跟随系统或 data-theme）对所有类名自动生效 */
+  tailwind.config = {
+    darkMode: ['selector', '[data-theme="dark"]'],
+    theme: {
+      extend: {
+        colors: {"primary":{"DEFAULT":"var(--color-primary)","hover":"var(--color-primary-hover)","foreground":"var(--color-primary-foreground)","soft":"var(--color-primary-soft)","tint":"var(--color-primary-tint)"},"ios":{"blue":"var(--color-ios-blue)","green":"var(--color-ios-green)","red":"var(--color-ios-red)","orange":"var(--color-ios-orange)","purple":"var(--color-ios-purple)","pink":"var(--color-ios-pink)","gray":"var(--color-ios-gray)","light-gray":"var(--color-ios-light-gray)","separator":"var(--color-ios-separator)","separator-soft":"var(--color-ios-separator-soft)"},"ink":{"DEFAULT":"var(--color-ink)","hover":"var(--color-ink-hover)","disabled":"var(--color-ink-disabled)","dark-card":"var(--color-ink-dark-card)"},"surface":{"sidebar":"var(--color-surface-sidebar)","card":"var(--color-surface-card)","popover":"var(--color-surface-popover)","secondary":"var(--color-surface-secondary)","muted":"var(--color-surface-muted)","input":"var(--color-surface-input)","input-border":"var(--color-surface-input-border)","icon-border":"var(--color-surface-icon-border)","switch-off":"var(--color-surface-switch-off)","switch-off-disabled":"var(--color-surface-switch-off-disabled)","fill":"var(--color-surface-fill)"},"chart":{"1":"var(--color-chart-1)","2":"var(--color-chart-2)","3":"var(--color-chart-3)","4":"var(--color-chart-4)","5":"var(--color-chart-5)"},"fg":{"strong":"var(--text-strong)","body":"var(--text-body)","secondary":"var(--text-secondary)","muted":"var(--text-muted)","faint":"var(--text-faint)","placeholder":"var(--text-placeholder)"}},
+        fontFamily: {
+          body: "\"Plus Jakarta Sans\",-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"PingFang SC\",sans-serif",
+          heading: "\"Outfit\",-apple-system,BlinkMacSystemFont,\"SF Pro Display\",\"PingFang SC\",sans-serif",
+          mono: "\"JetBrains Mono\",\"SF Mono\",ui-monospace,monospace",
+        },
+        fontSize: {"display-xl":["56px",{"lineHeight":"64px","letterSpacing":"-0.035em","fontWeight":"500"}],"display-lg":["44px",{"lineHeight":"1.15","letterSpacing":"-0.035em","fontWeight":"500"}],"display":["40px",{"lineHeight":"1.3","letterSpacing":"-0.028em","fontWeight":"500"}],"title":["22px",{"lineHeight":"1.4","letterSpacing":"-0.02em","fontWeight":"600"}],"heading":["17px",{"lineHeight":"1.4","letterSpacing":"-0.02em","fontWeight":"600"}],"body-lg":["16px",{"lineHeight":"25.6px","letterSpacing":"0","fontWeight":"400"}],"body":["15px",{"lineHeight":"22px","letterSpacing":"0","fontWeight":"400"}],"caption":["12px",{"lineHeight":"1.5","letterSpacing":"0","fontWeight":"400"}],"micro":["11px",{"lineHeight":"1.45","letterSpacing":"0","fontWeight":"400"}]},
+        borderRadius: {"pill":"980px","glow":"24px","xl":"20px","lg":"16px","md":"12px","sm":"10px","field":"11px","chip":"8px","xs":"5px"},
+        boxShadow: {"card":"var(--shadow-card)","soft":"var(--shadow-soft)","menu":"var(--shadow-menu)","glass":"var(--shadow-glass)","glass-hover":"var(--shadow-glass-hover)","glass-pill":"var(--shadow-glass-pill)","glass-strong":"var(--shadow-glass-strong)","primary-glow":"var(--shadow-primary-glow)","primary-glow-hover":"var(--shadow-primary-glow-hover)","ink":"var(--shadow-ink)"},
+        transitionTimingFunction: { standard: "cubic-bezier(.25,1,.5,1)", spring: "cubic-bezier(.34,1.56,.64,1)", sheet: "cubic-bezier(.32,.72,.25,1)" },
+        maxWidth: { container: "1280px", reading: "760px" },
+        screens: { nav: "1100px", wide: "1280px" },
+        keyframes: {"fadeUp":"0% {opacity:0; transform:translateY(24px)} to {opacity:1; transform:translateY(0)}","scaleIn":"0% {opacity:0; transform:scale(.94)} to {opacity:1; transform:scale(1)}","bubbleRise":"0% {opacity:0; transform:translateY(10px)} to {opacity:1; transform:translateY(0)}","floatOrb":"0%,100% {transform:translate(0) scale(1)} 33% {transform:translate(20px,-15px) scale(1.04)} 66% {transform:translate(-10px,10px) scale(.97)}","gentlePulse":"0%,100% {opacity:1; transform:scale(1)} 50% {opacity:.75; transform:scale(.98)}","rainbowBorder":"0% {background-position:0%} to {background-position:200%}","shimmer":"0% {background-position:-200%} to {background-position:200%}","caretBlink":"0%,70%,to {opacity:1} 20%,50% {opacity:0}","charIn":"0% {opacity:0; filter:blur(4px); transform:translateY(3px)} 100% {opacity:1; filter:blur(0); transform:none}"},
+        animation: {"fade-up":"fadeUp .8s cubic-bezier(.25,1,.5,1) both","scale-in":"scaleIn .3s cubic-bezier(.34,1.56,.64,1) both","caret-blink":"caretBlink 1.25s ease-out infinite","char-in":"charIn .38s cubic-bezier(.25,1,.5,1) both","float-orb":"floatOrb 8s ease-in-out infinite","gentle-pulse":"gentlePulse 2.4s ease-in-out infinite","shimmer":"shimmer 1.8s infinite","rainbow-border":"rainbowBorder 3s linear infinite"},
+      },
+    },
+  };
+</script>
+<!-- ★ 唯一样式来源：token 层（本页自定义 CSS 只允许 var(--*) 引用，随主题自动翻转） -->
+<link rel="stylesheet" href="tokens.css">
+<script>
+  // 主题尽早应用，避免闪烁（自动 / 浅色 / 深色）
+  (() => {
+    const t = localStorage.getItem('zero4-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+  /* 页面自定义：全部通过 var() 取值——切主题时 0 行 JS 改样式 */
+  body { font-family: var(--font-body); color: var(--color-foreground); background: var(--color-background);
+         transition: background-color .35s ease, color .35s ease; }
+  .nav-glass { backdrop-filter: var(--glass-blur-nav); -webkit-backdrop-filter: var(--glass-blur-nav);
+    background: var(--glass-nav-bg); border-bottom: .5px solid var(--glass-nav-border);
+    box-shadow: inset 0 .5px var(--glass-nav-highlight); }
+  .demo-glass-card { background: var(--glass-bg); border: 1px solid var(--glass-border);
+    -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-glass); }
+  .demo-glass-strong { background: var(--glass-bg-strong); border: 1px solid var(--glass-border-strong);
+    -webkit-backdrop-filter: var(--glass-blur-strong); backdrop-filter: var(--glass-blur-strong);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-glass-strong); }
+  .demo-glass-pill { background: var(--glass-bg-pill); border: 1px solid var(--glass-border-pill);
+    -webkit-backdrop-filter: var(--glass-blur-pill); backdrop-filter: var(--glass-blur-pill);
+    border-radius: var(--radius-pill); box-shadow: var(--shadow-glass-pill); }
+  .spec { font-family: var(--font-mono); font-size: var(--text-micro); line-height: 1.45;
+    color: var(--text-faint); background: var(--color-surface-fill);
+    border-radius: var(--radius-xs); padding: 2px 7px; display: inline-flex; }
+  .sec-title { font-family: var(--font-heading); font-size: var(--text-title); line-height: 1.4;
+    letter-spacing: var(--text-title-ls); font-weight: 600; }
+  .sec-desc { font-size: var(--text-body); line-height: 1.7; color: var(--text-muted); }
+  .demo-card-surface { background: var(--color-surface-popover); }
+  input::placeholder { color: var(--text-placeholder); }
+  /* 主题切换器：分段控件语言（4% 底 + 浮起白色活动块） */
+  .theme-seg { display: flex; gap: 3px; border-radius: var(--radius-sm); padding: 3px;
+    background: var(--color-surface-fill); }
+  .theme-seg button { height: 26px; border: none; border-radius: 7px; padding: 0 13px;
+    font-family: var(--font-body); font-size: 12px; font-weight: 500; color: var(--text-secondary);
+    background: transparent; cursor: pointer; transition: color .2s, background-color .2s, box-shadow .2s; }
+  .theme-seg button:hover { color: var(--text-body); }
+  .theme-seg button.on { background: var(--color-surface-popover); color: var(--text-body);
+    box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-ios-separator); }
+  /* 组件抽样（token-only 重建） */
+  .demo-switch { position: relative; width: 44px; height: 26px; border: none; border-radius: var(--radius-pill);
+    background: var(--color-surface-switch-off); cursor: pointer; padding: 0;
+    transition: background-color var(--duration-base) var(--ease-standard); }
+  .demo-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px;
+    border-radius: var(--radius-pill); background: #fff;
+    box-shadow: 0 3px 6px rgba(0,0,0,.18), 0 0 1px rgba(0,0,0,.12);
+    transition: transform var(--duration-slow) var(--ease-spring); }
+  .demo-switch[aria-checked="true"] { background: var(--color-ios-green); }
+  .demo-switch[aria-checked="true"]::after { transform: translateX(18px); }
+  .orb { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .45; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<header class="nav-glass fixed left-0 right-0 top-0 z-50">
+  <div class="mx-auto flex min-h-[60px] max-w-container items-center justify-between gap-4 px-4">
+    <a class="flex items-center gap-2 font-semibold tracking-tight">
+      <span class="inline-block h-7 w-7 rounded-chip" style="background:var(--gradient-blue)"></span>Zero4-UI 组件盒
+    </a>
+    <div class="flex items-center gap-4">
+      <span class="hidden text-[13px] md:inline" style="color:var(--text-faint)">Token 层 · 含暗色模式</span>
+      <div class="theme-seg" role="group" aria-label="主题">
+        <button data-set-theme="auto" class="on">自动</button>
+        <button data-set-theme="light">浅色</button>
+        <button data-set-theme="dark">深色</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="mx-auto max-w-container px-4 pb-24 pt-[110px]" style="margin-left:max(48px,50% - 640px);margin-right:max(48px,50% - 640px)">
+
+  <!-- Hero -->
+  <h1 class="animate-fade-up font-heading text-display-xl">设计 <span style="background:var(--gradient-blue);-webkit-background-clip:text;background-clip:text;color:transparent">Token</span> 总览</h1>
+  <p class="mt-3 max-w-[560px] animate-fade-up text-body-lg" style="color:var(--text-muted)">
+    一份 <span class="spec">design-tokens.json</span> 生成 <span class="spec">tokens.css</span> 与
+    <span class="spec">tailwind.preset.js</span>，并内置暗色（Apple HIG 官方变体）。右上角切换主题——
+    本页零行换肤 JS，全部由变量翻转完成。
+  </p>
+
+  <!-- ============ 颜色 ============ -->
+  <section class="mt-14">
+    <h2 class="sec-title">颜色 Color</h2>
+    <p class="sec-desc mt-1.5">iOS 系统色（暗色为 Apple 官方变体：蓝 #0a84ff、绿 #30d158…）+ 墨色按钮系 + 表面层。</p>
+    <div class="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6" id="swatches"></div>
+    <div class="mt-5 flex flex-wrap items-center gap-x-8 gap-y-3 rounded-card p-4" style="background:var(--color-surface-card)">
+      <span class="spec">文字层级 --text-*</span>
+      <span class="text-[15px]" style="color:var(--text-strong)">strong 强</span>
+      <span class="text-[15px]" style="color:var(--text-body)">body 正文</span>
+      <span class="text-[15px]" style="color:var(--text-secondary)">secondary 次级</span>
+      <span class="text-[15px]" style="color:var(--text-muted)">muted 弱化</span>
+      <span class="text-[15px]" style="color:var(--text-faint)">faint 辅助</span>
+      <span class="text-[15px]" style="color:var(--text-placeholder)">placeholder 占位</span>
+    </div>
+  </section>
+
+  <!-- ============ 玻璃拟态 ============ -->
+  <section class="mt-14">
+    <h2 class="sec-title">玻璃拟态 Glass</h2>
+    <p class="sec-desc mt-1.5">blur 12–32px + saturate 160–200% + 半透明底 + inset 高光。暗色下底变深、高光变微光。</p>
+    <div class="relative mt-5 h-[260px] overflow-hidden rounded-card" style="background:var(--color-ios-light-gray)">
+      <div class="orb animate-float-orb" style="width:220px;height:220px;left:8%;top:-40px;background:var(--color-ios-blue)"></div>
+      <div class="orb animate-float-orb" style="width:180px;height:180px;right:12%;bottom:-30px;background:var(--color-ios-purple);animation-delay:-3s"></div>
+      <div class="orb animate-float-orb" style="width:150px;height:150px;left:45%;top:60px;background:var(--color-chart-3);animation-delay:-6s"></div>
+      <div class="absolute inset-0 flex flex-wrap items-center justify-center gap-5 p-8">
+        <div class="demo-glass-card w-[190px] p-4">
+          <div class="spec">--glass-bg · blur(24)</div>
+          <div class="mt-2 text-[15px] font-medium">glass 卡片</div>
+        </div>
+        <div class="demo-glass-strong w-[190px] p-4">
+          <div class="spec">--glass-bg-strong</div>
+          <div class="mt-2 text-[15px] font-medium">strong 玻璃</div>
+        </div>
+        <div class="demo-glass-pill px-5 py-3">
+          <div class="spec">--glass-blur-pill</div>
+        </div>
+        <div class="w-full" style="backdrop-filter:var(--glass-blur-nav);background:var(--glass-nav-bg);border-radius:var(--radius-md);border:.5px solid var(--glass-nav-border);box-shadow:inset 0 .5px var(--glass-nav-highlight);padding:10px 14px">
+          <span class="spec">--glass-blur-nav · 导航条</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 字体排印 ============ -->
+  <section class="mt-14">
+    <h2 class="sec-title">字体排印 Typography</h2>
+    <p class="sec-desc mt-1.5">Outfit 展示字 + Plus Jakarta Sans 正文 + JetBrains Mono 代码。大标题负字距是「精致感」的最大来源。</p>
+    <div class="mt-5 space-y-5">
+      <div><span class="spec">display-xl 56/64 -0.035em</span><div class="font-heading text-display-xl">技能广场 Skill Plaza</div></div>
+      <div><span class="spec">display 40/1.3 -0.028em</span><div class="font-heading text-display">为开发者而生的技能生态</div></div>
+      <div><span class="spec">title 22 · heading 17</span><div class="font-heading text-title">区块标题</div><div class="font-heading text-heading">卡片标题 heading</div></div>
+      <div><span class="spec">body-lg 16/25.6 · body 15/22 · caption 12</span>
+        <div class="text-body-lg">正文大号：16px 行高 25.6px。</div>
+        <div class="text-body" style="color:var(--text-muted)">正文：15px 行高 22px，副标题用 muted 层。</div>
+        <div class="text-caption" style="color:var(--text-faint)">辅助小字 caption：12px。</div></div>
+      <div><span class="spec">mono · inline code 用 --color-ios-purple</span>
+        <span class="font-mono text-[13px]" style="color:var(--color-ios-purple);background:color-mix(in srgb, var(--color-ios-purple) 8%, transparent);border-radius:var(--radius-xs);padding:.15em .4em">npm install @zero4-ui/cli</span></div>
+    </div>
+  </section>
+
+  <!-- ============ 圆角与阴影 ============ -->
+  <section class="mt-14 grid gap-8 md:grid-cols-2">
+    <div>
+      <h2 class="sec-title">圆角 Radius</h2>
+      <p class="sec-desc mt-1.5">双层体系：小件胶囊 980px，容器 12–24px。</p>
+      <div class="mt-5 flex flex-wrap items-end gap-4">
+        <div class="flex h-16 w-16 items-end justify-center rounded-md border" style="border-color:var(--color-ios-separator)"><span class="spec">md 12</span></div>
+        <div class="flex h-20 w-24 items-end justify-center rounded-card border" style="border-color:var(--color-ios-separator)"><span class="spec">lg 16</span></div>
+        <div class="flex h-24 w-28 items-end justify-center rounded-xl border" style="border-color:var(--color-ios-separator)"><span class="spec">xl 20</span></div>
+        <div class="flex h-28 w-32 items-end justify-center rounded-glow border" style="border-color:var(--color-ios-separator)"><span class="spec">glow 24</span></div>
+        <div class="flex h-10 items-center rounded-pill bg-ink px-6 text-[13px] font-medium" style="color:var(--color-background)">pill 980</div>
+      </div>
+    </div>
+    <div>
+      <h2 class="sec-title">阴影 Shadow</h2>
+      <p class="sec-desc mt-1.5">浅色不超 8% 透明度多层叠加；暗色自动加深为 40–60% 黑。</p>
+      <div class="mt-5 grid grid-cols-2 gap-4">
+        <div class="flex h-16 items-center justify-center rounded-card demo-card-surface shadow-card"><span class="spec">shadow-card</span></div>
+        <div class="flex h-16 items-center justify-center rounded-card demo-card-surface shadow-menu"><span class="spec">shadow-menu</span></div>
+        <div class="flex h-16 items-center justify-center rounded-card demo-card-surface shadow-soft"><span class="spec">shadow-soft</span></div>
+        <div class="flex h-16 items-center justify-center rounded-card bg-primary text-[13px] font-semibold shadow-primary-glow" style="color:var(--color-primary-foreground)"><span class="spec" style="color:var(--color-primary-foreground);background:color-mix(in srgb, var(--color-primary-foreground) 18%, transparent)">primary-glow</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 动效 ============ -->
+  <section class="mt-14">
+    <h2 class="sec-title">动效 Motion</h2>
+    <p class="sec-desc mt-1.5">三条缓动曲线 + 常用关键帧。悬停下面两张卡，对比标准曲线与弹簧过冲的手感差异。</p>
+    <div class="mt-5 grid gap-4 md:grid-cols-2">
+      <div class="flex h-24 cursor-pointer items-center justify-center rounded-card border transition-transform duration-300 ease-standard hover:-translate-y-2 demo-card-surface" style="border-color:var(--color-ios-separator)">
+        <div class="text-center"><div class="text-[15px] font-medium">ease-standard 悬停</div><div class="spec mt-1">cubic-bezier(.25,1,.5,1)</div></div>
+      </div>
+      <div class="flex h-24 cursor-pointer items-center justify-center rounded-card border transition-transform duration-300 ease-spring hover:-translate-y-2 demo-card-surface" style="border-color:var(--color-ios-separator)">
+        <div class="text-center"><div class="text-[15px] font-medium">ease-spring 悬停</div><div class="spec mt-1">cubic-bezier(.34,1.56,.64,1)</div></div>
+      </div>
+    </div>
+    <div class="mt-6 flex flex-wrap items-center gap-6">
+      <div class="flex items-center gap-2"><span class="inline-block h-[15px] w-[7px] animate-caret-blink rounded-[1px] bg-ink"></span><span class="spec">caret-blink 1.25s</span></div>
+      <div class="flex items-center gap-2"><span class="h-2 w-2 animate-gentle-pulse rounded-full bg-ios-green"></span><span class="spec">gentle-pulse</span></div>
+      <div class="h-3 w-36 animate-shimmer rounded-pill" style="background:linear-gradient(90deg,color-mix(in srgb, var(--color-foreground) 4%, transparent),color-mix(in srgb, var(--color-foreground) 9%, transparent),color-mix(in srgb, var(--color-foreground) 4%, transparent)) 0 0/200% 100%"></div>
+      <button class="animate-rainbow-border rounded-xl border-none p-[1.5px]" style="background:var(--gradient-rainbow) 0 0/200% 100%">
+        <span class="flex h-9 items-center rounded-[10.5px] px-5 text-[14px] font-semibold" style="background:var(--color-background);color:var(--text-body)">rainbow-border 3s</span>
+      </button>
+      <div class="flex items-center gap-2">
+        <span id="charline" class="text-[15px]"></span>
+        <button id="replay" class="spec cursor-pointer border-none" style="background:var(--color-surface-fill)">↻ 重播 char-in</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 组件抽样（token-only 重建） ============ -->
+  <section class="mt-14">
+    <h2 class="sec-title">组件抽样 Sampler</h2>
+    <p class="sec-desc mt-1.5">只靠 token 层重建的常用件——注意主按钮在暗色下自动反转为白底黑字（Apple 的黑白反转语言）。</p>
+    <div class="mt-5 flex flex-wrap items-center gap-6 rounded-card border p-6 demo-card-surface" style="border-color:var(--color-ios-separator)">
+      <button class="h-10 rounded-pill bg-ink px-6 text-[14px] font-medium transition-colors" style="color:var(--color-background)" onmouseover="this.style.background='var(--color-ink-hover)'" onmouseout="this.style.background='var(--color-ink)'">主按钮</button>
+      <button class="h-10 rounded-pill bg-primary px-6 text-[14px] font-semibold shadow-primary-glow transition-all ease-spring hover:scale-[1.03] hover:bg-primary-hover" style="color:var(--color-primary-foreground)">发布 Skill</button>
+      <button class="h-10 rounded-pill border bg-transparent px-6 text-[14px] font-medium" style="border-color:var(--color-surface-input-border);color:var(--text-body)">次按钮</button>
+      <div class="flex items-center gap-3">
+        <button class="demo-switch" role="switch" aria-checked="true" aria-label="示例开关"></button>
+        <span class="text-[14px]" style="color:var(--text-secondary)">开关</span>
+      </div>
+      <span class="rounded-pill px-3 py-1 text-[12px] font-medium" style="background:var(--color-primary-soft);color:var(--color-primary)">NEW</span>
+      <span class="rounded-pill px-3 py-1 text-[12px] font-medium" style="background:color-mix(in srgb, var(--color-ios-green) 12%, transparent);color:var(--color-ios-green)">已发布</span>
+      <input class="h-10 w-[220px] rounded-field border bg-transparent px-3.5 text-[14px] outline-none transition-shadow focus:shadow-primary-glow" placeholder="搜索技能…" style="border-color:var(--color-surface-input-border);color:var(--text-body)">
+    </div>
+  </section>
+
+  <!-- ============ 用法 ============ -->
+  <section class="mt-14">
+    <h2 class="sec-title">接入方式</h2>
+    <div class="mt-5 grid gap-4 md:grid-cols-2">
+      <div class="rounded-card border p-5 demo-card-surface" style="border-color:var(--color-ios-separator)">
+        <div class="font-heading text-heading">纯 CSS / 任意框架</div>
+        <pre class="font-mono mt-3 overflow-x-auto rounded-md p-3 text-[12.5px]" style="background:var(--color-surface-fill)">&lt;link rel="stylesheet" href="tokens.css"&gt;
+
+.button {
+  background: var(--color-primary);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-primary-glow);
+  transition: transform var(--duration-base) var(--ease-spring);
+}
+/* 暗色：默认跟随系统；
+   手动 = &lt;html data-theme="dark"&gt; */</pre>
+      </div>
+      <div class="rounded-card border p-5 demo-card-surface" style="border-color:var(--color-ios-separator)">
+        <div class="font-heading text-heading">Tailwind 项目</div>
+        <pre class="font-mono mt-3 overflow-x-auto rounded-md p-3 text-[12.5px]" style="background:var(--color-surface-fill)">module.exports = {
+  presets: [require('./tailwind.preset.js')],
+  content: ['./src/**/*.{js,tsx}'],
+};
+
+// → bg-primary rounded-card shadow-glass
+//   font-heading text-display-xl ease-spring
+//   animate-caret-blink …
+// 颜色/阴影 = var()，暗色自动生效</pre>
+      </div>
+    </div>
+    <p class="mt-4 text-caption" style="color:var(--text-faint)">改 token 只改 <span class="spec">design-tokens.json</span>（含 <span class="spec">dark</span> 覆盖段），然后 <span class="spec">node build-tokens.mjs</span> 重新生成，两份产物永远同步。</p>
+  </section>
+</main>
+
+<script>
+// ---------- 主题切换（自动 / 浅色 / 深色，localStorage 记忆） ----------
+const themeBtns = document.querySelectorAll('.theme-seg button');
+function applyThemeUI(mode) {
+  themeBtns.forEach(b => b.classList.toggle('on', b.dataset.setTheme === mode));
+}
+themeBtns.forEach(b => b.addEventListener('click', () => {
+  const mode = b.dataset.setTheme;
+  if (mode === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = mode;
+  localStorage.setItem('zero4-theme', mode);
+  applyThemeUI(mode);
+  renderSwatches();   // 色值标签随主题刷新
+}));
+applyThemeUI(localStorage.getItem('zero4-theme') || 'auto');
+
+// ---------- 色板：值从 token 层实时读取（切主题后重渲） ----------
+const SWATCHES = [
+  ['primary', '--color-primary'], ['primary-hover', '--color-primary-hover'],
+  ['ios-blue', '--color-ios-blue'], ['ios-green', '--color-ios-green'], ['ios-red', '--color-ios-red'],
+  ['ios-orange', '--color-ios-orange'], ['ios-purple', '--color-ios-purple'], ['ios-pink', '--color-ios-pink'],
+  ['ios-gray', '--color-ios-gray'], ['ios-separator', '--color-ios-separator'],
+  ['ink', '--color-ink'], ['ink-hover', '--color-ink-hover'], ['ink-dark-card', '--color-ink-dark-card'],
+  ['surface-sidebar', '--color-surface-sidebar'], ['surface-input-border', '--color-surface-input-border'],
+  ['surface-switch-off', '--color-surface-switch-off'],
+  ['chart-1', '--color-chart-1'], ['chart-2', '--color-chart-2'], ['chart-3', '--color-chart-3'],
+  ['chart-4', '--color-chart-4'], ['chart-5', '--color-chart-5'],
+];
+const wrap = document.getElementById('swatches');
+function renderSwatches() {
+  const cs = getComputedStyle(document.documentElement);
+  wrap.innerHTML = '';
+  for (const [name, v] of SWATCHES) {
+    const val = cs.getPropertyValue(v).trim();
+    const d = document.createElement('div');
+    d.className = 'animate-scale-in';
+    d.innerHTML =
+      '<div class="h-14 rounded-chip border" style="background:var(' + v + ');border-color:var(--color-ios-separator-soft)"></div>' +
+      '<div class="mt-1.5 font-mono text-[10.5px]" style="color:var(--text-secondary)">' + name + '</div>' +
+      '<div class="font-mono text-[10px]" style="color:var(--text-placeholder)">' + val + '</div>';
+    d.title = 'var(' + v + ')';
+    wrap.appendChild(d);
+  }
+}
+renderSwatches();
+
+// ---------- 开关 / char-in ----------
+document.querySelectorAll('.demo-switch').forEach(sw =>
+  sw.addEventListener('click', () => sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') !== 'true')));
+function playChars() {
+  const line = document.getElementById('charline');
+  const text = '逐字淡入 char-in · .38s';
+  line.innerHTML = '';
+  [...text].forEach((ch, i) => {
+    const s = document.createElement('span');
+    s.className = 'char-in';
+    s.style.animationDelay = (i * 60) + 'ms';
+    s.textContent = ch === ' ' ? '\u00A0' : ch;
+    line.appendChild(s);
+  });
+}
+const style = document.createElement('style');
+style.textContent = '.char-in{display:inline-block;white-space:pre-wrap;animation:charIn .38s var(--ease-standard) both}';
+document.head.appendChild(style);
+playChars();
+document.getElementById('replay').addEventListener('click', playChars);
+</script>
+</body>
+</html>

@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zero4-UI 助手 · 对话界面 Demo（流式 + 工具调用 + HITL）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    --foreground:#1c1c1e; --primary:#007aff;
+    --font-mono:"JetBrains Mono","SF Mono",ui-monospace,monospace;
+    --font-heading:"Outfit",-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC",sans-serif;
+  }
+  body { font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; color:var(--foreground); }
+  ::-webkit-scrollbar { width:5px; height:5px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:rgba(60,60,67,.2); border-radius:3px; }
+  ::-webkit-scrollbar-thumb:hover { background:rgba(60,60,67,.35); }
+
+  .glass-nav { backdrop-filter:saturate(180%) blur(24px); -webkit-backdrop-filter:saturate(180%) blur(24px);
+    background:rgba(255,255,255,.72); border-bottom:.5px solid rgba(60,60,67,.1); box-shadow:inset 0 .5px rgba(255,255,255,.6); }
+
+  @keyframes bubbleRise { 0%{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+  .msg-in { animation:bubbleRise .45s ease-out both; }
+
+  @keyframes caret-blink { 0%,70%,to{opacity:1} 20%,50%{opacity:0} }
+  .animate-caret-blink { animation:1.25s ease-out infinite caret-blink; }
+
+  /* ===== 逐字淡入（组合自 glassReveal / Hero 逐字显影语言）===== */
+  @keyframes charIn {
+    0%   { opacity:0; filter:blur(4px); transform:translateY(3px); }
+    100% { opacity:1; filter:blur(0);   transform:none; }
+  }
+  .char-in {
+    display:inline-block; white-space:pre-wrap;
+    animation:charIn .38s cubic-bezier(.25,1,.5,1) both;
+  }
+
+  @keyframes shimmerMove { 0%{background-position:-200%} to{background-position:200%} }
+  .shimmer { background:linear-gradient(90deg,rgba(0,0,0,.04),rgba(0,0,0,.09),rgba(0,0,0,.04)) 0 0/200% 100%; animation:1.8s infinite shimmerMove; }
+
+  /* ===== 工具调用组（ReAct 多轮，组合：卡片/代码块/徽章语言均来自本库 token） ===== */
+  .tool-group { margin: 12px 0; border: 1px solid rgba(60,60,67,.1); border-radius: 12px;
+    background: #f9f9f9; overflow: hidden; }
+  .tool-group-header { display: flex; width: 100%; align-items: center; gap: 8px; height: 40px;
+    padding: 0 12px; cursor: pointer; user-select: none; font-size: 12.5px;
+    transition: background-color .2s; }
+  .tool-group-header:hover { background: rgba(0,0,0,.03); }
+  .tool-group-title { color: rgba(0,0,0,.75); font-weight: 500; }
+  .tool-group-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px;
+    color: rgba(0,0,0,.4); }
+  .tool-group-status.running { color: #007aff; }
+  .tool-group-chevron { margin-left: auto; color: rgba(0,0,0,.35);
+    transition: transform .25s cubic-bezier(.25,1,.5,1); }
+  .tool-group.open .tool-group-chevron { transform: rotate(180deg); }
+  .tool-group-body { display: none; border-top: 1px solid rgba(60,60,67,.08); }
+  .tool-group.open .tool-group-body { display: block; }
+  .tool-row { border-bottom: 1px solid rgba(60,60,67,.06); }
+  .tool-row:last-child { border-bottom: none; }
+  .tool-row-line { display: flex; width: 100%; align-items: center; gap: 8px; height: 36px;
+    padding: 0 12px; font-size: 12px; }
+  .tool-row-name { font-family: var(--font-mono); color: rgba(0,0,0,.72); }
+  .tool-row-status { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px;
+    color: rgba(0,0,0,.4); margin-left: auto; }
+  .tool-row-status.running { color: #007aff; }
+
+  /* ===== HITL 人机交互卡（选项 / Yes·No 确认 / 输入；组合自蓝主按钮·胶囊·输入框语言） ===== */
+  @keyframes hitlPulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(0,122,255,.16), 0 4px 16px rgba(0,122,255,.05); }
+    50%     { box-shadow: 0 0 0 5px rgba(0,122,255,.06), 0 4px 16px rgba(0,122,255,.1); }
+  }
+  .hitl { margin: 12px 0; border: 1px solid rgba(0,122,255,.3); border-radius: 14px; background: #fff;
+    animation: bubbleRise .45s ease-out both; }
+  .hitl.pending { animation: bubbleRise .45s ease-out both, hitlPulse 2.4s ease-in-out .6s infinite; }
+  .hitl.done { border-color: rgba(60,60,67,.12); }
+  .hitl-head { display: flex; align-items: center; gap: 8px; padding: 11px 14px 0; }
+  .hitl-icon { display: flex; height: 26px; width: 26px; flex: none; align-items: center; justify-content: center;
+    border-radius: 7px; background: rgba(0,122,255,.1); color: #007aff; }
+  .hitl-kind { font-size: 12.5px; font-weight: 600; color: rgba(0,0,0,.78); }
+  .hitl-status { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #007aff; }
+  .hitl.done .hitl-status { color: rgba(0,0,0,.4); }
+  @keyframes hitlDot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.35;transform:scale(.75)} }
+  .hitl-dot { height: 6px; width: 6px; border-radius: 999px; background: #007aff; animation: hitlDot 1.6s ease-in-out infinite; }
+  .hitl-q { padding: 9px 14px 0; font-size: 15px; line-height: 1.75; color: #1c1c1ed9; }
+  .hitl-q .note { display: block; margin-top: 2px; font-size: 12.5px; color: rgba(0,0,0,.45); }
+  .hitl-q code { font-family: var(--font-mono); font-size: .88em; color: #af52de; background: #af52de14; border-radius: 5px; padding: .1em .35em; }
+  .hitl-controls { padding: 12px 14px 12px; }
+
+  /* 选项行（单选=圆点，多选=方点） */
+  .hitl-opt { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left;
+    border: 1px solid rgba(0,0,0,.1); border-radius: 11px; background: #fff; padding: 9px 12px; cursor: pointer;
+    transition: border-color .2s, background-color .2s, box-shadow .2s; }
+  .hitl-opt + .hitl-opt { margin-top: 8px; }
+  .hitl-opt:hover { border-color: rgba(0,122,255,.45); background: rgba(0,122,255,.03); }
+  .hitl-opt.sel { border-color: #007aff; background: rgba(0,122,255,.05); box-shadow: 0 0 0 3px rgba(0,122,255,.1); }
+  .hitl-opt-mark { height: 16px; width: 16px; flex: none; display: grid; place-items: center;
+    border: 1.5px solid rgba(0,0,0,.22); border-radius: 999px; transition: all .2s; }
+  .hitl.multi .hitl-opt-mark { border-radius: 4.5px; }
+  .hitl-opt.sel .hitl-opt-mark { border-color: #007aff; background: #007aff; }
+  .hitl-opt-mark svg { opacity: 0; transform: scale(.4); transition: all .22s cubic-bezier(.34,1.56,.64,1); color: #fff; }
+  .hitl-opt.sel .hitl-opt-mark svg { opacity: 1; transform: scale(1); }
+  .hitl-opt-name { font-size: 13.5px; font-weight: 600; font-family: var(--font-mono); }
+  .hitl-opt-desc { display: block; margin-top: 1px; font-size: 12px; color: rgba(0,0,0,.45); }
+  .hitl-opt-meta { margin-left: auto; flex: none; font-family: var(--font-mono); font-size: 11px;
+    border-radius: 5px; padding: 2px 7px; background: rgba(0,0,0,.05); color: rgba(0,0,0,.45); }
+  .hitl-opt-meta.warn { background: rgba(255,149,0,.12); color: #c77700; }
+
+  /* 动作按钮：主=蓝胶囊（发布按钮语言），次=白描边胶囊（登录按钮语言） */
+  .hitl-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .hitl-btn { display: inline-flex; height: 38px; align-items: center; justify-content: center; gap: 6px;
+    font-size: 13px; font-weight: 600; cursor: pointer; transition: all .3s cubic-bezier(.34,1.56,.64,1); }
+  .hitl-btn-primary { border: none; border-radius: 980px; padding: 0 20px; background: #007aff; color: #fff;
+    box-shadow: 0 2px 8px rgba(0,122,255,.25); }
+  .hitl-btn-primary:hover:not(:disabled) { background: #0071e3; transform: scale(1.03); box-shadow: 0 4px 16px rgba(0,122,255,.35); }
+  .hitl-btn-primary:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
+  .hitl-btn-ghost { border: 1px solid #e6e9ef; border-radius: 100px; padding: 0 18px; background: #fff;
+    color: rgba(0,0,0,.8); font-weight: 500; }
+  .hitl-btn-ghost:hover { background: #f5f5f5; }
+  .hitl :focus-visible { outline: 2px solid #007aff; outline-offset: 2px; }
+  .hitl-opt:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,122,255,.18); }
+
+  /* 文本输入行 */
+  .hitl-input-row { display: flex; gap: 10px; }
+  .hitl-input { flex: 1; height: 40px; min-width: 0; border: 1px solid rgba(0,0,0,.12); border-radius: 11px;
+    padding: 0 14px; font-family: inherit; font-size: 14px; color: rgba(0,0,0,.9); outline: none;
+    transition: border-color .2s, box-shadow .2s; }
+  .hitl-input::placeholder { color: rgba(0,0,0,.3); }
+  .hitl-input:focus { border-color: #007aff; box-shadow: 0 0 0 3px rgba(0,122,255,.15); }
+  .hitl-suggest { margin-top: 9px; display: inline-flex; align-items: center; gap: 5px; border: none;
+    background: none; padding: 0; font-size: 12px; color: #007aff; cursor: pointer; }
+  .hitl-suggest:hover { color: #0071e3; text-decoration: underline; }
+
+  /* 已回复态：控件替换为答案，卡片去强调 */
+  .hitl-answer { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; padding: 0 14px 13px; }
+  .hitl-answer-label { flex: none; padding-top: 4px; font-size: 11px; color: rgba(0,0,0,.4); }
+  .hitl-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 7px; padding: 3px 9px;
+    background: rgba(0,122,255,.08); color: #007aff; font-size: 12.5px; font-weight: 500;
+    font-family: var(--font-mono); animation: bubbleRise .4s ease-out both; }
+  .hitl-answer-text { flex: 1; border-left: 2px solid rgba(0,122,255,.35); padding: 2px 0 2px 10px;
+    font-size: 13.5px; line-height: 1.6; color: rgba(0,0,0,.75); animation: bubbleRise .4s ease-out both; }
+
+  /* ===== .markdown-body：token 层原值 ===== */
+  .markdown-body { color:#1c1c1ed9; word-break:break-word; font-size:15px; line-height:1.8; }
+  .markdown-body h1,.markdown-body h2,.markdown-body h3,.markdown-body h4 { font-family:var(--font-heading); color:#1c1c1e; margin-top:1.5em; margin-bottom:.6em; font-weight:700; }
+  .markdown-body h1 { letter-spacing:-.035em; font-size:1.75em; font-weight:800; }
+  .markdown-body h2 { letter-spacing:-.028em; font-size:1.45em; }
+  .markdown-body h3 { letter-spacing:-.02em; font-size:1.2em; }
+  .markdown-body h4 { font-size:1.05em; }
+  .markdown-body p { margin-bottom:1em; line-height:1.8; }
+  .markdown-body p:last-child { margin-bottom:0; }
+  .markdown-body ul,.markdown-body ol { margin-bottom:1em; padding-left:1.8em; }
+  .markdown-body ul { list-style-type:disc; }
+  .markdown-body ol { list-style-type:decimal; }
+  .markdown-body li { margin-bottom:.35em; line-height:1.75; }
+  .markdown-body blockquote { color:#6c6c70; background:#007aff0a; border-left:3px solid #007aff; border-radius:0 8px 8px 0; margin:1em 0; padding:.6em 1em; }
+  .markdown-body blockquote p { margin-bottom:0; }
+  .markdown-body a { color:#007aff; text-decoration:none; transition:color .25s; }
+  .markdown-body a:hover { color:#0071e3; text-decoration:underline; }
+  .markdown-body strong { color:var(--foreground); font-weight:600; }
+  .markdown-body hr { background:linear-gradient(90deg,transparent,rgba(60,60,67,.15) 20% 80%,transparent); border:none; height:1px; margin:1.5em 0; }
+  .markdown-body img { border-radius:10px; max-width:100%; }
+  .markdown-body table { border-collapse:collapse; width:max-content; max-width:100%; margin:1em 0; font-size:.9em; display:block; overflow-x:auto; }
+  .markdown-body th,.markdown-body td { border:1px solid #3c3c431f; padding:.5em 1em; }
+  .markdown-body th { color:#1c1c1e; background:#7474800f; font-weight:600; }
+  .markdown-body td { color:#1c1c1eb3; }
+  .markdown-body code { font-size:.88em; font-family:var(--font-mono); color:#af52de; background:#af52de14; border-radius:5px; padding:.15em .4em; }
+  .markdown-body pre { background:#1c1c1e0a; border:1px solid #3c3c431a; border-radius:10px; margin:1em 0; padding:1em 1.2em; font-size:.88em; line-height:1.6; overflow-x:auto; }
+  .markdown-body pre code { color:inherit; background:none; border-radius:0; padding:0; }
+
+  .session-link { display:flex; height:36px; align-items:center; gap:8px; border-radius:8px; padding:0 10px;
+    font-size:13px; color:rgba(0,0,0,.62); cursor:pointer; transition:color .2s, background-color .2s; }
+  .session-link:hover { background:rgba(0,0,0,.04); color:rgba(0,0,0,.9); }
+  .session-link.active { background:rgba(0,0,0,.06); color:rgba(0,0,0,.9); }
+
+  /* 速度分段控件（广场视图切换器同款语言） */
+  .seg-btn { display:flex; height:28px; min-width:44px; align-items:center; justify-content:center;
+    border-radius:7px; padding:0 10px; font-size:12px; font-weight:500;
+    color:rgba(0,0,0,.45); transition:all .2s; cursor:pointer; }
+  .seg-btn:hover { color:rgba(0,0,0,.7); }
+  .seg-btn.on { background:#fff; color:rgba(0,0,0,.85); box-shadow:0 1px 3px rgba(0,0,0,.1); }
+</style>
+</head>
+<body class="flex h-screen flex-col overflow-hidden bg-white">
+  <header class="glass-nav fixed left-0 right-0 top-0 z-50">
+    <div class="mx-auto flex min-h-[60px] max-w-[1280px] items-center justify-between px-4">
+      <a class="flex items-center gap-2 font-semibold tracking-tight">
+        <span class="inline-block h-7 w-7 rounded-lg bg-gradient-to-br from-[#007aff] to-[#5ac8fa]"></span>Zero4-UI 助手
+      </a>
+      <button class="inline-flex h-9 items-center gap-1 rounded-full bg-[#202020] px-4 text-sm font-medium text-white transition-all hover:bg-[#383838] active:scale-[0.97]" style="box-shadow:0 2px 0 0 rgba(187,187,187,.05)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>新对话
+      </button>
+    </div>
+  </header>
+
+  <div class="flex flex-1 overflow-hidden pt-[60px]">
+    <aside class="hidden w-[260px] shrink-0 flex-col md:flex" style="background:#f2f2f7e6;border-right:1px solid rgba(60,60,67,.1)">
+      <div class="px-3 pb-2 pt-3">
+        <div class="relative">
+          <svg class="pointer-events-none absolute top-1/2 -translate-y-1/2" style="left:11px" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.34-4.34"/></svg>
+          <input id="session-search" placeholder="搜索会话" class="h-[34px] w-full rounded-[10px] border border-[rgba(0,0,0,0.08)] bg-white pl-[32px] pr-3 text-[13px] outline-none" style="color:rgba(0,0,0,.9)">
+        </div>
+      </div>
+      <nav class="flex-1 overflow-y-auto px-2 pb-4" aria-label="历史会话" id="session-list"></nav>
+      <div class="border-t p-3" style="border-color:rgba(60,60,67,.1)">
+        <button class="flex w-full items-center gap-2 rounded-[10px] px-2 py-1.5 text-left transition-colors hover:bg-black/[0.04]">
+          <span class="flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-semibold text-white" style="background:#202020">U</span>
+          <span class="min-w-0"><span class="block truncate text-[13px] font-medium">用户</span><span class="block truncate text-[11px] text-black/40">免费版</span></span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="relative flex min-w-0 flex-1 flex-col">
+      <!-- 速度控制 + 缓冲区指示（浮动在右上） -->
+      <div class="absolute right-4 top-3 z-10 flex items-center gap-3">
+        <div id="buffer-pill" class="hidden items-center gap-1.5 rounded-full border border-[rgba(0,0,0,0.08)] bg-white/80 px-3 py-1 text-[11px] backdrop-blur" style="color:rgba(0,0,0,.5)">
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[#007aff]"></span>
+          缓冲区 <span id="buffer-count" class="tabular-nums" style="color:rgba(0,0,0,.75)">0</span> 字
+        </div>
+        <div class="flex h-[34px] items-center gap-[3px] rounded-[10px] p-[3px]" style="background:rgba(0,0,0,0.04)" role="group" aria-label="播放速度">
+          <button class="seg-btn" data-cps="8">慢</button>
+          <button class="seg-btn on" data-cps="20">标准</button>
+          <button class="seg-btn" data-cps="45">快</button>
+        </div>
+      </div>
+
+      <div id="messages" class="mx-auto w-full max-w-[760px] flex-1 overflow-y-auto px-4 py-8" aria-live="polite"></div>
+
+      <div class="mx-auto w-full max-w-[760px] px-4 pb-5">
+        <div id="input-box" class="rounded-[20px] border border-[rgba(0,0,0,0.08)] bg-white p-2 transition-all" style="box-shadow:0 4px 24px rgba(0,0,0,0.05)">
+          <textarea id="chat-input" rows="1" placeholder="给 Zero4-UI 助手发消息…" aria-label="消息输入框"
+            class="block max-h-[200px] w-full resize-none bg-transparent px-3 py-2 text-[15px] leading-[1.6] outline-none" style="color:rgba(0,0,0,.9)"></textarea>
+          <div class="flex items-center justify-between px-1 pt-1">
+            <button class="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-black/[0.04]" style="color:rgba(0,0,0,.45)" aria-label="附加文件">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            </button>
+            <button id="send-btn" disabled class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#202020] text-white transition-all hover:bg-[#383838] active:scale-[0.97] disabled:bg-[#B2B2B2]" aria-label="发送">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+            </button>
+          </div>
+        </div>
+        <p class="pt-2 text-center text-[11px]" style="color:rgba(0,0,0,.35)">内容由 AI 生成，请仔细核对</p>
+      </div>
+    </main>
+  </div>
+
+<script>
+// ================= 会话侧栏（不变） =================
+const sessions = [
+  { group:'今天', title:'重构登录模块的错误处理' },
+  { group:'今天', title:'解释一下 React Server Components' },
+  { group:'昨天', title:'写一个防抖函数并解释原理' },
+  { group:'昨天', title:'周报生成助手提示词优化' },
+  { group:'过去 7 天', title:'Python 爬虫翻页逻辑怎么写' },
+  { group:'过去 7 天', title:'对比 PostgreSQL 与 MySQL 索引' },
+  { group:'过去 7 天', title:'帮我起十个产品名字' },
+];
+const list = document.getElementById('session-list');
+function renderSessions(filter='') {
+  const q = filter.trim().toLowerCase();
+  let lastGroup = '', idx = 0;
+  list.innerHTML = '';
+  for (const s of sessions) {
+    if (q && !s.title.toLowerCase().includes(q)) continue;
+    if (s.group !== lastGroup) {
+      lastGroup = s.group;
+      const g = document.createElement('div');
+      g.className = 'px-2 pb-1 pt-3 text-[11px] font-medium';
+      g.style.color = 'rgba(0,0,0,.35)';
+      g.textContent = s.group;
+      list.appendChild(g);
+    }
+    const a = document.createElement('a');
+    a.className = 'session-link' + (idx === 0 ? ' active' : '');
+    if (idx === 0) a.setAttribute('aria-current','true');
+    a.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'
+      + '<span class="truncate">' + s.title + '</span>';
+    a.addEventListener('click', () => {
+      list.querySelectorAll('.session-link').forEach(x => { x.classList.remove('active'); x.removeAttribute('aria-current'); });
+      a.classList.add('active'); a.setAttribute('aria-current','true');
+    });
+    list.appendChild(a);
+    idx++;
+  }
+  if (!list.children.length) {
+    const e = document.createElement('div');
+    e.className = 'px-2 pt-6 text-center text-[12px]';
+    e.style.color = 'rgba(0,0,0,.35)';
+    e.textContent = '没有找到相关会话';
+    list.appendChild(e);
+  }
+}
+document.getElementById('session-search').addEventListener('input', e => renderSessions(e.target.value));
+renderSessions();
+
+// ================= 流式播放器：缓冲区 + 限速 + 逐字淡入 =================
+// 架构：上游 push(html) 不管多快，只进缓冲；播放循环按 cps 上限逐字取出，
+//       新露出的字符包上 .char-in 淡入 span；缓冲清空即收尾。
+const player = {
+  srcHTML: '',        // 缓冲区：上游累计 HTML
+  totalChars: 0,      // 缓冲区内总文本字符数
+  shown: 0,           // 已展示文本字符数
+  cps: 20,            // 展示速度上限（字符/秒）
+  lastT: 0,
+  raf: 0,
+  bodyEl: null,       // 当前正在播放的 markdown 容器
+  caret: null,
+  onDone: null,
+
+  countTextChars(html) {
+    const t = document.createElement('div');
+    t.innerHTML = html;
+    let n = 0;
+    const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) n += w.currentNode.nodeValue.length;
+    return n;
+  },
+
+  push(html) {                     // 上游（网络/SSE/模拟）以任意速度调用
+    this.srcHTML += html;
+    this.totalChars = this.countTextChars(this.srcHTML);
+    this.updateBufferPill();
+    if (!this.timer) this.start();
+  },
+
+  // 用 setTimeout 而非 requestAnimationFrame：后台/被遮挡标签页 RAF 会被节流到近乎暂停，
+  // setTimeout 最差降为 1s 一拍，仍能稳定排空；限速逻辑本身帧率无关。
+  start() {
+    this.lastT = performance.now();
+    const loop = () => {
+      const now = performance.now();
+      const dt = (now - this.lastT) / 1000;
+      this.lastT = now;
+      let budget = Math.max(1, Math.floor(dt * this.cps + this.carry || dt * this.cps));
+      this.carry = (dt * this.cps + (this.carry || 0)) - budget;
+      if (this.shown < this.totalChars) {
+        this.render(this.shown + budget);
+      }
+      this.updateBufferPill();
+      if (this.shown >= this.totalChars) {
+        this.finish();
+        return;
+      }
+      this.timer = setTimeout(loop, 50);
+    };
+    this.timer = setTimeout(loop, 50);
+  },
+
+  // 渲染：解析缓冲区 HTML，只显示前 limit 个文本字符；
+  // (from, limit] 区间的字符包上 .char-in（本轮新淡入），之前的渲染为普通文本。
+  // 结构跟随内容：起始字符位置未轮到的元素整体隐藏，避免 li 序号/引用框先于文字出现。
+  render(limit, from) {
+    from = from ?? this.shown;
+    limit = Math.min(limit, this.totalChars);
+    const tpl = document.createElement('div');
+    tpl.innerHTML = this.srcHTML;
+
+    // 第一遍：按文档顺序收集元素与文本节点，并给每个元素标起始字符位置
+    const nodes = [];
+    const els = [];
+    const walker = document.createTreeWalker(tpl, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeType === 1) { n._start = null; els.push(n); nodes.push(n); }
+      else nodes.push(n);
+    }
+
+    // 第二遍：顺序处理文本节点（裁剪 + 淡入包装），同时累计字符位置
+    let idx = 0;
+    let elI = 0;
+    for (const n of nodes) {
+      if (n.nodeType === 1) { if (n._start === null) n._start = idx; continue; }
+      if (!n.parentNode) { idx += n.nodeValue.length; continue; }  // 已随隐藏父级处理
+      const s = n.nodeValue;
+      if (idx >= limit) { n.remove(); }
+      else {
+        const headEnd = Math.min(s.length, Math.max(0, from - idx));
+        const newEnd  = Math.min(s.length, limit - idx);
+        if (newEnd > headEnd) {
+          const frag = document.createDocumentFragment();
+          if (headEnd > 0) frag.appendChild(document.createTextNode(s.slice(0, headEnd)));
+          for (let i = headEnd; i < newEnd; i++) {
+            const sp = document.createElement('span');
+            sp.className = 'char-in';
+            sp.textContent = s[i];
+            frag.appendChild(sp);
+          }
+          n.parentNode.replaceChild(frag, n);
+        }
+      }
+      idx += s.length;
+    }
+
+    // 起始位置没轮到的元素隐藏（li 的序号、blockquote 的框、表格行等都随第一个字出现）
+    for (const el of els) {
+      if (el._start === null) el._start = idx;
+      if (el._start >= limit) el.style.display = 'none';
+    }
+
+    this.bodyEl.innerHTML = '';
+    this.bodyEl.appendChild(tpl);
+    this.bodyEl.appendChild(this.caret);
+    this.shown = limit;
+    const m = document.getElementById('messages');
+    m.scrollTop = m.scrollHeight;
+  },
+
+  updateBufferPill() {
+    const pending = this.totalChars - this.shown;
+    const pill = document.getElementById('buffer-pill');
+    document.getElementById('buffer-count').textContent = pending;
+    pill.classList.toggle('hidden', pending <= 0);
+    pill.classList.toggle('flex', pending > 0);
+  },
+
+  finish() {
+    clearTimeout(this.timer);
+    this.timer = 0;
+    this.caret.remove();
+    document.getElementById('messages').removeAttribute('aria-busy');
+    busy = false;
+    refresh();
+    if (this.onDone) this.onDone();
+  },
+
+  reset(bodyEl, caret) {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = 0; this.srcHTML = ''; this.totalChars = 0; this.shown = 0; this.carry = 0;
+    this.bodyEl = bodyEl; this.caret = caret;
+  }
+};
+
+// 速度切换
+document.querySelectorAll('.seg-btn').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.seg-btn').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  player.cps = +b.dataset.cps;
+}));
+
+// ================= 消息渲染 =================
+const messagesEl = document.getElementById('messages');
+function addUserMsg(text) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-in flex justify-end';
+  wrap.innerHTML = '<div class="max-w-[85%] rounded-[18px] rounded-br-[6px] px-4 py-2.5 text-[15px] leading-[1.6]" style="background:#f2f2f7"></div>';
+  wrap.firstElementChild.textContent = text;
+  messagesEl.appendChild(wrap);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+function addAiShell() {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-in flex gap-3';
+  wrap.innerHTML =
+    '<div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[13px] font-bold" style="background:rgba(0,122,255,.1);color:#007aff">S</div>' +
+    '<div class="min-w-0 flex-1"></div>';
+  messagesEl.appendChild(wrap);
+  return wrap.querySelector('.min-w-0.flex-1');   // 返回内容列，段落/工具块依次挂进去
+}
+function addCaret(container) {
+  const c = document.createElement('span');
+  c.className = 'animate-caret-blink ml-0.5 inline-block h-[15px] w-[7px] translate-y-[2px] rounded-[1px]';
+  c.style.background = '#1c1c1e';
+  c.setAttribute('aria-hidden','true');
+  container.appendChild(c);
+  return c;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function playSegment(bodyEl, caret, html) {
+  return new Promise(resolve => {
+    player.reset(bodyEl, caret);
+    player.onDone = resolve;
+    player.push(html);          // 整段一次性入缓冲：天然演示「上游快、展示慢」
+  });
+}
+
+// ===== 工具调用组：多轮紧凑行，运行中 → 完成 → 正文开始时自动折叠 =====
+function buildToolGroup() {
+  const el = document.createElement('div');
+  el.className = 'tool-group msg-in';
+  el.innerHTML =
+    '<button class="tool-group-header" aria-expanded="true">' +
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:rgba(0,0,0,.45)"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' +
+      '<span class="tool-group-title">工具调用</span>' +
+      '<span class="tool-group-status running">' +
+        '<svg class="animate-spin" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>' +
+        '<span class="text">准备中…</span>' +
+      '</span>' +
+      '<svg class="tool-group-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>' +
+    '</button>' +
+    '<div class="tool-group-body"></div>';
+  el.querySelector('.tool-group-header').addEventListener('click', () => {
+    const open = el.classList.toggle('open');
+    el.querySelector('.tool-group-header').setAttribute('aria-expanded', String(open));
+  });
+  el.classList.add('open');   // 运行期间默认展开（只显示紧凑行，细节仍在行内折叠）
+  return el;
+}
+
+function toolGroupStatus(el) { return el.querySelector('.tool-group-status .text'); }
+
+async function addToolRow(groupEl, tool, doneCount, total) {
+  // 纯展示行：不渲染输入/结果（可能是敏感信息），只保留名称与状态
+  const row = document.createElement('div');
+  row.className = 'tool-row msg-in';
+  row.innerHTML =
+    '<div class="tool-row-line">' +
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:rgba(0,0,0,.4)"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>' +
+      '<span class="tool-row-name"></span>' +
+      '<span class="tool-row-status running">' +
+        '<svg class="animate-spin" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>' +
+        '调用中' +
+      '</span>' +
+    '</div>';
+  row.querySelector('.tool-row-name').textContent = tool.name;
+  groupEl.querySelector('.tool-group-body').appendChild(row);
+
+  toolGroupStatus(groupEl).textContent = '进行中 ' + (doneCount + 1) + '/' + total;
+  await sleep(tool.durationMs);
+
+  // 完成态：绿勾 + 时长
+  const st = row.querySelector('.tool-row-status');
+  st.classList.remove('running');
+  st.innerHTML =
+    '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#34c759" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' +
+    '已完成 · <span class="tabular-nums">' + (tool.durationMs / 1000).toFixed(1) + 's</span>';
+  if (doneCount + 1 === total) {   // 一组全部跑完：组状态先落定，后续等待用户/正文期间不再显示“进行中”
+    const gs = groupEl.querySelector('.tool-group-status');
+    gs.classList.remove('running');
+    gs.style.color = 'rgba(0,0,0,.4)';
+    gs.innerHTML =
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#34c759" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' +
+      '已完成 ' + total + ' 次调用';
+  }
+  return row;
+}
+
+// 正文开始时自动折叠：收起轮次列表，头部变成一行摘要
+function collapseToolGroup(groupEl, total, totalMs) {
+  groupEl.classList.remove('open');
+  groupEl.querySelector('.tool-group-header').setAttribute('aria-expanded', 'false');
+  const st = groupEl.querySelector('.tool-group-status');
+  st.classList.remove('running');
+  st.style.color = 'rgba(0,0,0,.4)';
+  st.innerHTML =
+    '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#34c759" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' +
+    '已完成 ' + total + ' 次调用 · 共 <span class="tabular-nums">' + (totalMs / 1000).toFixed(1) + 's</span>，点击查看';
+}
+
+// ================= HITL：Human-in-the-loop 交互卡 =================
+// 智能体执行中途向用户征询决策：选项（单/多选）、Yes/No 确认、文本输入。
+// 流式叙述在卡片出现处暂停（await 用户的选择），决策结果直接影响后续输出内容。
+// 隐私口径与工具调用一致：卡片只含问题与选项，不渲染任何中间数据。
+const HITL_HELP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>';
+const HITL_DONE_ICON = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#34c759" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+const nowHM = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+
+function buildHitl(kind, questionHTML) {
+  const el = document.createElement('div');
+  el.className = 'hitl pending';
+  el.setAttribute('role', 'group');
+  el.innerHTML =
+    '<div class="hitl-head">' +
+      '<span class="hitl-icon">' + HITL_HELP_ICON + '</span>' +
+      '<span class="hitl-kind"></span>' +
+      '<span class="hitl-status"><span class="hitl-dot"></span>等待你的回复</span>' +
+    '</div>' +
+    '<div class="hitl-q">' + questionHTML + '</div>' +
+    '<div class="hitl-controls"></div>';
+  el.querySelector('.hitl-kind').textContent = kind;
+  return el;
+}
+
+// 落定：撤下控件、去掉脉冲，头部状态变绿勾，答案以芯片/文本形式留在卡片里（历史可回溯）
+function settleHitl(el, answerHTML) {
+  el.classList.replace('pending', 'done');
+  el.querySelector('.hitl-status').innerHTML = HITL_DONE_ICON + '已回复 · ' + nowHM();
+  el.querySelector('.hitl-controls').remove();
+  const ans = document.createElement('div');
+  ans.className = 'hitl-answer';
+  ans.innerHTML = '<span class="hitl-answer-label">你的回复</span>' + answerHTML;
+  el.appendChild(ans);
+}
+
+function mountHitl(col, el, focusEl) {
+  col.appendChild(el);
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (focusEl) focusEl.focus();
+}
+
+// —— 选项卡：multi=false 单选（圆点），multi=true 多选（方点），确认按钮显示已选数 ——
+function askChoice(col, cfg) {
+  return new Promise(resolve => {
+    const el = buildHitl(cfg.kind || '请选择', cfg.question);
+    if (cfg.multi) el.classList.add('multi');
+    const ctl = el.querySelector('.hitl-controls');
+    const sel = new Set();
+    cfg.options.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hitl-opt';
+      b.setAttribute('aria-pressed', 'false');
+      b.innerHTML =
+        '<span class="hitl-opt-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>' +
+        '<span class="min-w-0 flex-1"><span class="hitl-opt-name"></span><span class="hitl-opt-desc"></span></span>' +
+        (o.meta ? '<span class="hitl-opt-meta' + (o.tone === 'warn' ? ' warn' : '') + '"></span>' : '');
+      b.querySelector('.hitl-opt-name').textContent = o.name;
+      b.querySelector('.hitl-opt-desc').textContent = o.desc || '';
+      if (o.meta) b.querySelector('.hitl-opt-meta').textContent = o.meta;
+      b.addEventListener('click', () => {
+        if (cfg.multi) { sel.has(i) ? sel.delete(i) : sel.add(i); }
+        else { sel.clear(); sel.add(i); }
+        const on = sel.has(i);
+        b.classList.toggle('sel', on);
+        b.setAttribute('aria-pressed', String(on));
+        sync();
+      });
+      ctl.appendChild(b);
+    });
+    const actions = document.createElement('div');
+    actions.className = 'hitl-actions';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'hitl-btn hitl-btn-primary';
+    ok.innerHTML =
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' +
+      '<span class="ok-label"></span>';
+    const sync = () => {
+      ok.disabled = sel.size === 0;
+      ok.querySelector('.ok-label').textContent = (cfg.confirmLabel || '继续') +
+        (cfg.multi ? ' · 已选 ' + sel.size + ' 项' : '');
+    };
+    sync();
+    ok.addEventListener('click', () => {
+      const picked = cfg.options.filter((_, i) => sel.has(i));
+      settleHitl(el, picked.map(p => '<span class="hitl-chip">' + escapeHtml(p.name) + '</span>').join(''));
+      resolve(picked);
+    });
+    actions.appendChild(ok);
+    ctl.appendChild(actions);
+    mountHitl(col, el, ctl.querySelector('.hitl-opt'));
+  });
+}
+
+// —— Yes/No 确认卡：主操作蓝胶囊 + 次操作白描边；Esc = 次操作 ——
+function askConfirm(col, cfg) {
+  return new Promise(resolve => {
+    const el = buildHitl(cfg.kind || '需要确认', cfg.question);
+    const ctl = el.querySelector('.hitl-controls');
+    const actions = document.createElement('div');
+    actions.className = 'hitl-actions';
+    const mkBtn = (label, icon, cls) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hitl-btn ' + cls;
+      b.innerHTML = icon + '<span></span>';
+      b.querySelector('span').textContent = label;
+      return b;
+    };
+    const yes = mkBtn(cfg.yes || '确认',
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>', 'hitl-btn-primary');
+    const no = mkBtn(cfg.no || '取消',
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>', 'hitl-btn-ghost');
+    const done = (val, label) => {
+      document.removeEventListener('keydown', onKey);
+      settleHitl(el, '<span class="hitl-chip">' + escapeHtml(label) + '</span>');
+      resolve(val);
+    };
+    yes.addEventListener('click', () => done(true, cfg.yes || '确认'));
+    no.addEventListener('click', () => done(false, cfg.no || '取消'));
+    const onKey = e => { if (e.key === 'Escape' && el.isConnected) no.click(); };
+    document.addEventListener('keydown', onKey);
+    actions.appendChild(yes);
+    actions.appendChild(no);
+    ctl.appendChild(actions);
+    mountHitl(col, el, yes);
+  });
+}
+
+// —— 输入卡：单行输入 + 主提交（Enter 同效）；可选“建议文案”一键填入 ——
+function askInput(col, cfg) {
+  return new Promise(resolve => {
+    const el = buildHitl(cfg.kind || '请输入', cfg.question);
+    const ctl = el.querySelector('.hitl-controls');
+    const row = document.createElement('div');
+    row.className = 'hitl-input-row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'hitl-input';
+    input.placeholder = cfg.placeholder || '';
+    input.setAttribute('aria-label', cfg.kind || '请输入');
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'hitl-btn hitl-btn-primary';
+    ok.innerHTML =
+      '<span class="ok-label">' + (cfg.submitLabel || '提交') + '</span>' +
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>';
+    const sync = () => { ok.disabled = !input.value.trim(); };
+    input.addEventListener('input', sync);
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing && input.value.trim()) ok.click();
+    });
+    ok.addEventListener('click', () => {
+      const text = input.value.trim();
+      settleHitl(el, '<div class="hitl-answer-text"></div>');
+      el.querySelector('.hitl-answer-text').textContent = text;
+      resolve(text);
+    });
+    sync();
+    row.appendChild(input);
+    row.appendChild(ok);
+    ctl.appendChild(row);
+    if (cfg.suggest) {
+      const s = document.createElement('button');
+      s.type = 'button';
+      s.className = 'hitl-suggest';
+      s.innerHTML =
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>' +
+        '使用建议文案';
+      s.addEventListener('click', () => { input.value = cfg.suggest; sync(); input.focus(); });
+      ctl.appendChild(s);
+    }
+    mountHitl(col, el, input);
+  });
+}
+
+// ================= 演示剧本：扫描 → HITL×3（多选/覆盖确认/变更说明）→ 发布 → 汇总 =================
+const SKILL_OPTIONS = [
+  { name:'data-clean',  desc:'CSV / JSON 数据清洗与去重', ver:'v1.0.0', meta:'新技能',          tone:'ok' },
+  { name:'report-gen',  desc:'周报 Markdown 生成器',      ver:'v0.9.2', meta:'新技能',          tone:'ok' },
+  { name:'web-scraper', desc:'并发网页抓取与结构化解析',  ver:'v2.1.0', meta:'广场已有 v2.0.0', tone:'warn' },
+];
+const TOOL_SCAN    = { name: 'scan_local_skills', durationMs: 1200 };
+const TOOL_PUBLISH = { name: 'publish_skills',    durationMs: 1500 };
+const TOOL_VERIFY  = { name: 'verify_registry',   durationMs: 900 };
+
+const SEG_A = `我先扫描本地技能目录，确认哪些技能待发布：`;
+const SEG_FOUND = `找到 <strong>3 个</strong>待发布技能，其中 <code>web-scraper</code> 与广场已有技能同名。发布前有几件事需要你确认：`;
+const SEG_OVERWRITE_Q = `继续发布 <code>web-scraper v2.1.0</code> 将覆盖广场上的 <code>v2.0.0</code>：<code>README</code> 与评分会被重置，历史下载量保留，且该操作不可撤销。`;
+const SEG_OVERWRITE_YES = `好，将按 <code>v2.1.0</code> 覆盖发布。`;
+const SEG_OVERWRITE_NO = `收到，本次跳过覆盖，<code>web-scraper</code> 保持 <code>v2.0.0</code> 不变。`;
+const SEG_NOTE_Q = `最后一步：为本次发布写一句变更说明，它会展示在技能详情页的「更新记录」里：`;
+
+// 结尾正文随用户的三次决策动态生成（选了哪些技能 / 是否覆盖 / 变更说明）
+function buildFinalAnswer(picked, overwrite, note) {
+  const rows = picked.map(s => {
+    const kept = s.name === 'web-scraper' && !overwrite;
+    return '<tr><td><code>' + s.name + '</code></td><td>' + (kept ? 'v2.0.0' : s.ver) + '</td>' +
+      '<td>' + (s.name === 'web-scraper' ? (overwrite ? '已覆盖发布' : '未变更（已跳过）') : '已发布') + '</td></tr>';
+  }).join('');
+  return '<h3>发布完成</h3>' +
+    '<table><thead><tr><th>技能</th><th>版本</th><th>状态</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<blockquote><p>变更说明：' + escapeHtml(note) + '</p></blockquote>' +
+    '<p>以上技能均可在 <a href="#">技能广场 · 我的发布</a> 中管理，审核通常在 10 分钟内完成。</p>';
+}
+
+// ================= 序列编排 =================
+// 文字 → 工具(扫描) → HITL① 多选 → HITL② 覆盖确认 → HITL③ 输入 → 工具(发布) → 正文(随决策变化)
+// 每张 HITL 卡都是流上的一个 await 点：卡片未回答，后续内容不开始（上游暂停语义）。
+let busy = false;
+async function streamReply() {
+  busy = true;
+  refresh();
+  const col = addAiShell();
+  messagesEl.setAttribute('aria-busy','true');
+
+  const play = async (html) => {
+    const md = document.createElement('div');
+    md.className = 'markdown-body';
+    col.appendChild(md);
+    const caret = addCaret(md);
+    await playSegment(md, caret, html);
+    caret.remove();
+    return md;
+  };
+
+  // 第一段：说明意图
+  const md1 = document.createElement('div');
+  md1.className = 'markdown-body';
+  col.appendChild(md1);
+  const loading = document.createElement('div');
+  loading.className = 'shimmer h-4 w-40 rounded-full';
+  md1.appendChild(loading);
+  await sleep(700);
+  loading.remove();
+  await play(SEG_A);
+
+  // 第 1 组工具：扫描本地技能
+  const gScan = buildToolGroup();
+  col.appendChild(gScan);
+  await addToolRow(gScan, TOOL_SCAN, 0, 1);
+
+  await play(SEG_FOUND);
+
+  // HITL ①：多选要发布的技能
+  const picked = await askChoice(col, {
+    kind: '请选择',
+    multi: true,
+    question: '选择本次要发布的技能<span class="note">可多选；同名技能发布时会覆盖旧版本</span>',
+    options: SKILL_OPTIONS,
+    confirmLabel: '继续',
+  });
+  await sleep(350);
+
+  // HITL ②：同名覆盖确认（仅当选中 web-scraper 时出现）
+  const scraper = picked.find(s => s.name === 'web-scraper');
+  let overwrite = false;
+  if (scraper) {
+    await play(SEG_OVERWRITE_Q);
+    overwrite = await askConfirm(col, {
+      kind: '需要确认',
+      question: '确认覆盖发布 <code>web-scraper v2.1.0</code>？',
+      yes: '覆盖发布',
+      no: '暂不覆盖',
+    });
+    await play(overwrite ? SEG_OVERWRITE_YES : SEG_OVERWRITE_NO);
+    await sleep(350);
+  } else {
+    await play('收到，本次发布 <code>' + picked.map(s => s.name).join('</code>、<code>') + '</code>。');
+  }
+
+  // HITL ③：变更说明输入
+  await play(SEG_NOTE_Q);
+  const note = await askInput(col, {
+    kind: '请输入',
+    question: '写一句本次的变更说明',
+    placeholder: '例如：新增并发控制，修复中文编码问题',
+    suggest: '适配新版上传接口，新增并发控制与错误重试',
+  });
+  await sleep(350);
+
+  // 第 2 组工具：发布 + 注册表校验
+  const gPub = buildToolGroup();
+  col.appendChild(gPub);
+  await addToolRow(gPub, TOOL_PUBLISH, 0, 2);
+  await addToolRow(gPub, TOOL_VERIFY, 1, 2);
+
+  // 正文开始前：折叠两组工具，头部变成一行摘要
+  collapseToolGroup(gScan, 1, TOOL_SCAN.durationMs);
+  collapseToolGroup(gPub, 2, TOOL_PUBLISH.durationMs + TOOL_VERIFY.durationMs);
+
+  // 正文（表格内容随三次决策变化）
+  await play(buildFinalAnswer(picked, overwrite, note));
+
+  messagesEl.removeAttribute('aria-busy');
+  busy = false;
+  refresh();
+}
+
+// ================= 输入交互 =================
+const input = document.getElementById('chat-input');
+const sendBtn = document.getElementById('send-btn');
+function refresh() {
+  sendBtn.disabled = busy || !input.value.trim();
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 200) + 'px';
+}
+input.addEventListener('input', refresh);
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    sendBtn.click();
+  }
+});
+sendBtn.addEventListener('click', () => {
+  const text = input.value.trim();
+  if (!text || busy) return;
+  addUserMsg(text);
+  input.value = '';
+  refresh();
+  streamReply();
+});
+
+// 初始对话（页面加载自动播放：扫描 → 三次 HITL 征询 → 发布 → 汇总表格，可切右上角速度看细节）
+addUserMsg('帮我把本地新写的技能发布到 Zero4-UI，需要确认的地方先问我');
+streamReply();
+</script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill 广场 · 卡片/列表切换 Demo（Zero4-UI 风格）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root { --foreground:#1c1c1e; }
+  body { font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; color:var(--foreground); }
+  h1 { font-family:"Outfit",-apple-system,"SF Pro Display","PingFang SC",sans-serif; }
+  .page-content-container { width:100%; max-width:1280px; margin:0 max(80px, 50% - 640px); }
+  @media (max-width: 1360px) { .page-content-container { margin:0 16px; } }
+  .glass-nav { backdrop-filter:saturate(180%) blur(24px); -webkit-backdrop-filter:saturate(180%) blur(24px);
+    background:rgba(255,255,255,.72); border-bottom:.5px solid rgba(60,60,67,.1); box-shadow:inset 0 .5px rgba(255,255,255,.6); }
+  @keyframes glassReveal { 0%{filter:blur(4px);opacity:0;transform:translateY(16px) scale(.98)} to{filter:blur(0);opacity:1;transform:translateY(0) scale(1)} }
+  .animate-glass-reveal { opacity:0; animation:glassReveal .7s cubic-bezier(.16,1,.3,1) forwards; }
+  @keyframes fadeIn { 0%{opacity:0} to{opacity:1} }
+  .view-enter { animation:fadeIn .25s ease-out; }
+  .tab-active { background:rgba(0,0,0,0.06); color:rgba(0,0,0,0.9); }
+  .seg-active { background:#fff; color:rgba(0,0,0,0.85); box-shadow:0 1px 3px rgba(0,0,0,0.1); }
+</style>
+</head>
+<body class="bg-white min-h-screen">
+  <header class="glass-nav fixed left-0 right-0 top-0 z-50">
+    <div class="mx-auto flex min-h-[60px] max-w-[1280px] items-center justify-between px-4">
+      <a class="flex items-center gap-2 font-semibold tracking-tight">
+        <span class="inline-block h-7 w-7 rounded-lg bg-gradient-to-br from-[#007aff] to-[#5ac8fa]"></span>Zero4-UI
+      </a>
+      <nav class="hidden gap-1 md:flex" style="font-size:14px;letter-spacing:-.01em;color:rgba(0,0,0,.62)">
+        <a class="rounded px-2.5 py-2 hover:text-black" style="color:rgba(0,0,0,.94);font-weight:500">技能</a>
+        <a class="rounded px-2.5 py-2 hover:text-black">插件<span class="ml-0.5 inline-flex h-3 w-6 items-center justify-center rounded-full text-[7px] font-semibold" style="background:rgba(0,0,0,.075);color:rgba(0,0,0,.52)">NEW</span></a>
+        <a class="rounded px-2.5 py-2 hover:text-black">定价</a>
+      </nav>
+      <button class="inline-flex h-9 items-center gap-1 rounded-full bg-[#202020] px-4 text-sm font-medium text-white transition-all hover:bg-[#383838] active:scale-[0.97]" style="box-shadow:0 2px 0 0 rgba(187,187,187,.05)">＋ 发布 Skill</button>
+    </div>
+  </header>
+
+  <main class="pt-20 md:pt-28 pb-24">
+    <div class="page-content-container">
+      <div class="animate-glass-reveal mb-[32px] flex flex-wrap items-baseline gap-x-[14px] gap-y-[6px]">
+        <h1 class="text-[32px] font-medium tracking-tight">全部技能</h1>
+        <p class="text-[14px] font-medium leading-relaxed" style="color:rgba(0,0,0,.55)">
+          快速发现专家技能，让 AI 从通用走向专用<span style="color:rgba(0,0,0,.35)"> · 共 19.5 万 个技能</span>
+        </p>
+      </div>
+
+      <!-- 工具栏 -->
+      <div class="mb-[16px] flex flex-wrap items-center gap-[10px]">
+        <div class="flex shrink-0 items-center gap-[16px]">
+          <button data-sort class="tab-active h-[34px] whitespace-nowrap rounded-[8px] px-[12px] text-[13px] font-medium transition-colors duration-150">全部</button>
+          <button data-sort class="h-[34px] whitespace-nowrap rounded-[8px] px-[12px] text-[13px] font-medium transition-colors duration-150" style="color:rgba(0,0,0,.55)">近期飙升</button>
+          <button data-sort class="h-[34px] whitespace-nowrap rounded-[8px] px-[12px] text-[13px] font-medium transition-colors duration-150" style="color:rgba(0,0,0,.55)">下载量</button>
+        </div>
+        <button class="flex h-[40px] items-center justify-between gap-2 whitespace-nowrap rounded-[12px] border border-[rgba(0,0,0,0.08)] bg-white px-[14px] py-2 text-[14px] transition-[color,box-shadow] outline-none" style="color:rgba(0,0,0,.9)">
+          所有来源 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="opacity-50"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button class="flex h-[40px] items-center justify-between gap-2 whitespace-nowrap rounded-[12px] border border-[rgba(0,0,0,0.08)] bg-white px-[14px] py-2 text-[14px]" style="color:rgba(0,0,0,.9)">
+          所有场景分类 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="opacity-50"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="relative min-w-[180px] flex-1">
+          <svg class="pointer-events-none absolute top-1/2 -translate-y-1/2" style="left:13px" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.34-4.34"/></svg>
+          <input placeholder="搜索技能名称、描述或关键词…" class="h-[40px] w-full rounded-[12px] border border-[rgba(0,0,0,0.08)] bg-white pl-[38px] pr-[14px] text-[14px] outline-none" style="color:rgba(0,0,0,.9)">
+        </div>
+        <!-- 视图切换器 -->
+        <div class="flex h-[34px] shrink-0 items-center gap-[3px] rounded-[10px] p-[3px]" style="background:rgba(0,0,0,0.04)">
+          <button id="btn-list" aria-label="列表" title="列表" aria-pressed="true" class="seg-active flex h-[28px] w-[28px] items-center justify-center rounded-[7px] transition-all duration-200">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>
+          </button>
+          <button id="btn-grid" aria-label="卡片" title="卡片" aria-pressed="false" class="flex h-[28px] w-[28px] items-center justify-center rounded-[7px] transition-all duration-200" style="color:rgba(0,0,0,.45)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 列表视图 -->
+      <div id="view-list">
+        <a href="#" class="grid w-full cursor-pointer grid-cols-[40px_minmax(0,1fr)] items-start gap-x-[12px] px-[20px] py-[24px] text-left no-underline transition-colors duration-200 hover:bg-[#F9F9F9] md:grid-cols-[40px_minmax(0,1fr)_auto]">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center self-center rounded-[8px] text-[14px] font-bold" style="background:rgba(0,122,255,.1);color:#007aff">D</div>
+          <div class="min-w-0">
+            <div class="mb-[5px] flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+              <span class="truncate text-[16px] font-medium leading-[1.5] tracking-tight">编程专家.Skill</span>
+              <span class="inline-flex h-[20px] items-center whitespace-nowrap rounded-[12px] border border-[rgba(0,0,0,0.08)] px-[8px] text-[10px] leading-none" style="color:rgba(0,0,0,.4)">开发编程</span>
+            </div>
+            <p class="min-h-[19px] truncate text-[12.5px] leading-[1.55]" style="color:rgba(0,0,0,.52)">P8级编程助手, 25年实战经验技能Skill，全栈：Java/Php、API设计、Bug诊断、代码生成、代码审查、重构、测试用例…</p>
+          </div>
+          <div class="hidden shrink-0 items-center justify-end self-start pt-[4px] text-[12px] font-light md:flex md:min-w-[206px]" style="color:rgba(0,0,0,.4)">
+            <div class="grid grid-cols-[60px_72px_74px] items-center gap-x-2">
+              <span class="flex items-center gap-1.5">★<span class="tabular-nums">346</span></span>
+              <span class="flex items-center gap-1.5">↓<span class="tabular-nums">337.1 万</span></span>
+              <span class="whitespace-nowrap">Zero4-UI</span>
+            </div>
+          </div>
+        </a>
+        <a href="#" class="grid w-full cursor-pointer grid-cols-[40px_minmax(0,1fr)] items-start gap-x-[12px] px-[20px] py-[24px] text-left no-underline transition-colors duration-200 hover:bg-[#F9F9F9] md:grid-cols-[40px_minmax(0,1fr)_auto]">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center self-center rounded-[8px] text-[14px] font-bold" style="background:rgba(52,199,89,.1);color:#34c759">腾</div>
+          <div class="min-w-0">
+            <div class="mb-[5px] flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+              <span class="truncate text-[16px] font-medium leading-[1.5] tracking-tight">云文档 CLOUD DOCS</span>
+              <span class="inline-flex" title="已认证"><svg width="15" height="15" viewBox="0 0 24 24" fill="#007aff"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 14.9l-4.8 2 .9-5.4L4.2 7.7l5.4-.8z"/></svg></span>
+              <span class="inline-flex h-[20px] items-center whitespace-nowrap rounded-[12px] border border-[rgba(0,0,0,0.08)] px-[8px] text-[10px] leading-none" style="color:rgba(0,0,0,.4)">办公效率</span>
+              <span class="inline-flex h-[20px] shrink-0 items-center gap-[4px] whitespace-nowrap rounded-[20px] border px-[9px] text-[10px]" style="background:#fff4e5;color:#d97706;border-color:rgba(217,119,6,.15)">需配置 API Key</span>
+            </div>
+            <p class="min-h-[19px] truncate text-[12.5px] leading-[1.55]" style="color:rgba(0,0,0,.52)">在线云文档平台，创建、编辑、管理文档的首选 skill。支持文档/表格/幻灯片/思维导图/收集表…</p>
+          </div>
+          <div class="hidden shrink-0 items-center justify-end self-start pt-[4px] text-[12px] font-light md:flex md:min-w-[206px]" style="color:rgba(0,0,0,.4)">
+            <div class="grid grid-cols-[60px_72px_74px] items-center gap-x-2">
+              <span class="flex items-center gap-1.5">★<span class="tabular-nums">320</span></span>
+              <span class="flex items-center gap-1.5">↓<span class="tabular-nums">170.9 万</span></span>
+              <span class="whitespace-nowrap">Zero4-UI</span>
+            </div>
+          </div>
+        </a>
+      </div>
+
+      <!-- 卡片视图（初始隐藏） -->
+      <div id="view-grid" class="hidden">
+        <div class="grid grid-cols-1 gap-[16px] sm:grid-cols-2 xl:grid-cols-3">
+          <a href="#" class="group flex h-full flex-col rounded-[12px] border border-[rgba(0,0,0,0.06)] bg-white px-[20px] py-[24px] no-underline transition-all duration-200 hover:border-[rgba(0,0,0,0.12)] hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
+            <div class="flex items-start gap-[12px]">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-[14px] font-bold" style="background:rgba(0,122,255,.1);color:#007aff">D</div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-[6px] gap-y-[3px]">
+                  <span class="truncate text-[15px] font-medium leading-[1.4] tracking-tight">编程专家.Skill</span>
+                </div>
+                <div class="mt-[6px] flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+                  <span class="inline-flex h-[20px] items-center whitespace-nowrap rounded-[12px] border border-[rgba(0,0,0,0.08)] px-[8px] text-[10px] leading-none" style="color:rgba(0,0,0,.4)">开发编程</span>
+                </div>
+              </div>
+            </div>
+            <p class="mt-[8px] line-clamp-2 text-[13px] leading-[1.55]" style="color:rgba(0,0,0,.55)">P8级编程助手，25年实战经验技能Skill，全栈：Java/Php网站/软件项目、API设计、Bug诊断、代码生成…</p>
+            <div class="mt-[20px] flex items-center gap-x-[12px] text-[12px] font-light leading-[1.4]" style="color:rgba(0,0,0,.4)">
+              <span class="flex items-center gap-1.5">★<span class="tabular-nums">346</span></span>
+              <span class="flex items-center gap-1.5">↓<span class="tabular-nums">337.1 万</span></span>
+              <span class="whitespace-nowrap">Zero4-UI</span>
+            </div>
+          </a>
+          <a href="#" class="group flex h-full flex-col rounded-[12px] border border-[rgba(0,0,0,0.06)] bg-white px-[20px] py-[24px] no-underline transition-all duration-200 hover:border-[rgba(0,0,0,0.12)] hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
+            <div class="flex items-start gap-[12px]">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-[14px] font-bold" style="background:rgba(52,199,89,.1);color:#34c759">腾</div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-[6px] gap-y-[3px]">
+                  <span class="truncate text-[15px] font-medium leading-[1.4] tracking-tight">云文档</span>
+                  <span class="inline-flex shrink-0" title="已认证"><svg width="15" height="15" viewBox="0 0 24 24" fill="#007aff"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 14.9l-4.8 2 .9-5.4L4.2 7.7l5.4-.8z"/></svg></span>
+                </div>
+                <div class="mt-[6px] flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+                  <span class="inline-flex h-[20px] items-center whitespace-nowrap rounded-[12px] border border-[rgba(0,0,0,0.08)] px-[8px] text-[10px] leading-none" style="color:rgba(0,0,0,.4)">办公效率</span>
+                  <span class="inline-flex h-[20px] shrink-0 items-center gap-[4px] whitespace-nowrap rounded-[20px] border px-[9px] text-[10px]" style="background:#fff4e5;color:#d97706;border-color:rgba(217,119,6,.15)">需配置 API Key</span>
+                </div>
+              </div>
+            </div>
+            <p class="mt-[8px] line-clamp-2 text-[13px] leading-[1.55]" style="color:rgba(0,0,0,.55)">在线云文档平台，是创建、编辑、管理文档的首选 skill。支持在线文档/表格/幻灯片/思维导图…</p>
+            <div class="mt-[20px] flex items-center gap-x-[12px] text-[12px] font-light leading-[1.4]" style="color:rgba(0,0,0,.4)">
+              <span class="flex items-center gap-1.5">★<span class="tabular-nums">320</span></span>
+              <span class="flex items-center gap-1.5">↓<span class="tabular-nums">170.9 万</span></span>
+              <span class="whitespace-nowrap">Zero4-UI</span>
+            </div>
+          </a>
+          <a href="#" class="group flex h-full flex-col rounded-[12px] border border-[rgba(0,0,0,0.06)] bg-white px-[20px] py-[24px] no-underline transition-all duration-200 hover:border-[rgba(0,0,0,0.12)] hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
+            <div class="flex items-start gap-[12px]">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-[14px] font-bold" style="background:rgba(175,82,222,.1);color:#af52de">育</div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-[6px] gap-y-[3px]">
+                  <span class="truncate text-[15px] font-medium leading-[1.4] tracking-tight">育儿专家</span>
+                </div>
+                <div class="mt-[6px] flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+                  <span class="inline-flex h-[20px] items-center whitespace-nowrap rounded-[12px] border border-[rgba(0,0,0,0.08)] px-[8px] text-[10px] leading-none" style="color:rgba(0,0,0,.4)">教育学习</span>
+                </div>
+              </div>
+            </div>
+            <p class="mt-[8px] line-clamp-2 text-[13px] leading-[1.55]" style="color:rgba(0,0,0,.55)">循证育儿专家 · 0-18 岁全场景养育支持，先托举家长，再托举孩子。危机优先、分级回应…</p>
+            <div class="mt-[20px] flex items-center gap-x-[12px] text-[12px] font-light leading-[1.4]" style="color:rgba(0,0,0,.4)">
+              <span class="flex items-center gap-1.5">★<span class="tabular-nums">10</span></span>
+              <span class="flex items-center gap-1.5">↓<span class="tabular-nums">72.8 万</span></span>
+              <span class="whitespace-nowrap">Zero4-UI</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+<script>
+  const btnList = document.getElementById('btn-list');
+  const btnGrid = document.getElementById('btn-grid');
+  const viewList = document.getElementById('view-list');
+  const viewGrid = document.getElementById('view-grid');
+  const INACTIVE = 'color:rgba(0,0,0,.45)';
+  function setActive(isList) {
+    const on  = (b) => { b.classList.add('seg-active'); b.setAttribute('aria-pressed','true'); };
+    const off = (b) => { b.classList.remove('seg-active'); b.setAttribute('aria-pressed','false'); b.style.background=''; b.style.boxShadow=''; b.style.color='rgba(0,0,0,.45)'; };
+    isList ? (on(btnList), off(btnGrid)) : (on(btnGrid), off(btnList));
+    viewList.classList.toggle('hidden', !isList);
+    viewGrid.classList.toggle('hidden', isList);
+    (isList ? viewList : viewGrid).classList.remove('view-enter');
+    void (isList ? viewList : viewGrid).offsetWidth; // 重启动画
+    (isList ? viewList : viewGrid).classList.add('view-enter');
+  }
+  btnList.addEventListener('click', () => setActive(true));
+  btnGrid.addEventListener('click', () => setActive(false));
+  // 排序 tab 选中
+  document.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-sort]').forEach(x => { x.classList.remove('tab-active'); x.style.color='rgba(0,0,0,.55)'; });
+    b.classList.add('tab-active'); b.style.color='';
+  }));
+</script>
+</body>
+</html>

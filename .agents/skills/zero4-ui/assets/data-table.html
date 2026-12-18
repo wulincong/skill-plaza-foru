@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据展示 · Table / Pagination · Zero4-UI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: ['selector', '[data-theme="dark"]'],
+    theme: { extend: {
+      colors: {"primary":{"DEFAULT":"var(--color-primary)","hover":"var(--color-primary-hover)","foreground":"var(--color-primary-foreground)","soft":"var(--color-primary-soft)","tint":"var(--color-primary-tint)"},"ios":{"blue":"var(--color-ios-blue)","green":"var(--color-ios-green)","red":"var(--color-ios-red)","orange":"var(--color-ios-orange)","separator":"var(--color-ios-separator)"},"surface":{"popover":"var(--color-surface-popover)","input":"var(--color-surface-input)","input-border":"var(--color-surface-input-border)","fill":"var(--color-surface-fill)"},"fg":{"body":"var(--text-body)","secondary":"var(--text-secondary)","muted":"var(--text-muted)","faint":"var(--text-faint)","placeholder":"var(--text-placeholder)"}},
+      fontFamily: { body: "\"Plus Jakarta Sans\",-apple-system,\"PingFang SC\",sans-serif", heading: "\"Outfit\",-apple-system,\"PingFang SC\",sans-serif", mono: "\"JetBrains Mono\",ui-monospace,monospace" },
+      borderRadius: { pill: "980px", xl: "20px", md: "12px", sm: "10px", chip: "8px" },
+      boxShadow: { card: "var(--shadow-card)", menu: "var(--shadow-menu)", "primary-glow": "var(--shadow-primary-glow)" },
+      transitionTimingFunction: { standard: "cubic-bezier(.25,1,.5,1)", spring: "cubic-bezier(.34,1.56,.64,1)" },
+    } },
+  };
+</script>
+<link rel="stylesheet" href="tokens.css">
+<script>
+  (() => { const t = localStorage.getItem('zero4-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+</script>
+<style>
+  body { font-family: var(--font-body); color: var(--color-foreground); background: var(--color-background);
+         transition: background-color .35s ease, color .35s ease; }
+  .page { max-width: 1060px; margin: 0 auto; padding: 48px 24px 96px; }
+  .seg { display: flex; gap: 3px; border-radius: var(--radius-sm); padding: 3px; background: var(--color-surface-fill); }
+  .seg button { flex: none; height: 30px; border: none; border-radius: 7px; padding: 0 15px;
+    font-family: inherit; font-size: 12.5px; font-weight: 500; color: var(--text-secondary);
+    background: transparent; cursor: pointer; transition: color .2s, background-color .2s, box-shadow .2s; }
+  .seg button.on { background: var(--color-surface-popover); color: var(--text-body);
+    box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-ios-separator); }
+  .sec-title { font-family: var(--font-heading); font-size: 21px; font-weight: 600; letter-spacing: -.02em; margin-top: 52px; }
+  .sec-desc { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+
+  /* ————— 工具栏 ————— */
+  .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+  .search { display: flex; align-items: center; gap: 8px; height: 38px; border: 1px solid var(--color-surface-input-border);
+    border-radius: var(--radius-field); padding: 0 13px; background: var(--color-surface-input); color: var(--text-muted);
+    transition: border-color .2s, box-shadow .2s; flex: 1; min-width: 200px; max-width: 320px; }
+  .search:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-tint); }
+  .search input { border: none; outline: none; background: transparent; width: 100%;
+    font-family: inherit; font-size: 13.5px; color: var(--text-body); }
+  .search input::placeholder { color: var(--text-placeholder); }
+  .batch { display: flex; align-items: center; gap: 10px; margin-left: auto;
+    animation: bubbleRise .25s var(--ease-standard) both; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px;
+    border-radius: var(--radius-pill); font-family: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+    border: 1px solid var(--color-surface-input-border); background: var(--color-surface-input); color: var(--text-body);
+    transition: background-color .2s, border-color .2s, transform .2s var(--ease-spring); }
+  .btn:hover { background: var(--color-surface-fill); }
+  .btn:active { transform: scale(.97); }
+  .btn.danger { border-color: color-mix(in srgb, var(--color-ios-red) 40%, transparent);
+    color: var(--color-ios-red); background: color-mix(in srgb, var(--color-ios-red) 6%, transparent); }
+  .btn.danger:hover { background: color-mix(in srgb, var(--color-ios-red) 12%, transparent); }
+  .btn svg { width: 14px; height: 14px; }
+
+  /* ————— Table ————— */
+  .table-card { border: 1px solid var(--color-ios-separator); border-radius: var(--radius-xl);
+    background: var(--color-surface-card); box-shadow: var(--shadow-card); overflow: hidden; margin-top: 16px; }
+  .table-scroll { overflow: auto; max-height: 560px; }
+  table { width: 100%; border-collapse: collapse; }
+  thead th { position: sticky; top: 0; z-index: 2; background: var(--color-surface-popover);
+    font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-faint);
+    padding: 11px 14px; border-bottom: 1px solid var(--color-ios-separator); text-align: left; white-space: nowrap; }
+  thead th.sortable { cursor: pointer; user-select: none; transition: color .2s; }
+  thead th.sortable:hover { color: var(--text-secondary); }
+  thead th.num, td.num { text-align: right; }
+  thead th .sic { display: inline-block; vertical-align: -2px; margin-left: 3px; opacity: .55; transition: opacity .2s, transform .2s; }
+  thead th[aria-sort] { color: var(--color-primary); }
+  thead th[aria-sort] .sic { opacity: 1; }
+  thead th[aria-sort="descending"] .sic { transform: rotate(180deg); }
+  tbody td { padding: 11px 14px; font-size: 13.5px; border-bottom: 1px solid var(--color-ios-separator); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr { transition: background-color .15s; }
+  tbody tr:hover { background: var(--color-surface-fill); }
+  .skill-name { font-weight: 500; }
+  .skill-cat { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
+  .mono { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-secondary); }
+  .badge { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px;
+    border-radius: var(--radius-pill); font-size: 11.5px; font-weight: 500; }
+  .badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .badge.published { background: color-mix(in srgb, var(--color-ios-green) 11%, transparent); color: var(--color-ios-green); }
+  .badge.reviewing { background: color-mix(in srgb, var(--color-ios-orange) 13%, transparent); color: var(--color-ios-orange); }
+  .badge.draft { background: var(--color-surface-fill); color: var(--text-muted); }
+  .row-actions { display: flex; gap: 4px; opacity: 0; transition: opacity .18s; }
+  tr:hover .row-actions, .row-actions:focus-within { opacity: 1; }
+  .icon-btn { width: 28px; height: 28px; border-radius: 8px; border: none; background: transparent;
+    color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: background-color .2s, color .2s; }
+  .icon-btn:hover { background: var(--color-surface-fill); color: var(--text-body); }
+  .icon-btn.del:hover { background: color-mix(in srgb, var(--color-ios-red) 10%, transparent); color: var(--color-ios-red); }
+  .icon-btn svg { width: 15px; height: 15px; }
+
+  /* Checkbox（与 components-extra 同款） */
+  .cb { display: inline-flex; align-items: center; cursor: pointer; position: relative; }
+  .cb input { position: absolute; opacity: 0; width: 22px; height: 22px; margin: 0; cursor: pointer; }
+  .cb input:focus-visible + .mark { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  .mark { width: 22px; height: 22px; border: 1.5px solid var(--color-surface-input-border); border-radius: 7px;
+    background: var(--color-surface-input); position: relative; transition: background-color .2s, border-color .2s; }
+  .mark svg { position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; color: #fff;
+    stroke-width: 3.2; transform: scale(0); transition: transform .25s var(--ease-spring); }
+  .cb input:checked + .mark { background: var(--color-primary); border-color: var(--color-primary); }
+  .cb input:checked + .mark svg { transform: scale(1); }
+  .cb input:indeterminate + .mark { background: var(--color-primary); border-color: var(--color-primary); }
+  .cb input:indeterminate + .mark::after { content: ""; position: absolute; inset: 0; margin: auto;
+    width: 10px; height: 2px; border-radius: 2px; background: #fff; }
+
+  /* Skeleton（与 components-extra 同款） */
+  .sk { background: linear-gradient(90deg, var(--color-surface-fill) 25%,
+      color-mix(in srgb, var(--color-foreground) 7%, transparent) 37%, var(--color-surface-fill) 63%);
+    background-size: 200% 100%; border-radius: 6px; animation: shimmer 1.6s infinite; }
+  @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+  .sk-cell { height: 13px; }
+
+  /* Empty（与 components-extra 同款） */
+  .empty { text-align: center; padding: 40px 12px; }
+  .empty-ic { width: 56px; height: 56px; border-radius: 18px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--color-primary-soft); color: var(--color-primary); }
+  .empty h4 { font-family: var(--font-heading); font-size: 15px; font-weight: 600; margin-top: 14px; }
+  .empty p { font-size: 12.5px; color: var(--text-muted); margin-top: 4px; }
+  .empty .btn { margin-top: 16px; }
+
+  /* ————— Pagination ————— */
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 14px 18px; border-top: 1px solid var(--color-ios-separator); }
+  .foot .sum { font-size: 12.5px; color: var(--text-muted); }
+  .pager { display: flex; align-items: center; gap: 4px; }
+  .pg-btn { min-width: 32px; height: 32px; padding: 0 8px; border: none; border-radius: 8px;
+    background: transparent; color: var(--text-secondary); font-family: var(--font-mono); font-size: 12.5px;
+    cursor: pointer; transition: background-color .18s, color .18s, transform .15s var(--ease-spring); }
+  .pg-btn:hover:not(:disabled):not(.on) { background: var(--color-surface-fill); color: var(--text-body); }
+  .pg-btn:active:not(:disabled) { transform: scale(.93); }
+  .pg-btn.on { background: var(--color-primary); color: var(--color-primary-foreground);
+    box-shadow: var(--shadow-primary-glow); font-weight: 600; }
+  .pg-btn:disabled { opacity: .32; cursor: default; }
+  .pg-btn svg { width: 15px; height: 15px; }
+  .pg-dots { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-faint); padding: 0 2px; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60;
+    display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px;
+    border-radius: var(--radius-pill); font-size: 13px; color: var(--text-body);
+    background: var(--color-surface-popover); box-shadow: var(--shadow-menu);
+    animation: toastIn .42s var(--ease-spring) both; }
+  .toast.out { opacity: 0; transition: opacity .3s; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="flex items-start justify-between gap-4">
+    <div>
+      <h1 class="font-heading text-[30px] font-semibold" style="letter-spacing:-.025em">数据展示</h1>
+      <p class="mt-1 text-[13.5px]" style="color:var(--text-muted)">Table（排序 / 行勾选 / 状态徽章 / 悬浮行操作 / 骨架加载 / 空态）· Pagination（省略号跳页 / 每页条数）—— 复用 Checkbox·Skeleton·Empty，token 层构建</p>
+    </div>
+    <div class="seg" role="group" aria-label="主题">
+      <button data-set-theme="auto" class="on">自动</button>
+      <button data-set-theme="light">浅色</button>
+      <button data-set-theme="dark">深色</button>
+    </div>
+  </div>
+
+  <!-- 工具栏 -->
+  <div class="toolbar">
+    <label class="search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="q" type="search" placeholder="搜索技能名或分类…" autocomplete="off">
+    </label>
+    <div class="seg" role="group" aria-label="每页条数" id="size-seg">
+      <button data-size="8" class="on">8 条/页</button>
+      <button data-size="16">16 条/页</button>
+      <button data-size="24">24 条/页</button>
+    </div>
+    <div class="batch" id="batch" hidden>
+      <span class="text-[12.5px]" id="sel-sum" style="color:var(--text-muted)"></span>
+      <button class="btn" id="batch-export">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+        导出
+      </button>
+      <button class="btn danger" id="batch-del">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        删除所选
+      </button>
+    </div>
+  </div>
+
+  <!-- 表格 -->
+  <div class="table-card">
+    <div class="table-scroll">
+      <table aria-label="技能管理列表">
+        <thead>
+          <tr>
+            <th style="width:44px"><label class="cb"><input type="checkbox" id="cb-all" aria-label="全选本页"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></label></th>
+            <th class="sortable" data-key="name" scope="col">技能
+              <svg class="sic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></th>
+            <th class="sortable" data-key="ver" scope="col">版本
+              <svg class="sic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></th>
+            <th class="sortable num" data-key="installs" scope="col">安装量
+              <svg class="sic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></th>
+            <th class="sortable num" data-key="stars" scope="col">星标
+              <svg class="sic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></th>
+            <th data-key="status" scope="col">状态</th>
+            <th class="sortable" data-key="updated" scope="col">更新时间
+              <svg class="sic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></th>
+            <th style="width:76px" scope="col"><span class="sr-only">操作</span></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="foot">
+      <span class="sum" id="sum"></span>
+      <nav class="pager" id="pager" aria-label="分页"></nav>
+    </div>
+  </div>
+
+  <p class="mt-10 text-[12px]" style="color:var(--text-placeholder)">Zero4-UI 设计系统 · 数据展示 demo —— 斑马纹不采用（保持分隔线体系），窄屏横向滚动容器兜底</p>
+</div>
+
+<script>
+// ————— 数据（23 条演示数据） —————
+const DATA = [
+  ['zero4-ui','前端','2.4.0',12400,842,'published','2026-10-12'],
+  ['zcode-core','工具','1.9.2',98200,2103,'published','2026-10-11'],
+  ['markdown-renderer','前端','3.1.0',45200,677,'published','2026-10-09'],
+  ['token-preset','前端','1.0.4',8600,214,'published','2026-10-08'],
+  ['glass-morphism','前端','0.9.1',3200,98,'reviewing','2026-10-07'],
+  ['ai-code-review','AI','2.2.1',23800,1290,'published','2026-10-06'],
+  ['prompt-optimizer','AI','1.4.3',15600,733,'published','2026-10-05'],
+  ['rag-pipeline','AI','0.8.0',4100,156,'reviewing','2026-10-03'],
+  ['vision-ocr','AI','1.1.0',7900,402,'published','2026-09-30'],
+  ['icon-forge','设计','2.0.2',18300,921,'published','2026-09-28'],
+  ['palette-extract','设计','1.2.0',6700,388,'published','2026-09-26'],
+  ['figma-sync','设计','0.6.0',2900,77,'draft','2026-09-24'],
+  ['sheet-flow','前端','1.5.1',11400,509,'published','2026-09-22'],
+  ['hitl-dialog','AI','1.0.0',5300,244,'published','2026-09-20'],
+  ['perf-profiler','工具','3.3.0',32100,1502,'published','2026-09-18'],
+  ['log-tracer','工具','2.1.0',9700,431,'published','2026-09-15'],
+  ['env-switcher','工具','1.0.2',7800,366,'published','2026-09-12'],
+  ['ci-notifier','工具','0.9.0',3600,132,'reviewing','2026-09-10'],
+  ['chart-kit','设计','2.2.0',14100,618,'published','2026-09-08'],
+  ['font-pair','设计','1.1.0',5100,287,'published','2026-09-05'],
+  ['a11y-audit','工具','1.3.0',6900,355,'published','2026-09-02'],
+  ['mock-server','工具','2.0.0',10200,470,'draft','2026-08-30'],
+  ['dark-mode-pro','前端','1.6.0',21800,998,'published','2026-08-28'],
+].map((r, i) => ({ id: i + 1, name: r[0], cat: r[1], ver: r[2], installs: r[3], stars: r[4], status: r[5], updated: r[6] }));
+
+const STATUS = { published: '已发布', reviewing: '审核中', draft: '草稿' };
+const fmtK = n => n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const state = { q: '', sort: null, page: 1, size: 8, selected: new Set(), loading: true };
+
+const $ = s => document.querySelector(s);
+const tbody = $('#tbody');
+
+// ————— 派生 —————
+function rows() {
+  let r = DATA;
+  if (state.q) { const q = state.q.toLowerCase(); r = r.filter(x => x.name.includes(q) || x.cat.includes(q)); }
+  if (state.sort) {
+    const { key, dir } = state.sort;
+    r = [...r].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
+  }
+  return r;
+}
+function pages() { return Math.max(1, Math.ceil(rows().length / state.size)); }
+
+// ————— 渲染 —————
+function renderBody() {
+  const all = rows();
+  const start = (state.page - 1) * state.size;
+  const view = all.slice(start, start + state.size);
+
+  if (state.loading) {                                    // 骨架行
+    tbody.innerHTML = Array.from({ length: state.size }, () =>
+      '<tr>' + '<td style="width:44px"><div class="sk" style="width:22px;height:22px;border-radius:7px"></div></td>' +
+      '<td><div class="sk sk-cell" style="width:56%"></div></td>' +
+      '<td><div class="sk sk-cell" style="width:44px"></div></td>' +
+      '<td class="num"><div class="sk sk-cell" style="width:44px;margin-left:auto"></div></td>' +
+      '<td class="num"><div class="sk sk-cell" style="width:36px;margin-left:auto"></div></td>' +
+      '<td><div class="sk" style="width:64px;height:22px;border-radius:99px"></div></td>' +
+      '<td><div class="sk sk-cell" style="width:80px"></div></td>' +
+      '<td></td></tr>').join('');
+    return;
+  }
+  if (!all.length) {                                      // 空态（复用 Empty）
+    tbody.innerHTML = '<tr><td colspan="8"><div class="empty">' +
+      '<div class="empty-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></div>' +
+      '<h4>没有匹配的技能</h4><p>换个关键词，或清空搜索条件</p>' +
+      '<button class="btn" id="empty-clear">清空搜索</button></div></td></tr>';
+    $('#empty-clear').onclick = () => { $('#q').value = ''; state.q = ''; state.page = 1; renderAll(); };
+    return;
+  }
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  tbody.innerHTML = view.map(x =>
+    '<tr data-id="' + x.id + '">' +
+      '<td style="width:44px"><label class="cb"><input type="checkbox" class="cb-row" ' + (state.selected.has(x.id) ? 'checked' : '') +
+        ' aria-label="选择 ' + escapeHtml(x.name) + '"><span class="mark">' + CHECK + '</span></label></td>' +
+      '<td><div class="skill-name">' + escapeHtml(x.name) + '</div><div class="skill-cat">' + escapeHtml(x.cat) + '</div></td>' +
+      '<td class="mono">v' + escapeHtml(x.ver) + '</td>' +
+      '<td class="num mono">↓ ' + fmtK(x.installs) + '</td>' +
+      '<td class="num mono">♥ ' + fmtK(x.stars) + '</td>' +
+      '<td><span class="badge ' + x.status + '">' + STATUS[x.status] + '</span></td>' +
+      '<td class="mono">' + escapeHtml(x.updated) + '</td>' +
+      '<td><div class="row-actions">' +
+        '<button class="icon-btn" data-act="view" aria-label="查看 ' + escapeHtml(x.name) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>' +
+        '<button class="icon-btn del" data-act="del" aria-label="删除 ' + escapeHtml(x.name) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>' +
+      '</div></td></tr>').join('');
+}
+
+function renderPager() {
+  const total = pages();
+  const list = [];
+  for (let i = 1; i <= total; i++) {
+    if (i === 1 || i === total || Math.abs(i - state.page) <= 1) list.push(i);
+    else if (list[list.length - 1] !== '…') list.push('…');
+  }
+  const prev = '<button class="pg-btn" data-go="' + (state.page - 1) + '" ' + (state.page === 1 ? 'disabled' : '') + ' aria-label="上一页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>';
+  const next = '<button class="pg-btn" data-go="' + (state.page + 1) + '" ' + (state.page === total ? 'disabled' : '') + ' aria-label="下一页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>';
+  const nums = list.map(v => v === '…' ? '<span class="pg-dots">…</span>'
+    : '<button class="pg-btn ' + (v === state.page ? 'on' : '') + '" data-go="' + v + '" aria-label="第 ' + v + ' 页"' +
+      (v === state.page ? ' aria-current="page"' : '') + '>' + v + '</button>').join('');
+  $('#pager').innerHTML = state.loading ? '' : prev + nums + next;
+}
+
+function renderMeta() {
+  const n = rows().length;
+  const sel = state.selected.size;
+  $('#sum').innerHTML = '共 <b class="mono">' + n + '</b> 条' + (sel ? ' · 已选 <b class="mono" style="color:var(--color-primary)">' + sel + '</b> 项' : '');
+  $('#batch').hidden = !sel;
+  if (sel) $('#sel-sum').textContent = '已选 ' + sel + ' 项';
+  const view = rows().slice((state.page - 1) * state.size, state.page * state.size);
+  const cbAll = $('#cb-all');
+  cbAll.checked = view.length > 0 && view.every(x => state.selected.has(x.id));
+  cbAll.indeterminate = !cbAll.checked && view.some(x => state.selected.has(x.id));
+  document.querySelectorAll('th.sortable').forEach(th => {
+    if (state.sort?.key === th.dataset.key) th.setAttribute('aria-sort', state.sort.dir === 1 ? 'ascending' : 'descending');
+    else th.removeAttribute('aria-sort');
+  });
+}
+function renderAll() { renderBody(); renderPager(); renderMeta(); }
+
+// ————— 加载模拟（骨架 → 数据） —————
+let loadTimer;
+function load(ms = 600) {
+  clearTimeout(loadTimer);
+  state.loading = true; renderAll();
+  loadTimer = setTimeout(() => { state.loading = false; renderAll(); }, ms);
+}
+
+// ————— 事件 —————
+let qTimer;
+$('#q').addEventListener('input', e => {                       // 搜索即时（无骨架）
+  clearTimeout(qTimer);
+  qTimer = setTimeout(() => { state.q = e.target.value.trim(); state.page = 1; state.loading = false; renderAll(); }, 120);
+});
+document.querySelectorAll('th.sortable').forEach(th => th.addEventListener('click', () => {
+  const key = th.dataset.key;
+  if (state.sort?.key !== key) state.sort = { key, dir: 1 };
+  else if (state.sort.dir === 1) state.sort = { key, dir: -1 };
+  else state.sort = null;
+  load();
+}));
+$('#size-seg').addEventListener('click', e => {
+  const b = e.target.closest('[data-size]'); if (!b) return;
+  state.size = +b.dataset.size; state.page = 1;
+  document.querySelectorAll('#size-seg button').forEach(x => x.classList.toggle('on', x === b));
+  load();
+});
+$('#pager').addEventListener('click', e => {
+  const b = e.target.closest('[data-go]'); if (!b || b.disabled) return;
+  state.page = Math.min(Math.max(1, +b.dataset.go), pages());
+  load(420);
+});
+$('#cb-all').addEventListener('change', e => {                 // 本页全选（跨页保留）
+  const view = rows().slice((state.page - 1) * state.size, state.page * state.size);
+  view.forEach(x => e.target.checked ? state.selected.add(x.id) : state.selected.delete(x.id));
+  renderBody(); renderMeta();
+});
+tbody.addEventListener('change', e => {
+  if (!e.target.classList.contains('cb-row')) return;
+  const id = +e.target.closest('tr').dataset.id;
+  e.target.checked ? state.selected.add(id) : state.selected.delete(id);
+  renderMeta();
+});
+tbody.addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  const id = +btn.closest('tr').dataset.id;
+  const item = DATA.find(x => x.id === id);
+  if (btn.dataset.act === 'view') { toast('查看 ' + item.name + '（演示）'); return; }
+  del([id]);
+});
+$('#batch-del').addEventListener('click', () => del([...state.selected]));
+$('#batch-export').addEventListener('click', () => toast('已导出 ' + state.selected.size + ' 项（演示）'));
+function del(ids) {
+  for (let i = DATA.length - 1; i >= 0; i--) if (ids.includes(DATA[i].id)) DATA.splice(i, 1);
+  ids.forEach(id => state.selected.delete(id));
+  if (state.page > pages()) state.page = pages();
+  toast('已删除 ' + ids.length + ' 项');
+  load(380);
+}
+
+// ————— Toast —————
+let toastTimer;
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  clearTimeout(toastTimer);
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--color-ios-green)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' + escapeHtml(msg);
+  document.body.appendChild(t);
+  toastTimer = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, 1800);
+}
+
+// ————— 主题 —————
+document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => {
+  const mode = b.dataset.setTheme;
+  if (mode === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = mode;
+  localStorage.setItem('zero4-theme', mode);
+  document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x === b));
+}));
+(() => { const t = localStorage.getItem('zero4-theme');
+  if (t) document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x.dataset.setTheme === t)); })();
+
+load(1100);   // 首屏：1.1s 骨架 → 数据
+</script>
+</body>
+</html>

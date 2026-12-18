@@ -63,3 +63,13 @@
 远端 `origin/wlc` 的起点为 `5764475`。本机还有同期其他任务的 45 个未发布提交，本次从该远端起点单独发布三个技能的当前文件、移除 .gitmodules，并同步维护说明。发布提交 `8631610` 和标签 `skills-published-20261104` 原子推送成功。三个技能各自的 Git tree 与本地维护分支完全一致；本地合入这次发布的历史，以便后续快进同步。
 
 从 GitHub 全新执行普通克隆，指定 `--branch wlc`，实测 `git submodule status` 为空，career-guidance、foru-web-ui、industry-education-report 分别取得 23、32、14 个跟踪文件。每个目录都可直接读取 SKILL.md 和 docs/index.md，产业报告技能的 11 项测试通过。远端分支和发布标签均指向同一 SHA。
+
+## 2026-12-18 · 项目内置 Zero4-UI
+
+**状态与动机**　已安装。原设计规范依赖个人主目录，其他维护者检出仓库后无法直接使用。按用户要求只用于项目开发。
+
+**约定**　`AGENTS.md:53` 与 `.agents/skills/report-rendering/references/elements.md:26` 使用项目内的 `.agents/skills/zero4-ui/SKILL.md:1`。保留原包的参考文档、示例、图标及许可声明。项目指南位于 `.agents/skills/zero4-ui/docs/index.md:1`，由 `docs/skill-index.md:41` 的开发与共享技能区收录。沿用 101 的文档边界，未注册广场智能体或开放运行入口。
+
+**取舍与后续**　直接纳入版本管理，避免软链接依赖开发机路径。全局副本独立维护。升级时比较来源与项目版本，保留项目指南和第三方许可，并复验主题生成与公开目录隔离。
+
+**验证**　原包 118 个文件中 117 个逐字节一致，根目录示例 index.html 仅将 CRLF 转为 LF。技能格式校验、指南相对链接、文档索引检查与三项文档测试通过。临时目录重新生成的 CSS 和 Tailwind 预设与安装文件逐字节一致。已确认公开文档集合、运行注册表、本机和公网技能清单均无该项。未逐页测试所有示例交互。

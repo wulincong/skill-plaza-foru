@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图标库 · Zero4-UI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: ['selector', '[data-theme="dark"]'],
+    theme: { extend: {
+      colors: {"primary":{"DEFAULT":"var(--color-primary)","hover":"var(--color-primary-hover)","foreground":"var(--color-primary-foreground)","soft":"var(--color-primary-soft)","tint":"var(--color-primary-tint)"},"ios":{"blue":"var(--color-ios-blue)","green":"var(--color-ios-green)","red":"var(--color-ios-red)","orange":"var(--color-ios-orange)","purple":"var(--color-ios-purple)","separator":"var(--color-ios-separator)"},"ink":{"DEFAULT":"var(--color-ink)"},"surface":{"popover":"var(--color-surface-popover)","input":"var(--color-surface-input)","input-border":"var(--color-surface-input-border)","fill":"var(--color-surface-fill)"},"fg":{"body":"var(--text-body)","secondary":"var(--text-secondary)","muted":"var(--text-muted)","faint":"var(--text-faint)","placeholder":"var(--text-placeholder)"}},
+      fontFamily: { body: "\"Plus Jakarta Sans\",-apple-system,\"PingFang SC\",sans-serif", heading: "\"Outfit\",-apple-system,\"PingFang SC\",sans-serif", mono: "\"JetBrains Mono\",ui-monospace,monospace" },
+      boxShadow: { card: "var(--shadow-card)", menu: "var(--shadow-menu)" },
+      transitionTimingFunction: { standard: "cubic-bezier(.25,1,.5,1)", spring: "cubic-bezier(.34,1.56,.64,1)" },
+    } },
+  };
+</script>
+<link rel="stylesheet" href="tokens.css">
+<script>
+  (() => { const t = localStorage.getItem('zero4-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+</script>
+<style>
+  body { font-family: var(--font-body); color: var(--color-foreground); background: var(--color-background);
+         transition: background-color .35s ease, color .35s ease; }
+  .page { max-width: 1080px; margin: 0 auto; padding: 48px 24px 80px; }
+  .seg { display: flex; gap: 3px; border-radius: var(--radius-sm); padding: 3px; background: var(--color-surface-fill); }
+  .seg button { flex: none; height: 32px; border: none; border-radius: 7px; padding: 0 15px;
+    font-family: inherit; font-size: 13px; font-weight: 500; color: var(--text-secondary);
+    background: transparent; cursor: pointer; transition: color .2s, background-color .2s, box-shadow .2s; }
+  .seg button.on { background: var(--color-surface-popover); color: var(--text-body);
+    box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-ios-separator); }
+  .search { display: flex; align-items: center; gap: 8px; height: 42px; border: 1px solid var(--color-surface-input-border);
+    border-radius: var(--radius-field); padding: 0 14px; background: var(--color-surface-input); color: var(--text-muted);
+    transition: border-color .2s, box-shadow .2s; }
+  .search:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-tint); }
+  .search input { border: none; outline: none; background: transparent; width: 260px;
+    font-family: inherit; font-size: 14px; color: var(--text-body); }
+  .search input::placeholder { color: var(--text-placeholder); }
+  .cat-title { font-family: var(--font-heading); font-size: 13px; font-weight: 600; letter-spacing: .02em;
+    color: var(--text-muted); margin: 28px 0 10px; text-transform: uppercase; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; }
+  .cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    height: 96px; border-radius: var(--radius-md); cursor: pointer; position: relative;
+    border: 1px solid var(--color-ios-separator); background: var(--color-surface-card);
+    transition: transform .25s var(--ease-spring), border-color .2s, box-shadow .2s; }
+  .cell:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+    box-shadow: var(--shadow-card); }
+  .cell svg { width: 22px; height: 22px; color: var(--text-body); }
+  .cell .nm { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted);
+    max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell.missing { opacity: .35; }
+  .cell.missing::after { content: "缺失"; font-size: 10px; color: var(--color-ios-red); position: absolute; top: 6px; right: 8px; }
+  /* 规范演示 */
+  .demo-row { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; padding: 18px 0;
+    border-bottom: 1px solid var(--color-ios-separator); }
+  .demo-row:last-child { border-bottom: none; }
+  .demo-item { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text-secondary); }
+  .demo-item svg { flex: none; }
+  .card { border: 1px solid var(--color-ios-separator); border-radius: var(--radius-xl);
+    background: var(--color-surface-card); padding: 22px 24px; box-shadow: var(--shadow-card); }
+  pre { background: var(--color-surface-fill); border: 1px solid var(--color-ios-separator);
+    border-radius: var(--radius-md); padding: 14px 16px; font-family: var(--font-mono);
+    font-size: 12.5px; line-height: 1.7; overflow-x: auto; color: var(--text-body); }
+  pre .c { color: color-mix(in srgb, var(--color-ios-purple) 85%, var(--color-foreground)); }
+  pre .t { color: var(--color-primary); }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60;
+    display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px;
+    border-radius: var(--radius-pill); font-size: 13px; color: var(--text-body);
+    background: var(--color-surface-popover); box-shadow: var(--shadow-menu);
+    animation: toastIn .42s var(--ease-spring) both; }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(-12px) scale(.94); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
+  .toast.out { opacity: 0; transition: opacity .3s; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <!-- 头部 -->
+  <div class="flex items-start justify-between gap-4">
+    <div>
+      <h1 class="font-heading text-[30px] font-semibold" style="letter-spacing:-.025em">图标库</h1>
+      <p class="mt-1 text-[13.5px]" style="color:var(--text-muted)">
+        <span id="count">–</span> 个线性图标 · Lucide（ISC）· SF Symbols 同款规格：24 网格 / 2px 描边 / 圆头圆角 / <code class="font-mono text-[12px]">currentColor</code> 继承
+      </p>
+    </div>
+    <div class="seg" role="group" aria-label="主题">
+      <button data-set-theme="auto" class="on">自动</button>
+      <button data-set-theme="light">浅色</button>
+      <button data-set-theme="dark">深色</button>
+    </div>
+  </div>
+
+  <!-- 搜索 -->
+  <div class="mt-6 flex items-center justify-between gap-4 flex-wrap">
+    <label class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="q" type="search" placeholder="搜索图标名，如 chevron / circle / user…" autocomplete="off">
+    </label>
+    <p class="text-[12px]" style="color:var(--text-placeholder)">点击图标复制名称</p>
+  </div>
+
+  <!-- 图标网格（JS 渲染） -->
+  <div id="library"></div>
+
+  <!-- 使用规范 -->
+  <h2 class="mt-14 font-heading text-[20px] font-semibold" style="letter-spacing:-.02em">使用规范</h2>
+  <div class="card mt-5">
+    <div class="demo-row" id="demo-size"></div>
+    <div class="demo-row" id="demo-weight"></div>
+    <div class="demo-row" id="demo-color"></div>
+  </div>
+
+  <h2 class="mt-12 font-heading text-[20px] font-semibold" style="letter-spacing:-.02em">接入方式</h2>
+  <div class="card mt-5"><pre><span class="c">&lt;!-- 推荐：内联 SVG，currentColor 自动随文字色/主题翻转 --&gt;</span>
+&lt;svg width=<span class="t">"20"</span> height=<span class="t">"20"</span> viewBox=<span class="t">"0 0 24 24"</span> fill=<span class="t">"none"</span>
+     stroke=<span class="t">"currentColor"</span> stroke-width=<span class="t">"2"</span>
+     stroke-linecap=<span class="t">"round"</span> stroke-linejoin=<span class="t">"round"</span>&gt;…&lt;/svg&gt;
+
+<span class="c">&lt;!-- 或 &lt;img&gt; 引用（颜色固定，暗色需准备两份或 CSS filter 反色）--&gt;</span>
+&lt;img src=<span class="t">"icons/check.svg"</span> width=<span class="t">"20"</span> height=<span class="t">"20"</span> alt=<span class="t">"完成"</span>&gt;
+
+<span class="c">/* 尺寸改 width/height；粗细改 stroke-width(1.5 细 / 2 标准 / 2.5 粗)；
+   颜色用 token：var(--text-secondary) 次级、--color-ios-green 成功 … */</span></pre></div>
+
+  <p class="mt-8 text-[12px]" style="color:var(--text-placeholder)">
+    来源：lucide-static v0.544.0（ISC License，含 Feather MIT 继承条款，见 icons/LICENSE-lucide.txt）。
+    Apple SF Symbols 为 Apple 私有资产，不可打包分发，本库为其风格替代。
+  </p>
+</div>
+
+<script>
+// —— 分类清单（与 icons/ 目录一一对应）——
+const CATS = [
+  ['箭头 / 导航', ['chevron-right','chevron-left','chevron-up','chevron-down','arrow-right','arrow-left','arrow-up-right','external-link','menu']],
+  ['基础操作', ['search','x','check','plus','minus','ellipsis','ellipsis-vertical','copy','clipboard','trash-2','pencil','download','upload','share-2','refresh-cw','log-out','filter','sliders-horizontal','link']],
+  ['通信', ['mail','message-circle','send','bell','bell-off','at-sign']],
+  ['文件 / 数据', ['file-text','folder','image','paperclip','database','code','terminal']],
+  ['媒体', ['play','pause','star','heart','eye','eye-off','clock','calendar']],
+  ['用户', ['user','users','user-plus','smile']],
+  ['状态 / 提示', ['info','circle-alert','triangle-alert','circle-check','circle-x','circle-help','loader-circle']],
+  ['技术 / 安全', ['github','git-branch','cpu','zap','bot','sparkles','key-round','lock','shield-check','settings','globe']],
+  ['主题 / 本地化', ['sun','moon','monitor','languages']],
+  ['布局 / 容器', ['layout-grid','list','house','book-open','tag','package','layers']],
+];
+
+const escapeHtml = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lib = document.getElementById('library');
+let total = 0;
+
+const cell = (name) => {
+  const el = document.createElement('button');
+  el.className = 'cell'; el.dataset.name = name; el.type = 'button';
+  el.title = name;
+  el.innerHTML = '<span class="nm">' + escapeHtml(name) + '</span>';
+  fetch('icons/' + encodeURIComponent(name) + '.svg')
+    .then(r => r.ok ? r.text() : Promise.reject())
+    .then(svg => el.insertAdjacentHTML('afterbegin', svg.replace(/<!--[\s\S]*?-->\s*/, '')))
+    .catch(() => el.classList.add('missing'));
+  el.addEventListener('click', () => copy(name));
+  total++;
+  return el;
+};
+
+CATS.forEach(([title, names]) => {
+  const h = document.createElement('p'); h.className = 'cat-title'; h.textContent = title + ' · ' + names.length;
+  const g = document.createElement('div'); g.className = 'grid';
+  names.forEach(n => g.appendChild(cell(n)));
+  const wrap = document.createElement('section'); wrap.dataset.cat = title;
+  wrap.append(h, g); lib.appendChild(wrap);
+});
+document.getElementById('count').textContent = total;
+
+// —— 搜索过滤 ——
+document.getElementById('q').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#library section').forEach(sec => {
+    let vis = 0;
+    sec.querySelectorAll('.cell').forEach(c => {
+      const hit = !q || c.dataset.name.includes(q);
+      c.style.display = hit ? '' : 'none'; if (hit) vis++;
+    });
+    sec.style.display = vis ? '' : 'none';
+  });
+});
+
+// —— 复制 + Toast ——
+let toastTimer;
+const copy = text => {
+  const done = () => showToast('已复制 ' + text);
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, () => fallback());
+  else fallback();
+  function fallback() {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch {}
+    ta.remove();
+  }
+};
+const showToast = msg => {
+  document.querySelector('.toast')?.remove();
+  clearTimeout(toastTimer);
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--color-ios-green)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' + escapeHtml(msg);
+  document.body.appendChild(t);
+  toastTimer = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, 1600);
+};
+
+// —— 规范演示：尺寸 / 粗细 / 颜色 ——
+const load = name => fetch('icons/' + name + '.svg').then(r => r.text()).then(s => s.replace(/<!--[\s\S]*?-->\s*/, ''));
+(async () => {
+  const I = await load('settings');
+  const size = document.getElementById('demo-size');
+  [16, 20, 24, 32].forEach(px => {
+    size.insertAdjacentHTML('beforeend',
+      '<span class="demo-item"><span style="width:' + px + 'px;height:' + px + 'px;display:inline-flex">' +
+      I.replace('<svg', '<svg width="' + px + '" height="' + px + '"') + '</span>' + px + 'px</span>');
+  });
+  size.insertAdjacentHTML('beforeend', '<span class="demo-item" style="color:var(--text-faint);margin-left:auto">尺寸 = width/height（常用 16 / 20 / 24）</span>');
+  const weight = document.getElementById('demo-weight');
+  [[1.5, '细'], [2, '标准'], [2.5, '粗']].forEach(([w, label]) => {
+    weight.insertAdjacentHTML('beforeend',
+      '<span class="demo-item">' + I.replace('<svg', '<svg width="24" height="24" stroke-width="' + w + '"') + label + ' ' + w + '</span>');
+  });
+  weight.insertAdjacentHTML('beforeend', '<span class="demo-item" style="color:var(--text-faint);margin-left:auto">粗细 = stroke-width</span>');
+  const pairs = [['bell', 'var(--color-primary)', 'primary'], ['circle-check', 'var(--color-ios-green)', 'success'],
+                 ['circle-alert', 'var(--color-ios-orange)', 'warning'], ['circle-x', 'var(--color-ios-red)', 'error'],
+                 ['info', 'var(--text-secondary)', 'secondary'], ['loader-circle', 'var(--text-muted)', 'muted']];
+  const color = document.getElementById('demo-color');
+  for (const [n, c, label] of pairs) {
+    const s = await load(n);
+    color.insertAdjacentHTML('beforeend', '<span class="demo-item" style="color:' + c + '">' + s + label + '</span>');
+  }
+})();
+
+// —— 主题切换 ——
+document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => {
+  const mode = b.dataset.setTheme;
+  if (mode === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = mode;
+  localStorage.setItem('zero4-theme', mode);
+  document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x === b));
+}));
+(() => { const t = localStorage.getItem('zero4-theme');
+  if (t) document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x.dataset.setTheme === t)); })();
+</script>
+</body>
+</html>

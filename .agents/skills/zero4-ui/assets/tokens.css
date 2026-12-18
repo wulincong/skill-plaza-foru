@@ -1,0 +1,313 @@
+/* ============================================================
+ * Zero4-UI Design Tokens（生成物，勿手改）
+ * 来源：design-tokens.json —— 改 token 请改 JSON 后跑 node build-tokens.mjs
+ * 用法：<link rel="stylesheet" href="tokens.css">，然后使用 var(--color-primary) 等
+ * 暗色：默认跟随系统；手动切换给 <html> 设 data-theme="dark" / "light"
+ * ============================================================ */
+:root {
+  color-scheme: light;
+  /* —— 颜色 —— */
+  --color-background: #ffffff;
+  --color-foreground: #1c1c1e;
+  --color-primary: #007aff;
+  --color-primary-hover: #0071e3;
+  --color-primary-foreground: #ffffff;
+  --color-primary-soft: #007aff14;
+  --color-primary-tint: #007aff0a;
+  --color-ios-blue: #007aff;
+  --color-ios-green: #34c759;
+  --color-ios-red: #ff3b30;
+  --color-ios-orange: #ff9500;
+  --color-ios-purple: #af52de;
+  --color-ios-pink: #ff2d55;
+  --color-ios-gray: #8e8e93;
+  --color-ios-light-gray: #f2f2f7;
+  --color-ios-separator: #3c3c4321;
+  --color-ios-separator-soft: #3c3c430f;
+  --color-ink: #202020;
+  --color-ink-hover: #383838;
+  --color-ink-disabled: #B2B2B2;
+  --color-ink-dark-card: #111111;
+  --color-surface-sidebar: #f2f2f7e6;
+  --color-surface-card: #ffffffb8;
+  --color-surface-popover: #ffffffeb;
+  --color-surface-secondary: #fff9;
+  --color-surface-muted: #7474801f;
+  --color-surface-input: #fffc;
+  --color-surface-input-border: #e6e9ef;
+  --color-surface-icon-border: #e4e4e4;
+  --color-surface-switch-off: #e9e9ea;
+  --color-surface-switch-off-disabled: #e4e4e7;
+  --color-surface-fill: #0000000a;
+  --color-chart-1: #007aff;
+  --color-chart-2: #34c759;
+  --color-chart-3: #ff9500;
+  --color-chart-4: #af52de;
+  --color-chart-5: #ff2d55;
+  --text-strong: rgba(0,0,0,.9);
+  --text-body: rgba(0,0,0,.85);
+  --text-secondary: rgba(0,0,0,.62);
+  --text-muted: rgba(0,0,0,.5);
+  --text-faint: rgba(0,0,0,.45);
+  --text-placeholder: rgba(0,0,0,.35);
+  /* —— 玻璃拟态 —— */
+  --glass-bg: #ffffffa6;
+  --glass-bg-strong: #ffffffd9;
+  --glass-bg-pill: #ffffffb3;
+  --glass-border: #ffffffe6;
+  --glass-border-strong: #fffffff2;
+  --glass-border-pill: #ffffffd9;
+  --glass-border-outer: #3c3c431a;
+  --glass-nav-bg: rgba(255,255,255,.72);
+  --glass-nav-border: rgba(60,60,67,.1);
+  --glass-nav-highlight: rgba(255,255,255,.6);
+  --glass-blur: blur(24px) saturate(180%);
+  --glass-blur-strong: blur(32px) saturate(200%);
+  --glass-blur-nav: saturate(180%) blur(24px);
+  --glass-blur-pill: blur(12px) saturate(160%);
+  /* —— 阴影 —— */
+  --shadow-card: 0 4px 24px rgba(0,0,0,.05);
+  --shadow-soft: 0 1px 2px rgba(0,0,0,.04);
+  --shadow-menu: 0 12px 40px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.06);
+  --shadow-glass: inset 0 1px #ffffffe6, inset 0 -1px #0000000a, 0 4px 24px #0000000f, 0 1px 2px #0000000a;
+  --shadow-glass-hover: inset 0 1px #fffffff2, inset 0 -1px #00000008, 0 12px 40px #0000001a, 0 2px 6px #0000000f;
+  --shadow-glass-pill: 0 2px 8px #0000000f, inset 0 1px #ffffffe6;
+  --shadow-glass-strong: 0 12px 40px #0000001a, 0 1px 3px #0000000d;
+  --shadow-primary-glow: 0 2px 8px rgba(0,122,255,.25);
+  --shadow-primary-glow-hover: 0 4px 16px rgba(0,122,255,.35);
+  --shadow-ink: 0 2px 0 0 rgba(187,187,187,.05);
+  /* —— 渐变 —— */
+  --gradient-blue: linear-gradient(135deg,#007aff,#5ac8fa);
+  --gradient-purple: linear-gradient(135deg,#af52de,#007aff);
+  --gradient-rainbow: linear-gradient(90deg,#ff4242,#ffa142,#dada0b,#28bd28,#42d0ff,#66f,#ff42ff,#ff4242);
+  --gradient-install-glow: linear-gradient(135deg,#007aff24,#af52de14,#ffffff80);
+  /* —— 字体 —— */
+  --font-body: "Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+  --font-heading: "Outfit",-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC",sans-serif;
+  --font-mono: "JetBrains Mono","SF Mono",ui-monospace,monospace;
+  --font-serif-accent: Literata;
+  /* —— 字号阶梯（size / line-height / tracking / weight）—— */
+  --text-display-xl: 56px; --text-display-xl-lh: 64px; --text-display-xl-ls: -0.035em;
+  --text-display-lg: 44px; --text-display-lg-lh: 1.15; --text-display-lg-ls: -0.035em;
+  --text-display: 40px; --text-display-lh: 1.3; --text-display-ls: -0.028em;
+  --text-title: 22px; --text-title-lh: 1.4; --text-title-ls: -0.02em;
+  --text-heading: 17px; --text-heading-lh: 1.4; --text-heading-ls: -0.02em;
+  --text-body-lg: 16px; --text-body-lg-lh: 25.6px; --text-body-lg-ls: 0;
+  --text-body: 15px; --text-body-lh: 22px; --text-body-ls: 0;
+  --text-caption: 12px; --text-caption-lh: 1.5; --text-caption-ls: 0;
+  --text-micro: 11px; --text-micro-lh: 1.45; --text-micro-ls: 0;
+  /* —— 圆角 —— */
+  --radius-pill: 980px;
+  --radius-glow: 24px;
+  --radius-xl: 20px;
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 10px;
+  --radius-field: 11px;
+  --radius-chip: 8px;
+  --radius-xs: 5px;
+  /* —— 动效：缓动 / 时长 —— */
+  --ease-standard: cubic-bezier(.25,1,.5,1);
+  --ease-spring: cubic-bezier(.34,1.56,.64,1);
+  --ease-sheet: cubic-bezier(.32,.72,.25,1);
+  --duration-fast: .18s;
+  --duration-base: .25s;
+  --duration-slow: .3s;
+  --duration-rise: .45s;
+  --duration-reveal: .5s;
+  /* —— 布局 —— */
+  --layout-container: 1280px;
+  --layout-gutter: max(48px, 50% - 640px);
+  --layout-nav: 60px;
+  --layout-hero-pt: 200px;
+  --layout-reading: 760px;
+  --layout-sidebar: 260px;
+  --bp-nav: 1100px;
+  --bp-wide: 1280px;
+}
+
+/* —— 暗色（跟随系统；data-theme="light" 可强制浅色）—— */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    /* —— 颜色 —— */
+    --color-background: #000000;
+    --color-foreground: #f5f5f7;
+    --color-primary: #0a84ff;
+    --color-primary-hover: #409cff;
+    --color-primary-foreground: #ffffff;
+    --color-primary-soft: #0a84ff29;
+    --color-primary-tint: #0a84ff14;
+    --color-ios-blue: #0a84ff;
+    --color-ios-green: #30d158;
+    --color-ios-red: #ff453a;
+    --color-ios-orange: #ff9f0a;
+    --color-ios-purple: #bf5af2;
+    --color-ios-pink: #ff375f;
+    --color-ios-gray: #8e8e93;
+    --color-ios-light-gray: #1c1c1e;
+    --color-ios-separator: #54545866;
+    --color-ios-separator-soft: #ffffff12;
+    --color-ink: #f5f5f7;
+    --color-ink-hover: #ffffff;
+    --color-ink-disabled: #6c6c70;
+    --color-ink-dark-card: #1c1c1e;
+    --color-surface-sidebar: #1c1c1ee6;
+    --color-surface-card: #1c1c1ed9;
+    --color-surface-popover: #2c2c2ef2;
+    --color-surface-secondary: #ffffff14;
+    --color-surface-muted: #ffffff1a;
+    --color-surface-input: #ffffff0f;
+    --color-surface-input-border: #3a3a3e;
+    --color-surface-icon-border: #3a3a3e;
+    --color-surface-switch-off: #39393d;
+    --color-surface-switch-off-disabled: #333338;
+    --color-surface-fill: #ffffff0d;
+    --color-chart-1: #0a84ff;
+    --color-chart-2: #30d158;
+    --color-chart-3: #ff9f0a;
+    --color-chart-4: #bf5af2;
+    --color-chart-5: #ff375f;
+    --text-strong: rgba(245,245,247,.95);
+    --text-body: rgba(245,245,247,.88);
+    --text-secondary: rgba(235,235,245,.68);
+    --text-muted: rgba(235,235,245,.6);
+    --text-faint: rgba(235,235,245,.55);
+    --text-placeholder: rgba(235,235,245,.42);
+    /* —— 玻璃拟态 —— */
+    --glass-bg: #1c1c1ea6;
+    --glass-bg-strong: #2c2c2ed9;
+    --glass-bg-pill: #2c2c2eb3;
+    --glass-border: #ffffff1f;
+    --glass-border-strong: #ffffff24;
+    --glass-border-pill: #ffffff29;
+    --glass-border-outer: #ffffff1a;
+    --glass-nav-bg: rgba(18,18,20,.72);
+    --glass-nav-border: rgba(255,255,255,.1);
+    --glass-nav-highlight: rgba(255,255,255,.07);
+    --glass-blur: blur(24px) saturate(180%);
+    --glass-blur-strong: blur(32px) saturate(200%);
+    --glass-blur-nav: saturate(180%) blur(24px);
+    --glass-blur-pill: blur(12px) saturate(160%);
+    /* —— 阴影 —— */
+    --shadow-card: 0 4px 24px rgba(0,0,0,.5);
+    --shadow-soft: 0 1px 2px rgba(0,0,0,.4);
+    --shadow-menu: 0 12px 40px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.4);
+    --shadow-glass: inset 0 1px rgba(255,255,255,.07), inset 0 -1px rgba(0,0,0,.3), 0 4px 24px rgba(0,0,0,.5), 0 1px 2px rgba(0,0,0,.35);
+    --shadow-glass-hover: inset 0 1px rgba(255,255,255,.1), inset 0 -1px rgba(0,0,0,.25), 0 12px 40px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4);
+    --shadow-glass-pill: 0 2px 8px rgba(0,0,0,.45), inset 0 1px rgba(255,255,255,.08);
+    --shadow-glass-strong: 0 12px 40px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.4);
+    --shadow-primary-glow: 0 2px 8px rgba(10,132,255,.35);
+    --shadow-primary-glow-hover: 0 4px 16px rgba(10,132,255,.45);
+    --shadow-ink: 0 2px 0 0 rgba(255,255,255,.06);
+    /* —— 渐变 —— */
+    --gradient-blue: linear-gradient(135deg,#0a84ff,#64d2ff);
+    --gradient-purple: linear-gradient(135deg,#bf5af2,#0a84ff);
+    --gradient-rainbow: linear-gradient(90deg,#ff4242,#ffa142,#dada0b,#28bd28,#42d0ff,#66f,#ff42ff,#ff4242);
+    --gradient-install-glow: linear-gradient(135deg,#0a84ff29,#bf5af219,#ffffff1a);
+  }
+}
+
+/* —— 暗色（手动：html data-theme="dark"）—— */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    /* —— 颜色 —— */
+    --color-background: #000000;
+    --color-foreground: #f5f5f7;
+    --color-primary: #0a84ff;
+    --color-primary-hover: #409cff;
+    --color-primary-foreground: #ffffff;
+    --color-primary-soft: #0a84ff29;
+    --color-primary-tint: #0a84ff14;
+    --color-ios-blue: #0a84ff;
+    --color-ios-green: #30d158;
+    --color-ios-red: #ff453a;
+    --color-ios-orange: #ff9f0a;
+    --color-ios-purple: #bf5af2;
+    --color-ios-pink: #ff375f;
+    --color-ios-gray: #8e8e93;
+    --color-ios-light-gray: #1c1c1e;
+    --color-ios-separator: #54545866;
+    --color-ios-separator-soft: #ffffff12;
+    --color-ink: #f5f5f7;
+    --color-ink-hover: #ffffff;
+    --color-ink-disabled: #6c6c70;
+    --color-ink-dark-card: #1c1c1e;
+    --color-surface-sidebar: #1c1c1ee6;
+    --color-surface-card: #1c1c1ed9;
+    --color-surface-popover: #2c2c2ef2;
+    --color-surface-secondary: #ffffff14;
+    --color-surface-muted: #ffffff1a;
+    --color-surface-input: #ffffff0f;
+    --color-surface-input-border: #3a3a3e;
+    --color-surface-icon-border: #3a3a3e;
+    --color-surface-switch-off: #39393d;
+    --color-surface-switch-off-disabled: #333338;
+    --color-surface-fill: #ffffff0d;
+    --color-chart-1: #0a84ff;
+    --color-chart-2: #30d158;
+    --color-chart-3: #ff9f0a;
+    --color-chart-4: #bf5af2;
+    --color-chart-5: #ff375f;
+    --text-strong: rgba(245,245,247,.95);
+    --text-body: rgba(245,245,247,.88);
+    --text-secondary: rgba(235,235,245,.68);
+    --text-muted: rgba(235,235,245,.6);
+    --text-faint: rgba(235,235,245,.55);
+    --text-placeholder: rgba(235,235,245,.42);
+    /* —— 玻璃拟态 —— */
+    --glass-bg: #1c1c1ea6;
+    --glass-bg-strong: #2c2c2ed9;
+    --glass-bg-pill: #2c2c2eb3;
+    --glass-border: #ffffff1f;
+    --glass-border-strong: #ffffff24;
+    --glass-border-pill: #ffffff29;
+    --glass-border-outer: #ffffff1a;
+    --glass-nav-bg: rgba(18,18,20,.72);
+    --glass-nav-border: rgba(255,255,255,.1);
+    --glass-nav-highlight: rgba(255,255,255,.07);
+    --glass-blur: blur(24px) saturate(180%);
+    --glass-blur-strong: blur(32px) saturate(200%);
+    --glass-blur-nav: saturate(180%) blur(24px);
+    --glass-blur-pill: blur(12px) saturate(160%);
+    /* —— 阴影 —— */
+    --shadow-card: 0 4px 24px rgba(0,0,0,.5);
+    --shadow-soft: 0 1px 2px rgba(0,0,0,.4);
+    --shadow-menu: 0 12px 40px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.4);
+    --shadow-glass: inset 0 1px rgba(255,255,255,.07), inset 0 -1px rgba(0,0,0,.3), 0 4px 24px rgba(0,0,0,.5), 0 1px 2px rgba(0,0,0,.35);
+    --shadow-glass-hover: inset 0 1px rgba(255,255,255,.1), inset 0 -1px rgba(0,0,0,.25), 0 12px 40px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4);
+    --shadow-glass-pill: 0 2px 8px rgba(0,0,0,.45), inset 0 1px rgba(255,255,255,.08);
+    --shadow-glass-strong: 0 12px 40px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.4);
+    --shadow-primary-glow: 0 2px 8px rgba(10,132,255,.35);
+    --shadow-primary-glow-hover: 0 4px 16px rgba(10,132,255,.45);
+    --shadow-ink: 0 2px 0 0 rgba(255,255,255,.06);
+    /* —— 渐变 —— */
+    --gradient-blue: linear-gradient(135deg,#0a84ff,#64d2ff);
+    --gradient-purple: linear-gradient(135deg,#bf5af2,#0a84ff);
+    --gradient-rainbow: linear-gradient(90deg,#ff4242,#ffa142,#dada0b,#28bd28,#42d0ff,#66f,#ff42ff,#ff4242);
+    --gradient-install-glow: linear-gradient(135deg,#0a84ff29,#bf5af219,#ffffff1a);
+}
+
+/* —— keyframes（token 原值 + 组合方案关键帧）—— */
+@keyframes fadeUp { 0% {opacity:0; transform:translateY(24px)} to {opacity:1; transform:translateY(0)} }
+@keyframes glassReveal { 0% {filter:blur(4px); opacity:0; transform:translateY(16px) scale(.98)} 100% {filter:blur(0); opacity:1; transform:translateY(0) scale(1)} }
+@keyframes heroImgIn { 0% {opacity:0; transform:translateY(20px) scale(.97)} to {opacity:1; transform:translateY(0) scale(1)} }
+@keyframes scaleIn { 0% {opacity:0; transform:scale(.94)} to {opacity:1; transform:scale(1)} }
+@keyframes fadeIn { 0% {opacity:0} to {opacity:1} }
+@keyframes navMegaEnter { 0% {opacity:0; transform:translateY(-6px)} to {opacity:1; transform:translateY(0)} }
+@keyframes bubbleRise { 0% {opacity:0; transform:translateY(10px)} to {opacity:1; transform:translateY(0)} }
+@keyframes floatOrb { 0%,100% {transform:translate(0) scale(1)} 33% {transform:translate(20px,-15px) scale(1.04)} 66% {transform:translate(-10px,10px) scale(.97)} }
+@keyframes gentlePulse { 0%,100% {opacity:1; transform:scale(1)} 50% {opacity:.75; transform:scale(.98)} }
+@keyframes rainbowBorder { 0% {background-position:0%} to {background-position:200%} }
+@keyframes shimmer { 0% {background-position:-200%} to {background-position:200%} }
+@keyframes caretBlink { 0%,70%,to {opacity:1} 20%,50% {opacity:0} }
+@keyframes charIn { 0% {opacity:0; filter:blur(4px); transform:translateY(3px)} 100% {opacity:1; filter:blur(0); transform:none} }
+@keyframes menuIn { from {opacity:0; transform:scale(.97) translateY(-4px)} to {opacity:1; transform:none} }
+@keyframes toastIn { from {opacity:0; transform:translateY(-12px) scale(.94)} to {opacity:1; transform:none} }
+
+/* —— 便利类（字体族 / 渐变文字，纯 CSS 项目直接可用）—— */
+.font-body { font-family: var(--font-body); }
+.font-heading { font-family: var(--font-heading); }
+.font-mono { font-family: var(--font-mono); }
+.text-gradient-blue { background: var(--gradient-blue); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.text-gradient-purple { background: var(--gradient-purple); -webkit-background-clip: text; background-clip: text; color: transparent; }

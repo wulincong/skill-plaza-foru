@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>data-clean · 技能详情 · Zero4-UI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: ['selector', '[data-theme="dark"]'],
+    theme: { extend: {
+      colors: {"primary":{"DEFAULT":"var(--color-primary)","hover":"var(--color-primary-hover)","foreground":"var(--color-primary-foreground)","soft":"var(--color-primary-soft)"},"ios":{"separator":"var(--color-ios-separator)","separator-soft":"var(--color-ios-separator-soft)","purple":"var(--color-ios-purple)","orange":"var(--color-ios-orange)","green":"var(--color-ios-green)"},"ink":{"DEFAULT":"var(--color-ink)","hover":"var(--color-ink-hover)","dark-card":"var(--color-ink-dark-card)"},"surface":{"popover":"var(--color-surface-popover)","card":"var(--color-surface-card)","input":"var(--color-surface-input)","input-border":"var(--color-surface-input-border)","fill":"var(--color-surface-fill)","muted":"var(--color-surface-muted)"},"fg":{"strong":"var(--text-strong)","body":"var(--text-body)","secondary":"var(--text-secondary)","muted":"var(--text-muted)","faint":"var(--text-faint)","placeholder":"var(--text-placeholder)"}},
+      fontFamily: { body: "\"Plus Jakarta Sans\",-apple-system,\"PingFang SC\",sans-serif", heading: "\"Outfit\",-apple-system,\"PingFang SC\",sans-serif", mono: "\"JetBrains Mono\",ui-monospace,monospace" },
+      fontSize: { "display-lg": ["28px", {"lineHeight":"1.25","letterSpacing":"-0.03em","fontWeight":"600"}], title: ["22px",{"lineHeight":"1.4","letterSpacing":"-0.02em","fontWeight":"600"}], body: ["15px",{"lineHeight":"22px"}], caption: ["12px",{"lineHeight":"1.5"}], micro: ["11px",{"lineHeight":"1.45"}] },
+      borderRadius: { pill: "980px", xl: "20px", lg: "16px", md: "12px", sm: "10px", field: "11px", chip: "8px" },
+      boxShadow: { card: "var(--shadow-card)", soft: "var(--shadow-soft)", "primary-glow": "var(--shadow-primary-glow)", menu: "var(--shadow-menu)" },
+      transitionTimingFunction: { standard: "cubic-bezier(.25,1,.5,1)", spring: "cubic-bezier(.34,1.56,.64,1)" },
+      maxWidth: { container: "1280px" },
+    } },
+  };
+</script>
+<link rel="stylesheet" href="tokens.css">
+<script>
+  (() => { const t = localStorage.getItem('zero4-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+</script>
+<style>
+  body { font-family: var(--font-body); color: var(--color-foreground); background: var(--color-background);
+         transition: background-color .35s ease, color .35s ease; }
+  .nav-glass { backdrop-filter: var(--glass-blur-nav); -webkit-backdrop-filter: var(--glass-blur-nav);
+    background: var(--glass-nav-bg); border-bottom: .5px solid var(--glass-nav-border);
+    box-shadow: inset 0 .5px var(--glass-nav-highlight); }
+  .nav-link { color: var(--text-secondary); font-size: 14px; letter-spacing: -.01em; padding: 0 10px; height: 40px;
+    display: inline-flex; align-items: center; text-decoration: none; transition: color .2s; }
+  .nav-link:hover { color: var(--text-body); }
+  .nav-link.active { color: var(--text-strong); font-weight: 500; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--radius-chip); padding: 3px 9px;
+    font-size: 12px; background: var(--color-surface-fill); color: var(--text-secondary); }
+  .chip-mono { font-family: var(--font-mono); font-size: 11px; }
+  .tab { position: relative; height: 44px; padding: 0 2px; margin-right: 28px; font-size: 15px;
+    color: var(--text-muted); background: none; border: none; font-family: inherit; cursor: pointer;
+    transition: color .2s; }
+  .tab:hover { color: var(--text-body); }
+  .tab.on { color: var(--text-strong); font-weight: 500; }
+  .tab.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+    border-radius: 2px; background: var(--color-foreground); }
+  .side-card { border: 1px solid var(--color-ios-separator); border-radius: var(--radius-lg);
+    background: var(--color-surface-popover); padding: 18px; }
+  .meta-row { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 9px 0; font-size: 13px; }
+  .meta-row + .meta-row { border-top: 1px solid var(--color-ios-separator-soft); }
+  .meta-k { color: var(--text-faint); }
+  .copy-pill { display: flex; align-items: center; gap: 8px; height: 42px; border: 1px solid var(--color-ios-separator);
+    border-radius: var(--radius-field); background: var(--color-surface-input); padding: 0 6px 0 14px;
+    font-family: var(--font-mono); font-size: 12.5px; color: var(--text-secondary);
+    transition: border-color .2s; }
+  .copy-pill:hover { border-color: var(--color-primary); }
+  .copy-btn { height: 30px; width: 30px; flex: none; display: grid; place-items: center; border: none;
+    border-radius: 7px; background: var(--color-surface-fill); color: var(--text-secondary); cursor: pointer;
+    transition: background-color .2s, color .2s; }
+  .copy-btn:hover { background: var(--color-primary); color: var(--color-primary-foreground); }
+  .btn-primary { display: inline-flex; height: 42px; align-items: center; justify-content: center; gap: 7px;
+    border: none; border-radius: var(--radius-pill); padding: 0 26px; background: var(--color-primary);
+    color: var(--color-primary-foreground); font-size: 14px; font-weight: 600; cursor: pointer;
+    box-shadow: var(--shadow-primary-glow); transition: all .3s var(--ease-spring); }
+  .btn-primary:hover { background: var(--color-primary-hover); transform: scale(1.03); }
+  .btn-ghost { display: inline-flex; height: 42px; align-items: center; justify-content: center; gap: 7px;
+    border: 1px solid var(--color-surface-input-border); border-radius: var(--radius-pill); padding: 0 22px;
+    background: var(--color-surface-input); color: var(--text-body); font-size: 14px; font-weight: 500;
+    cursor: pointer; transition: background-color .2s, border-color .2s; }
+  .btn-ghost:hover { background: var(--color-surface-fill); }
+  .seg { display: flex; gap: 3px; border-radius: var(--radius-sm); padding: 3px; background: var(--color-surface-fill); }
+  .seg button { height: 26px; border: none; border-radius: 7px; padding: 0 13px; font-family: inherit;
+    font-size: 12px; font-weight: 500; color: var(--text-secondary); background: transparent; cursor: pointer; }
+  .seg button.on { background: var(--color-surface-popover); color: var(--text-body);
+    box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-ios-separator); }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  /* .markdown-body：token 层原值，颜色 token 化（暗色自动翻转） */
+  .markdown-body { color: var(--text-body); word-break: break-word; font-size: 15px; line-height: 1.8; }
+  .markdown-body h2, .markdown-body h3 { font-family: var(--font-heading); color: var(--color-foreground);
+    margin-top: 1.5em; margin-bottom: .6em; font-weight: 700; }
+  .markdown-body h2 { letter-spacing: -.028em; font-size: 1.45em; }
+  .markdown-body h3 { letter-spacing: -.02em; font-size: 1.2em; }
+  .markdown-body p { margin-bottom: 1em; line-height: 1.8; }
+  .markdown-body ol { margin-bottom: 1em; padding-left: 1.8em; list-style: decimal; }
+  .markdown-body li { margin-bottom: .35em; line-height: 1.75; }
+  .markdown-body blockquote { color: var(--text-muted); background: var(--color-primary-tint);
+    border-left: 3px solid var(--color-primary); border-radius: 0 8px 8px 0; margin: 1em 0; padding: .6em 1em; }
+  .markdown-body blockquote p { margin-bottom: 0; }
+  .markdown-body a { color: var(--color-primary); text-decoration: none; }
+  .markdown-body a:hover { text-decoration: underline; }
+  .markdown-body table { border-collapse: collapse; width: max-content; max-width: 100%; margin: 1em 0;
+    font-size: .9em; display: block; overflow-x: auto; }
+  .markdown-body th, .markdown-body td { border: 1px solid var(--color-ios-separator); padding: .5em 1em; }
+  .markdown-body th { color: var(--color-foreground); background: var(--color-surface-muted); font-weight: 600; }
+  .markdown-body td { color: var(--text-secondary); }
+  .markdown-body code { font-size: .88em; font-family: var(--font-mono); color: var(--color-ios-purple);
+    background: color-mix(in srgb, var(--color-ios-purple) 8%, transparent); border-radius: 5px; padding: .15em .4em; }
+  .markdown-body pre { background: var(--color-surface-fill); border: 1px solid var(--color-ios-separator-soft);
+    border-radius: 10px; margin: 1em 0; padding: 1em 1.2em; font-size: .88em; line-height: 1.6; overflow-x: auto; }
+  .markdown-body pre code { color: var(--text-body); background: none; border-radius: 0; padding: 0; }
+</style>
+</head>
+<body>
+
+<header class="nav-glass fixed left-0 right-0 top-0 z-50">
+  <div class="mx-auto flex min-h-[60px] max-w-container items-center justify-between px-4" style="margin-left:max(48px,50% - 640px);margin-right:max(48px,50% - 640px)">
+    <div class="flex items-center gap-6">
+      <a href="#" class="flex items-center gap-2 font-semibold tracking-tight">
+        <span class="inline-block h-7 w-7 rounded-chip" style="background:var(--gradient-blue)"></span>Zero4-UI
+      </a>
+      <nav class="hidden gap-1 md:flex" aria-label="主导航">
+        <a class="nav-link" href="#">技能</a>
+        <a class="nav-link" href="#">插件</a>
+        <a class="nav-link" href="#">文档</a>
+      </nav>
+    </div>
+    <div class="flex items-center gap-4">
+      <div class="seg" role="group" aria-label="主题">
+        <button data-set-theme="auto" class="on">自动</button>
+        <button data-set-theme="light">浅色</button>
+        <button data-set-theme="dark">深色</button>
+      </div>
+      <button class="inline-flex h-9 items-center gap-1 rounded-pill bg-ink px-4 text-[13px] font-semibold" style="color:var(--color-background)">发布 Skill</button>
+    </div>
+  </div>
+</header>
+
+<main class="mx-auto max-w-container px-4 pb-20 pt-[92px]" style="margin-left:max(48px,50% - 640px);margin-right:max(48px,50% - 640px)">
+
+  <!-- 面包屑 -->
+  <nav class="flex items-center gap-2 text-[13px]" aria-label="面包屑" style="color:var(--text-faint)">
+    <a href="#" style="color:var(--text-faint)">技能广场</a>
+    <span>/</span><a href="#" style="color:var(--text-faint)">数据处理</a>
+    <span>/</span><span style="color:var(--text-secondary)">data-clean</span>
+  </nav>
+
+  <!-- 技能头部 -->
+  <section class="mt-5 flex flex-wrap items-start gap-6">
+    <div class="flex h-[76px] w-[76px] flex-none items-center justify-center rounded-xl text-[30px] font-bold font-heading"
+         style="background:var(--gradient-install-glow);color:var(--color-primary)">D</div>
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h1 class="font-heading text-display-lg">data-clean</h1>
+        <span class="chip chip-mono">v1.0.0</span>
+        <span class="chip" style="background:color-mix(in srgb, var(--color-ios-green) 12%, transparent);color:var(--color-ios-green)">已通过审核</span>
+      </div>
+      <p class="mt-2 max-w-[560px] text-body" style="color:var(--text-muted)">CSV / JSON 数据清洗与去重：缺失值填充、格式归一、重复行检测，一次调用完成清洗流水线。</p>
+      <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]" style="color:var(--text-faint)">
+        <span class="flex items-center gap-2">
+          <span class="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold" style="background:var(--color-primary-soft);color:var(--color-primary)">晴</span>
+          <span style="color:var(--text-secondary)">晴天小分队</span>
+        </span>
+        <span class="flex items-center gap-1.5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>12.4k 安装</span>
+        <span class="flex items-center gap-1.5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>842 星</span>
+        <span>MIT 许可</span>
+        <span>更新于 3 天前</span>
+      </div>
+    </div>
+    <div class="flex flex-none items-center gap-3">
+      <button class="btn-primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        安装 Skill
+      </button>
+      <button class="btn-ghost">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.77 1.04.77 2.1v3.12c0 .3.21.66.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+        GitHub
+      </button>
+    </div>
+  </section>
+
+  <!-- 标签页 -->
+  <div class="mt-8 flex items-end" style="border-bottom:1px solid var(--color-ios-separator)" role="tablist">
+    <button class="tab on" role="tab" aria-selected="true">详情</button>
+    <button class="tab" role="tab" aria-selected="false">版本历史</button>
+    <button class="tab" role="tab" aria-selected="false">评论 <span style="color:var(--text-faint)">7</span></button>
+  </div>
+
+  <!-- 内容区：README + 侧栏 -->
+  <div class="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <article class="markdown-body min-w-0">
+      <h2>简介</h2>
+      <p><code>data-clean</code> 面向 LLM 智能体的数据预处理技能：输入脏数据，输出干净数据。支持 CSV 与 JSON 两种格式，内置 30+ 清洗规则。</p>
+      <h3>快速开始</h3>
+      <pre><code>skills.use('data-clean', {
+  input: './orders.csv',
+  rules: ['dedup', 'trim', 'fillna(strategy=mean)', 'date_normalize']
+});</code></pre>
+      <h3>规则说明</h3>
+      <table><thead><tr><th>规则</th><th>作用</th><th>默认值</th></tr></thead><tbody>
+      <tr><td><code>dedup</code></td><td>按主键去重，保留最新</td><td>开启</td></tr>
+      <tr><td><code>trim</code></td><td>去除首尾空白与不可见字符</td><td>开启</td></tr>
+      <tr><td><code>fillna</code></td><td>缺失值填充（mean/zero/drop）</td><td>mean</td></tr>
+      <tr><td><code>date_normalize</code></td><td>统一日期格式为 ISO 8601</td><td>关闭</td></tr>
+      </tbody></table>
+      <blockquote><p>大表（&gt;100MB）建议先分片再清洗，规则会自动并行执行。</p></blockquote>
+      <h3>最佳实践</h3>
+      <ol>
+        <li>先用 <code>profile</code> 规则生成数据画像，确认问题列</li>
+        <li>按列定制 <code>fillna</code> 策略，避免均值污染分类字段</li>
+        <li>清洗后调用 <code>report</code> 输出变更摘要，便于审计</li>
+      </ol>
+    </article>
+
+    <aside class="flex flex-col gap-5">
+      <div class="side-card">
+        <div class="text-[13px] font-semibold" style="color:var(--text-body)">安装</div>
+        <div class="copy-pill mt-3">
+          <span class="min-w-0 flex-1 truncate">npx zero4 add data-clean</span>
+          <button class="copy-btn" aria-label="复制安装命令" title="复制安装命令">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          </button>
+        </div>
+        <p class="mt-2.5 text-micro" style="color:var(--text-placeholder)">需要 Node.js 18+，安装后全局可用</p>
+      </div>
+      <div class="side-card">
+        <div class="text-[13px] font-semibold" style="color:var(--text-body)">元信息</div>
+        <div class="mt-1.5">
+          <div class="meta-row"><span class="meta-k">版本</span><span class="font-mono text-[12px]">v1.0.0</span></div>
+          <div class="meta-row"><span class="meta-k">大小</span><span class="font-mono text-[12px]">48 KB</span></div>
+          <div class="meta-row"><span class="meta-k">许可证</span><span>MIT</span></div>
+          <div class="meta-row"><span class="meta-k">兼容</span><span>v2.3 及以上</span></div>
+          <div class="meta-row"><span class="meta-k">依赖</span><span class="font-mono text-[12px]">report-gen（可选）</span></div>
+        </div>
+      </div>
+      <div class="side-card">
+        <div class="text-[13px] font-semibold" style="color:var(--text-body)">相关技能</div>
+        <a href="#" class="meta-row group"><span class="flex items-center gap-2"><span class="flex h-7 w-7 items-center justify-center rounded-chip text-[12px] font-semibold" style="background:var(--color-surface-fill);color:var(--text-secondary)">R</span><span>report-gen</span></span><span style="color:var(--text-placeholder)">周报生成</span></a>
+        <a href="#" class="meta-row"><span class="flex items-center gap-2"><span class="flex h-7 w-7 items-center justify-center rounded-chip text-[12px] font-semibold" style="background:var(--color-surface-fill);color:var(--text-secondary)">W</span><span>web-scraper</span></span><span style="color:var(--text-placeholder)">网页抓取</span></a>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<script>
+document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => {
+  const mode = b.dataset.setTheme;
+  if (mode === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = mode;
+  localStorage.setItem('zero4-theme', mode);
+  document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x === b));
+}));
+(() => { const t = localStorage.getItem('zero4-theme');
+  if (t) document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x.dataset.setTheme === t)); })();
+// 标签页（演示切换）
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => { const on = x === t; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
+}));
+// 复制按钮 → toast 风格反馈（复用 tokens 动效）
+document.querySelector('.copy-btn').addEventListener('click', function () {
+  navigator.clipboard?.writeText('npx zero4 add data-clean').catch(() => {});
+  const old = this.innerHTML;
+  this.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  setTimeout(() => this.innerHTML = old, 1200);
+});
+</script>
+</body>
+</html>

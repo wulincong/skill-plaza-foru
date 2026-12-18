@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · Zero4-UI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=Outfit:wght@500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: ['selector', '[data-theme="dark"]'],
+    theme: { extend: {
+      colors: {"primary":{"DEFAULT":"var(--color-primary)","hover":"var(--color-primary-hover)","foreground":"var(--color-primary-foreground)","soft":"var(--color-primary-soft)"},"ios":{"blue":"var(--color-ios-blue)","red":"var(--color-ios-red)","separator":"var(--color-ios-separator)","separator-soft":"var(--color-ios-separator-soft)"},"ink":{"DEFAULT":"var(--color-ink)","hover":"var(--color-ink-hover)"},"surface":{"popover":"var(--color-surface-popover)","input":"var(--color-surface-input)","input-border":"var(--color-surface-input-border)","fill":"var(--color-surface-fill)"},"fg":{"body":"var(--text-body)","secondary":"var(--text-secondary)","muted":"var(--text-muted)","faint":"var(--text-faint)","placeholder":"var(--text-placeholder)"}},
+      fontFamily: { body: "\"Plus Jakarta Sans\",-apple-system,\"PingFang SC\",sans-serif", heading: "\"Outfit\",-apple-system,\"PingFang SC\",sans-serif", mono: "\"JetBrains Mono\",ui-monospace,monospace" },
+      borderRadius: { pill: "980px", xl: "20px", md: "12px", sm: "10px", field: "11px", chip: "8px" },
+      boxShadow: { card: "var(--shadow-card)", "primary-glow": "var(--shadow-primary-glow)" },
+      transitionTimingFunction: { standard: "cubic-bezier(.25,1,.5,1)", spring: "cubic-bezier(.34,1.56,.64,1)" },
+    } },
+  };
+</script>
+<link rel="stylesheet" href="tokens.css">
+<script>
+  (() => { const t = localStorage.getItem('zero4-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+</script>
+<style>
+  body { font-family: var(--font-body); color: var(--color-foreground); background: var(--color-background);
+         transition: background-color .35s ease, color .35s ease; min-height: 100vh; }
+  .orb-field { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  .orb { position: absolute; filter: blur(70px); pointer-events: none;
+    transition: background 1.2s linear; will-change: transform; }
+  /* 噪点纹理：给折射提供高频结构（平滑光斑平移不可见，有颗粒才会显出"透镜弯曲"），
+     透明度压到无感级别，只有倒角位移区能察觉 */
+  .grain { position: fixed; inset: -60px; z-index: 1; pointer-events: none; opacity: var(--grain-a, .05);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  /* 规律漂移：小幅椭圆 + 缓慢自转（blob 轮廓慢慢翻身），幅度/周期/相位/转角 per-orb 变量给定 */
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes orbDrift {
+      0%, 100% { transform: translate(calc(-1 * var(--dx, 5vw)), 0) rotate(calc(-1 * var(--rot, 10deg))) scale(1); }
+      25%      { transform: translate(0, calc(-1 * var(--dy, 3.5vh))) rotate(var(--rot, 10deg)) scale(1.05); }
+      50%      { transform: translate(var(--dx, 5vw), 0) rotate(calc(-1 * var(--rot, 10deg))) scale(1); }
+      75%      { transform: translate(0, var(--dy, 3.5vh)) rotate(var(--rot, 10deg)) scale(.95); }
+    }
+    .orb { animation: orbDrift var(--dur, 18s) ease-in-out infinite; animation-delay: var(--ph, 0s); }
+  }
+  /* —— iOS 26 拟态玻璃（液态玻璃）三层结构 ——
+     ① 介质层：backdrop-filter 引用 SVG feDisplacementMap，只在倒角(bezel)区产生折射位移，
+        内部平坦 → 背景原样轻磨透过，不扰读；后再接 blur/saturate/brightness。
+     ② 铬环 ::before：1.5px conic 渐变亮边（光向决定明暗分布，随指针微转 + 缓慢摆动）。
+     ③ 流光 ::after：指针跟随高光 + 顶部环境光（--sheen 控制强度）。
+     Firefox/Safari 不认 backdrop-filter:url() → 该声明整体失效，自动回落上一行的重模糊磨砂。 */
+  :root {
+    --bezel: 2px;
+    --glass-tint: linear-gradient(168deg, rgba(255,255,255,.44), rgba(255,255,255,.17) 46%, rgba(255,255,255,.32));
+    --glass-fallback: blur(16px) saturate(170%) brightness(1.05);
+    --rim-hi: rgba(255,255,255,1);
+    --rim-mid: rgba(255,255,255,.38);
+    --rim-lo: rgba(255,255,255,.10);
+    --grain-a: .05;
+    --sheen: .5;
+    --sheen-a: .18;
+    --sheen-b: .13;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --glass-tint: linear-gradient(168deg, rgba(58,58,62,.36), rgba(22,22,24,.26) 46%, rgba(46,46,50,.32));
+    --glass-fallback: blur(16px) saturate(150%) brightness(.9);
+    --rim-hi: rgba(255,255,255,.42);
+    --rim-mid: rgba(255,255,255,.16);
+    --rim-lo: rgba(255,255,255,.05);
+    --grain-a: .08;
+    --sheen-a: .06;
+    --sheen-b: .05;
+    .glass-edge { background: rgba(255,255,255,.025);
+      backdrop-filter: url(#lg-refract) blur(2px) saturate(1.5) brightness(.94); }
+    .glass-frost { backdrop-filter: blur(10px) saturate(1.5) brightness(.92); }
+  } }
+  :root[data-theme="dark"] {
+    --glass-tint: linear-gradient(168deg, rgba(58,58,62,.36), rgba(22,22,24,.26) 46%, rgba(46,46,50,.32));
+    --glass-fallback: blur(16px) saturate(150%) brightness(.9);
+    --rim-hi: rgba(255,255,255,.42);
+    --rim-mid: rgba(255,255,255,.16);
+    --rim-lo: rgba(255,255,255,.05);
+    --grain-a: .08;
+    --sheen-a: .06;
+    --sheen-b: .05;
+  }
+  :root[data-theme="dark"] .glass-edge {
+    background: rgba(255,255,255,.025);
+    backdrop-filter: url(#lg-refract) blur(2px) saturate(1.5) brightness(.94); }
+  :root[data-theme="dark"] .glass-frost { backdrop-filter: blur(10px) saturate(1.5) brightness(.92); }
+  .auth-card { position: relative; z-index: 10; width: min(420px, 92vw);
+    border-radius: 28px; padding: 32px 32px 28px;
+    box-shadow: 0 24px 68px rgba(10,14,28,.24), 0 8px 24px rgba(10,14,28,.13), 0 2px 6px rgba(10,14,28,.07);
+    animation: bubbleRise .5s var(--ease-standard) both; }
+  /* 介质层拆两片（负 z 沉到内容下）：
+     折射环 .glass-edge —— 边框带宽度 = 倒角+2px，只轻磨 3px，位移/色差清晰可辨；
+     磨砂芯 .glass-frost —— 内部 10px 重磨保可读。位移在倒角内缘本就归零 → 硬边界物理无缝。 */
+  .glass-edge, .glass-frost { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+  .glass-edge { z-index: -2; padding: calc(var(--bezel, 14px) + 2px);
+    background: rgba(255,255,255,.045);
+    -webkit-backdrop-filter: var(--glass-fallback);
+    backdrop-filter: var(--glass-fallback);                                        /* 回退：重模糊磨砂 */
+    backdrop-filter: url(#lg-refract) blur(2px) saturate(1.85) brightness(1.06);   /* Chromium：边缘折射 */
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; }
+  .glass-frost { z-index: -1; padding: calc(var(--bezel, 14px) + 2px);
+    background: var(--glass-tint);
+    -webkit-backdrop-filter: var(--glass-fallback);
+    backdrop-filter: var(--glass-fallback);
+    backdrop-filter: blur(10px) saturate(1.75) brightness(1.04);
+    -webkit-mask-image: linear-gradient(#000 0 0); -webkit-mask-clip: content-box;
+    mask-image: linear-gradient(#000 0 0); mask-clip: content-box; }
+  @property --rim-sway { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes rimSway { from { --rim-sway: -7deg; } to { --rim-sway: 7deg; } }
+    .auth-card { animation: bubbleRise .5s var(--ease-standard) both, rimSway 9s ease-in-out infinite alternate; }
+  }
+  /* 铬环：2px 环形掩码，受光侧(≈左上 312°)亮弧、对侧微反光，其余暗 —— 玻璃"厚度感"来源 */
+  .auth-card::before { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
+    padding: 2px; pointer-events: none;
+    background: conic-gradient(from calc(var(--rim, 312deg) + var(--rim-sway, 0deg)),
+      var(--rim-hi), var(--rim-lo) 16%, var(--rim-lo) 44%, var(--rim-mid) 60%,
+      var(--rim-lo) 78%, var(--rim-hi));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; }
+  /* 流光：指针跟随高光 + 顶部环境光（强度走主题变量，深色显著压暗，避免大光圈） */
+  .auth-card::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+    pointer-events: none;
+    background:
+      radial-gradient(240px circle at var(--lx, 28%) var(--ly, 16%), rgba(255,255,255,var(--sheen-a, .18)), transparent 62%),
+      linear-gradient(168deg, rgba(255,255,255,var(--sheen-b, .13)), transparent 42%);
+    opacity: var(--sheen, .5); transition: opacity .6s var(--ease-standard); }
+  .field-label { display: block; font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: 6px; }
+  .field-input { height: 42px; width: 100%; border: 1px solid var(--color-surface-input-border);
+    border-radius: var(--radius-field); padding: 0 14px; font-family: inherit; font-size: 14.5px;
+    color: var(--text-body); background: var(--color-surface-input); outline: none;
+    transition: border-color .2s, box-shadow .2s; }
+  .field-input::placeholder { color: var(--text-placeholder); }
+  .field-input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-tint); }
+  .field-input.error { border-color: var(--color-ios-red); }
+  .field-input.error:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ios-red) 15%, transparent); }
+  .field-error { display: none; font-size: 12px; color: var(--color-ios-red); margin-top: 6px; }
+  .field-error.show { display: block; }
+  .btn-primary { display: flex; height: 44px; width: 100%; align-items: center; justify-content: center; gap: 6px;
+    border: none; border-radius: var(--radius-pill); background: var(--color-primary);
+    color: var(--color-primary-foreground); font-size: 14.5px; font-weight: 600; cursor: pointer;
+    box-shadow: var(--shadow-primary-glow); transition: all .3s var(--ease-spring); }
+  .btn-primary:hover { background: var(--color-primary-hover); transform: scale(1.02); }
+  .btn-primary:active { transform: scale(.98); }
+  .btn-oauth { display: flex; height: 44px; flex: 1; align-items: center; justify-content: center; gap: 8px;
+    border: 1px solid var(--color-surface-input-border); border-radius: var(--radius-pill);
+    background: var(--color-surface-input); color: var(--text-body); font-size: 13.5px; font-weight: 500;
+    cursor: pointer; transition: background-color .2s, border-color .2s; }
+  .btn-oauth:hover { border-color: var(--color-ios-separator); background: var(--color-surface-fill); }
+  .seg { display: flex; gap: 3px; border-radius: var(--radius-sm); padding: 3px; background: var(--color-surface-fill); }
+  .seg button { flex: 1; height: 32px; border: none; border-radius: 7px; padding: 0 15px;
+    font-family: inherit; font-size: 13px; font-weight: 500; color: var(--text-secondary);
+    background: transparent; cursor: pointer; transition: color .2s, background-color .2s, box-shadow .2s; }
+  .seg button.on { background: var(--color-surface-popover); color: var(--text-body);
+    box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--color-ios-separator); }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+</style>
+</head>
+<body class="flex items-center justify-center p-6">
+  <!-- 拟态玻璃折射滤镜：feImage(位移贴图, JS 注入) → 单一 feDisplacementMap。
+       R/G 编码 XY 偏移(128=中性)，scale≈2×最大位移；贴图尺寸 = 卡片尺寸(ResizeObserver 重建)；
+       位移幅度在贴图内按距边距离钳制(不越界采样) → 角部无灰印。 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <filter id="lg-refract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feDisplacementMap in="SourceGraphic" in2="lg-map" scale="18" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+
+  <!-- 噪点纹理：为边缘折射提供高频结构（见 .grain 注释） -->
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- 流动光球场（位置/大小/颜色随机漂移，见底部脚本） -->
+  <div class="orb-field" id="orb-field" aria-hidden="true"></div>
+
+  <!-- 主题切换（右上角浮动） -->
+  <div class="seg fixed right-5 top-5 z-50" role="group" aria-label="主题">
+    <button data-set-theme="auto" class="on" style="flex:none">自动</button>
+    <button data-set-theme="light" style="flex:none">浅色</button>
+    <button data-set-theme="dark" style="flex:none">深色</button>
+  </div>
+
+  <main class="auth-card relative z-10">
+    <!-- 拟态玻璃介质层：折射环 + 磨砂芯（负 z 沉底，见 CSS 注释） -->
+    <div class="glass-edge" aria-hidden="true"></div>
+    <div class="glass-frost" aria-hidden="true"></div>
+    <!-- 品牌 -->
+    <div class="flex flex-col items-center text-center">
+      <span class="inline-block h-12 w-12 rounded-xl" style="background:var(--gradient-blue);box-shadow:var(--shadow-primary-glow)"></span>
+      <h1 class="mt-4 font-heading text-[24px] font-semibold" style="letter-spacing:-.02em">欢迎回到 Zero4-UI</h1>
+      <p class="mt-1.5 text-[13.5px]" style="color:var(--text-muted)">登录以同步你的技能与发布记录</p>
+    </div>
+
+    <!-- 登录 / 注册 分段切换 -->
+    <div class="seg mt-7" role="tablist" aria-label="认证方式">
+      <button role="tab" aria-selected="true" data-auth="login" class="on">登录</button>
+      <button role="tab" aria-selected="false" data-auth="register">注册</button>
+    </div>
+
+    <form class="mt-6" id="auth-form" novalidate>
+      <div class="mb-4">
+        <label class="field-label" for="f-email">邮箱</label>
+        <input id="f-email" class="field-input" type="email" placeholder="you@example.com" autocomplete="email">
+        <p class="field-error" id="e-email">请输入正确的邮箱地址</p>
+      </div>
+      <div class="mb-3" id="name-box" hidden>
+        <label class="field-label" for="f-name">怎么称呼你</label>
+        <input id="f-name" class="field-input" type="text" placeholder="昵称（将展示在个人主页）">
+      </div>
+      <div class="mb-2">
+        <div class="flex items-center justify-between">
+          <label class="field-label" for="f-pwd">密码</label>
+          <a href="#" class="mb-1.5 text-[12px] font-medium" id="forgot" style="color:var(--color-primary)">忘记密码？</a>
+        </div>
+        <input id="f-pwd" class="field-input" type="password" placeholder="至少 8 位，含字母与数字" autocomplete="current-password">
+        <p class="field-error" id="e-pwd">请输入至少 8 位密码</p>
+      </div>
+      <button type="submit" class="btn-primary mt-5" id="submit-btn">
+        <span id="submit-label">登录</span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </button>
+    </form>
+
+    <!-- 分隔线 -->
+    <div class="my-6 flex items-center gap-4">
+      <span class="h-px flex-1" style="background:var(--color-ios-separator)"></span>
+      <span class="text-[11.5px]" style="color:var(--text-placeholder)">或使用以下方式继续</span>
+      <span class="h-px flex-1" style="background:var(--color-ios-separator)"></span>
+    </div>
+
+    <!-- 第三方登录 -->
+    <div class="flex gap-3">
+      <button class="btn-oauth">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.77 1.04.77 2.1v3.12c0 .3.21.66.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+        GitHub
+      </button>
+      <button class="btn-oauth">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+        微信
+      </button>
+    </div>
+
+    <p class="mt-6 text-center text-[12px]" style="color:var(--text-placeholder)">
+      登录即代表同意 <a href="#" style="color:var(--color-primary)">服务条款</a> 与 <a href="#" style="color:var(--color-primary)">隐私政策</a>
+    </p>
+  </main>
+
+<script>
+// —— 不规则光斑场：2–3 个随机色 blob ——
+// 每次加载数量/颜色/位置/外形/渐变均随机；移动保持规律小幅椭圆 + 缓慢自转。
+// 外形：宽高不等 + 八值随机圆角（有机 blob）；内部：偏心双色径向渐变（避免"中心深边缘浅"雷同）。
+(() => {
+  const field = document.getElementById('orb-field');
+  const KEYS = ['--color-ios-blue', '--color-ios-purple', '--color-ios-pink',
+    '--color-ios-orange', '--color-ios-green', '--color-chart-3'];
+  const palette = () => KEYS.map(v => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  // 固定构图：左二（上/下错落）+ 右一（色斑中心锚在水平黄金分割点 61.8%）
+  const zones = [
+    { l: rnd(2, 10), t: rnd(8, 22) },
+    { l: rnd(4, 14), t: rnd(58, 72) },
+    { golden: true, t: rnd(32, 44) },
+  ];
+  const order = [...KEYS.keys()].sort(() => Math.random() - .5);   // 随机色序，两两取色
+  const paint = o => {
+    const p = palette();
+    const g = o._g;
+    o.style.background = 'radial-gradient(circle at ' + g.cx + '% ' + g.cy + '%, ' +
+      p[g.c1] + ', ' + p[g.c2] + ' ' + g.sp + '%, transparent 82%)';
+  };
+  const orbs = zones.map((z, i) => {
+    const o = document.createElement('div');
+    o.className = 'orb';
+    const w = z.golden ? rnd(360, 500) : rnd(260, 420);            // 黄金点色斑更大,保证透出卡片
+    o.style.width = w + 'px';
+    o.style.height = (w * rnd(.72, 1.18)).toFixed(0) + 'px';       // 宽高不等 → 非正圆
+    o.style.left = z.golden ? 'calc(61.8% - ' + (w / 2).toFixed(0) + 'px)' : z.l + '%';  // 右球中心对齐黄金点
+    o.style.top = z.t + '%';
+    o.style.opacity = (z.golden ? rnd(.32, .46) : rnd(.22, .34)).toFixed(2);
+    const r = () => rnd(34, 66).toFixed(0);
+    o.style.borderRadius = r() + '% ' + r() + '% ' + r() + '% ' + r() + '% / ' +
+      r() + '% ' + r() + '% ' + r() + '% ' + r() + '%';            // 八值圆角 → 有机 blob
+    o._g = { c1: order[i * 2 % 6], c2: order[(i * 2 + 1) % 6],
+             cx: rnd(25, 75).toFixed(0), cy: rnd(25, 75).toFixed(0), sp: rnd(45, 70).toFixed(0) };
+    paint(o);
+    o.style.setProperty('--dx', rnd(4, 6.5).toFixed(1) + 'vw');
+    o.style.setProperty('--dy', rnd(2.5, 4.5).toFixed(1) + 'vh');
+    o.style.setProperty('--dur', rnd(14, 24).toFixed(0) + 's');
+    o.style.setProperty('--ph', (-rnd(0, 12)).toFixed(0) + 's');
+    o.style.setProperty('--rot', rnd(6, 16).toFixed(0) + 'deg');
+    field.appendChild(o);
+    return o;
+  });
+  // 切主题：同结构换暗色变体（1.2s 平滑过渡）
+  window.__orbRecolor = () => orbs.forEach(paint);
+})();
+
+// —— 拟态玻璃：位移贴图生成 + 滤镜装配 + 指针流光 ——
+// 物理：玻璃只在倒角(bezel)有坡度 → 折射位移只发生在边框一圈，内部平坦原样透过。
+// 贴图：R/G 通道编码「外法线方向 × 唇形强度(sin(πt)^1.25, 中带峰值, 两端归零)」，
+//       128 为中性；最大编码值 255 ↔ offset = scale/2，故 scale ≈ 2 × MAX_DISP。
+(() => {
+  const card = document.querySelector('.auth-card');
+  const filter = document.getElementById('lg-refract');
+  const NS = 'http://www.w3.org/2000/svg';
+  const RADIUS = 28, BEZEL = 2, MAX_DISP = 4;         // 圆角 / 倒角宽 / 最大位移(px)
+
+  const makeMap = (w, h) => {
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(w, h), d = img.data;
+    const cx = w / 2, cy = h / 2, hx = Math.max(w / 2 - RADIUS, 0), hy = Math.max(h / 2 - RADIUS, 0);
+    const sdf = (x, y) => {                            // 圆角矩形有符号距离(<0 在内)
+      const qx = Math.abs(x - cx) - hx, qy = Math.abs(y - cy) - hy;
+      return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - RADIUS;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const px = x + .5, py = y + .5;
+        const dist = -sdf(px, py);                     // 距边框内侧距离
+        const t = dist >= BEZEL ? 0 : 1 - Math.max(dist, 0) / BEZEL;   // 0=平坦区 1=贴边
+        let nx = 0, ny = 0, m = 0;
+        if (t > 0) {
+          nx = sdf(px + 1, py) - sdf(px - 1, py);      // 外法线(SDF 梯度)
+          ny = sdf(px, py + 1) - sdf(px, py - 1);
+          const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
+          m = Math.pow(Math.sin(Math.PI * t), 1.25);   // 唇形强度
+          m = Math.min(m, .8 * dist / MAX_DISP);       // 钳制：向外采样不超过距边距离 → 角部不越界、无灰印
+        }
+        const i = (y * w + x) * 4;
+        d[i] = 128 + nx * m * 127; d[i + 1] = 128 + ny * m * 127; d[i + 2] = 128; d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return cv.toDataURL();
+  };
+  const build = () => {
+    const w = Math.round(card.offsetWidth), h = Math.round(card.offsetHeight);
+    if (!w || !h || !filter) return;
+    let fe = filter.querySelector('feImage');
+    if (!fe) {
+      fe = document.createElementNS(NS, 'feImage');
+      fe.setAttribute('result', 'lg-map');
+      fe.setAttribute('preserveAspectRatio', 'none');
+      filter.insertBefore(fe, filter.firstChild);
+    }
+    fe.setAttribute('x', '0'); fe.setAttribute('y', '0');
+    fe.setAttribute('width', String(w)); fe.setAttribute('height', String(h));
+    fe.setAttribute('href', makeMap(w, h));
+    filter.querySelector('feDisplacementMap')?.setAttribute('scale', String(Math.round(MAX_DISP * 2.004)));
+  };
+  build();
+  let tid; new ResizeObserver(() => { clearTimeout(tid); tid = setTimeout(build, 120); }).observe(card);
+  // 保险：解析器若不认 backdrop-filter:url()（老内核），强制折射环回到磨砂回退
+  if (!CSS.supports('backdrop-filter', 'url(#lg-refract) blur(3px)')) {
+    const edge = card.querySelector('.glass-edge');
+    if (edge) edge.style.backdropFilter = 'blur(10px) saturate(1.75) brightness(1.04)';
+  }
+
+  // 流光：高光跟随指针，光轴向指针侧微转（液态感 = 玻璃对交互有响应）
+  card.addEventListener('pointermove', e => {
+    const r = card.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    card.style.setProperty('--lx', (x * 100).toFixed(1) + '%');
+    card.style.setProperty('--ly', (y * 100).toFixed(1) + '%');
+    card.style.setProperty('--rim', (312 + (x - .5) * 30).toFixed(1) + 'deg');
+    card.style.setProperty('--sheen', '1');
+  });
+  card.addEventListener('pointerleave', () => card.style.setProperty('--sheen', '.5'));
+})();
+
+// —— 主题切换 ——
+document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => {
+  const mode = b.dataset.setTheme;
+  if (mode === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = mode;
+  localStorage.setItem('zero4-theme', mode);
+  document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x === b));
+  window.__orbRecolor?.();
+}));
+(() => { const t = localStorage.getItem('zero4-theme');
+  if (t) document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('on', x.dataset.setTheme === t)); })();
+
+// —— 登录/注册切换 ——
+let mode = 'login';
+document.querySelectorAll('[data-auth]').forEach(b => b.addEventListener('click', () => {
+  mode = b.dataset.auth;
+  document.querySelectorAll('[data-auth]').forEach(x => {
+    const on = x === b;
+    x.classList.toggle('on', on);
+    x.setAttribute('aria-selected', String(on));
+  });
+  document.getElementById('name-box').hidden = mode !== 'register';
+  document.getElementById('forgot').style.visibility = mode === 'login' ? 'visible' : 'hidden';
+  document.getElementById('submit-label').textContent = mode === 'login' ? '登录' : '创建账号';
+}));
+
+// —— 提交校验（演示错误态 token） ——
+document.getElementById('auth-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const email = document.getElementById('f-email');
+  const pwd = document.getElementById('f-pwd');
+  const okEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value);
+  const okPwd = pwd.value.length >= 8;
+  email.classList.toggle('error', !okEmail);
+  document.getElementById('e-email').classList.toggle('show', !okEmail);
+  pwd.classList.toggle('error', !okPwd);
+  document.getElementById('e-pwd').classList.toggle('show', !okPwd);
+  if (okEmail && okPwd) location.href = 'skill-detail.html';
+});
+</script>
+</body>
+</html>

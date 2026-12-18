@@ -38,3 +38,4 @@
 - [查询产业岗位目录与人才统计](../.agents/skills/talent-data-query/docs/index.md) （`talent-data-query`）
 - [IAi 目标岗位模拟数据接口](../.agents/skills/target-position-generation/docs/index.md) （`target-position-generation`）
 - [从 WeKnora 知识库查找并引用原文](../.agents/skills/weknora-retrieval/docs/index.md) · [WeKnora 知识库盘点（2026-11-04）](../.agents/skills/weknora-retrieval/docs/inventory-20261104.md) （`weknora-retrieval`）
+- [Zero4-UI 项目设计指南](../.agents/skills/zero4-ui/docs/index.md) （`zero4-ui`）
