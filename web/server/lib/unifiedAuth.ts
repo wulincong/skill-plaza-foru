@@ -1,5 +1,5 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { AUTH_COOKIE_NAMES, readAuthCookie } from '../../shared/authCookies.ts'
 
 interface Options {
   env?: string
@@ -24,7 +24,7 @@ class AuthFailure extends Error {
 
 export interface PlatformProfile { id: string; nickname: string; phone: string; avatar: string }
 
-/* 广场登录 Cookie 的名字按环境区分：测试与正式身份各用各的 Cookie，互不串用 */
+/* 旧版广场 Cookie 名，仅用于退出时清理历史凭据 */
 export function authCookieName(test: boolean): string {
   return `plaza_auth_${test ? 'test' : 'prod'}`
 }
@@ -65,90 +65,89 @@ export function createPlatformClient(options: Pick<Options, 'env' | 'appId' | 'p
 }
 
 export function createUnifiedAuth(options: Options) {
-  const { test, appId, platform, request, profile } = createPlatformClient(options)
-  const center = (options.centerUrl || 'https://login.tringai.cn').replace(/\/$/, '')
-  const cookieName = authCookieName(test)
-  const transactionName = `${cookieName}_transaction`
-  const transactions = new Map<string, { origin: string; path: string; expires: number }>()
-  function cookie(req: IncomingMessage, name: string) {
-    const value = req.headers.cookie?.split(';').map(c => c.trim()).find(c => c.startsWith(`${name}=`))?.slice(name.length + 1)
-    try { return value ? decodeURIComponent(value) : '' } catch { return '' }
-  }
-  function setCookie(name: string, value: string, age: number, secure = false) {
-    return `${name}=${encodeURIComponent(value)}; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? '; Secure' : ''}`
-  }
+  const { appId, platform, request, profile } = createPlatformClient(options)
+  const centerUrl = (options.centerUrl || 'https://login.tringai.cn').replace(/\/$/, '')
+  const clearShared = AUTH_COOKIE_NAMES.map(name => `${name}=; Path=/; SameSite=Lax; Max-Age=0`)
+  const legacyNames = [authCookieName(true), authCookieName(false)]
+  const clearLegacy = legacyNames.flatMap(name => [name, `${name}_transaction`])
+    .map(name => `${name}=; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=0`)
+
   function json(res: ServerResponse, status: number, data: unknown) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data))
   }
-  function redirect(res: ServerResponse, url: string) { res.writeHead(302, { Location: url }); res.end() }
+
   function validOrigin(raw: string, req: IncomingMessage) {
     try {
       const url = new URL(raw)
-      return /^https?:$/.test(url.protocol) && url.origin === raw && url.host === req.headers.host?.toLowerCase() && options.originAllowed(raw)
+      const fetchSite = req.headers['sec-fetch-site']
+      const forwardedProto = req.headers['x-forwarded-proto']
+      const protocol = forwardedProto === 'https' ? 'https:' : 'http:'
+      return /^https?:$/.test(url.protocol) && url.origin === raw && url.host === req.headers.host?.toLowerCase()
+        && (fetchSite === undefined || fetchSite === 'same-origin')
+        && (url.protocol === protocol || (forwardedProto === undefined && fetchSite === 'same-origin'))
+        && options.originAllowed(raw)
     } catch { return false }
   }
+
+  async function exchange(req: IncomingMessage, res: ServerResponse) {
+    if (!validOrigin(req.headers.origin || '', req)) {
+      json(res, 403, { error: '请求未获准访问' }); return
+    }
+    if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+      json(res, 415, { error: '仅接受 JSON 请求' }); return
+    }
+    const chunks: Buffer[] = []
+    let size = 0
+    let code: unknown
+    try {
+      for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+        size += chunk.length
+        if (size > 16_384) {
+          req.resume()
+          json(res, 413, { error: '请求内容过大' }); return
+        }
+        chunks.push(chunk)
+      }
+      code = JSON.parse(Buffer.concat(chunks).toString('utf8'))?.code
+    } catch {
+      json(res, 400, { error: '登录票据无效' }); return
+    }
+    if (typeof code !== 'string' || !code.trim() || code.length > 4096) {
+      json(res, 400, { error: '登录票据无效' }); return
+    }
+
+    try {
+      const data = await request(`${platform}/api/oauth/anno/unionLogin`, undefined, { code, skipLoginCache: true })
+      if (typeof data?.token !== 'string' || !data.token.trim() || data.token.length > 3000) throw new AuthFailure('invalid-token')
+      json(res, 200, { token: data.token })
+    } catch (error) {
+      const failure = error instanceof AuthFailure ? error : new AuthFailure('unexpected')
+      console.warn('[plaza-auth] exchange failed', { reason: failure.message, status: failure.status, code: failure.code })
+      const rejected = failure.message === 'unauthorized' || (failure.message === 'upstream-rejected'
+        && failure.status !== undefined && failure.status < 500 && failure.status !== 429)
+      json(res, rejected ? 400 : 502, { error: rejected ? '登录票据无效' : '登录服务暂不可用，请稍后重试' })
+    }
+  }
+
   return async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Referrer-Policy', 'no-referrer')
     const url = new URL(req.url || '/', 'http://localhost')
     const action = url.pathname.slice('/api/auth/'.length)
     try {
-      if (action === 'login' && req.method === 'GET') {
-        const origin = url.searchParams.get('origin') || ''
-        if (!validOrigin(origin, req)) { json(res, 403, { error: '登录来源未获准访问' }); return }
-        for (const [key, item] of transactions) if (item.expires < Date.now()) transactions.delete(key)
-        if (transactions.size >= 5000) { json(res, 503, { error: '请稍后重试' }); return }
-        const rawPath = url.searchParams.get('returnTo') || '/'
-        const destination = new URL(rawPath, origin)
-        const path = rawPath.startsWith('/') && destination.origin === origin && !destination.pathname.startsWith('/api/') ? destination.pathname + destination.search + destination.hash : '/'
-        const state = randomBytes(32).toString('hex')
-        transactions.set(state, { origin, path, expires: Date.now() + 600_000 })
-        const callback = new URL('/api/auth/callback', origin)
-        callback.searchParams.set('state', state)
-        const target = new URL(`${center}/login`)
-        target.searchParams.set('app_id', appId)
-        target.searchParams.set('redirect_url', callback.href)
-        res.setHeader('Set-Cookie', setCookie(transactionName, state, 600, origin.startsWith('https:')))
-        redirect(res, target.href); return
+      if (action === 'config' && req.method === 'GET') {
+        json(res, 200, { appId, centerUrl }); return
       }
-      if (action === 'callback' && req.method === 'GET') {
-        const state = url.searchParams.get('state') || ''
-        const browserState = cookie(req, transactionName)
-        const transaction = transactions.get(state)
-        if (!transaction || transaction.expires < Date.now() || !/^[a-f0-9]{64}$/.test(browserState) || !/^[a-f0-9]{64}$/.test(state) || !timingSafeEqual(Buffer.from(state), Buffer.from(browserState))) {
-          json(res, 400, { error: '登录已失效，请返回页面重新登录' }); return
-        }
-        transactions.delete(state)
-        res.setHeader('Set-Cookie', setCookie(transactionName, '', 0))
-        const ticket = url.searchParams.get('st')
-        let stage = 'ticket'
-        try {
-          if (!ticket || ticket.length > 4096) throw new AuthFailure('missing-or-invalid-ticket')
-          stage = 'exchange'
-          const data = await request(`${platform}/api/oauth/anno/unionLogin`, undefined, { code: ticket, skipLoginCache: true })
-          if (typeof data?.token !== 'string' || !data.token || data.token.length > 3000) throw new AuthFailure('invalid-token')
-          stage = 'profile'
-          await profile(data.token)
-          res.setHeader('Set-Cookie', [setCookie(transactionName, '', 0), setCookie(cookieName, data.token, 86400, transaction.origin.startsWith('https:'))])
-          redirect(res, transaction.origin + transaction.path)
-        } catch (error) {
-          if (error instanceof AuthFailure) {
-            console.warn('[plaza-auth] callback failed', { stage, reason: error.message, status: error.status, code: error.code })
-          } else {
-            console.warn('[plaza-auth] callback failed', { stage, reason: 'unexpected' })
-          }
-          res.setHeader('Set-Cookie', [setCookie(transactionName, '', 0), setCookie(cookieName, '', 0)])
-          redirect(res, `${transaction.origin}/?login_error=1${new URL(transaction.path, transaction.origin).hash}`)
-        }
-        return
+      if (action === 'exchange' && req.method === 'POST') {
+        await exchange(req, res); return
       }
       if (action === 'me' && req.method === 'GET') {
-        const token = cookie(req, cookieName)
+        const token = readAuthCookie(req.headers.cookie || '')
         if (!token) { json(res, 401, { error: '尚未登录' }); return }
         try { json(res, 200, { user: await profile(token) }) }
         catch (error) {
           if (error instanceof AuthFailure && error.message === 'unauthorized') {
-            res.setHeader('Set-Cookie', setCookie(cookieName, '', 0)); json(res, 401, { error: '登录已过期' })
+            res.setHeader('Set-Cookie', clearShared); json(res, 401, { error: '登录已过期' })
           } else json(res, 502, { error: '暂时无法获取用户信息，请稍后刷新' })
         }
         return
@@ -156,9 +155,9 @@ export function createUnifiedAuth(options: Options) {
       if (action === 'logout' && req.method === 'POST') {
         const origin = req.headers.origin || ''
         if (!validOrigin(origin, req) || req.headers['x-plaza-auth'] !== '1') { json(res, 403, { error: '请求未获准访问' }); return }
-        res.setHeader('Set-Cookie', setCookie(cookieName, '', 0))
-        const target = new URL(`${center}/logout`)
+        const target = new URL(`${centerUrl}/logout`)
         target.searchParams.set('redirect_url', `${origin}/`)
+        res.setHeader('Set-Cookie', [...clearShared, ...clearLegacy])
         json(res, 200, { url: target.href }); return
       }
       json(res, 404, { error: '接口不存在' })

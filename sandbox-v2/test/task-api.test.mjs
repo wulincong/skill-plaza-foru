@@ -325,7 +325,7 @@ test('通用交付页保持原策略，策略只接受固定的名字', async (t
   await assert.rejects(serve('sandbox allow-scripts allow-same-origin'), /policy/)
 })
 
-test('浏览器登录路径：任务接口在 /api/auth 下，同一份登录 Cookie 直接可用，只认配置环境的 Cookie', async (t) => {
+test('浏览器换票后共享 Cookie 经原代理访问任务，保留账号隔离', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'plaza-task-browser-'))
   const store = TaskStore.open(dir)
   /* 模拟受信平台：换票返回令牌，资料接口按令牌返回账号 */
@@ -348,12 +348,20 @@ test('浏览器登录路径：任务接口在 /api/auth 下，同一份登录 Co
     res.end()
   }
   const server = createServer((req, res) => entry(req, res))
+  let api
+  t.after(async () => {
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+    await api?.close()
+    store.close()
+    await rm(dir, { recursive: true, force: true })
+  })
   await listen(server)
   front = `http://127.0.0.1:${server.address().port}`
   /* 登录入口与任务 API 用同一份平台配置：两边对同一个令牌的判定一致 */
   const authOptions = { env: 'test', originAllowed: (origin) => origin === front, centerUrl: `${front}/identity-provider`, platformUrl: `${front}/platform`, fetch: platform }
   const unified = createUnifiedIdentity(authOptions)
-  const api = await startTaskApi({ store, sources: [unified], deliveriesDir: join(dir, 'deliveries'), allowedOrigins: [front], port: 0, pollMs: 20 })
+  api = await startTaskApi({ store, sources: [unified], deliveriesDir: join(dir, 'deliveries'), allowedOrigins: [front], port: 0, pollMs: 20 })
   const proxy = createTaskApiProxy({ target: `http://127.0.0.1:${api.port}` })
   const auth = createUnifiedAuth(authOptions)
   entry = (req, res) => {
@@ -365,29 +373,16 @@ test('浏览器登录路径：任务接口在 /api/auth 下，同一份登录 Co
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     res.end('<!doctype html><title>广场</title>')
   }
-  t.after(async () => {
-    server.closeAllConnections()
-    await new Promise((resolve) => server.close(resolve))
-    await api.close()
-    store.close()
-    await rm(dir, { recursive: true, force: true })
-  })
-
-  /* 登录事务 → 统一认证中心 → 回调换票；浏览器拿到 Path=/api/auth 的 Cookie */
-  const signIn = async (ticket) => {
-    const login = await fetch(`${front}/api/auth/login?origin=${front}`)
-    assert.equal(login.status, 302)
-    const transaction = login.headers['set-cookie'].find((cookie) => cookie.startsWith('plaza_auth_test_transaction=')).split(';')[0]
-    const callback = new URL(new URL(login.headers.location).searchParams.get('redirect_url'))
-    assert.equal(callback.pathname, '/api/auth/callback')
-    const done = await fetch(`${callback.href}&st=${ticket}`, { headers: { cookie: transaction } })
-    assert.equal(done.status, 302)
-    const cookie = done.headers['set-cookie'].find((item) => item.startsWith('plaza_auth_test='))
-    assert.match(cookie, /Path=\/api\/auth; HttpOnly; SameSite=Lax/)
-    return cookie.split(';')[0]
+  const signIn = async (ticket, cookieName) => {
+    const done = await fetch(`${front}/api/auth/exchange`, {
+      method: 'POST', headers: { origin: front, 'content-type': 'application/json' }, body: JSON.stringify({ code: ticket }),
+    })
+    assert.equal(done.status, 200)
+    assert.equal(done.headers['set-cookie'], undefined)
+    return `${cookieName}=${encodeURIComponent((await done.json()).token)}`
   }
-  const cookieA = await signIn('ticket-a')
-  const cookieB = await signIn('ticket-b')
+  const cookieA = await signIn('ticket-a', 'TOKEN')
+  const cookieB = await signIn('ticket-b', 'TOKEN_ROLE_GROUP_COLLEGE')
   assert.notEqual(cookieA, cookieB)
   assert.equal((await (await fetch(`${front}/api/auth/me`, { headers: { cookie: cookieA } })).json()).user.nickname, '测试A')
 
@@ -401,15 +396,17 @@ test('浏览器登录路径：任务接口在 /api/auth 下，同一份登录 Co
   const list = async (cookie) => (await (await fetch(`${front}${API_PREFIX}/tasks`, { headers: { cookie } })).json()).tasks.map((item) => item.requestId)
   assert.deepEqual(await list(cookieA), ['browser-a'])
   assert.deepEqual(await list(cookieB), ['browser-b'])
+  assert.deepEqual(await list(`${cookieB}; ${cookieA}`), ['browser-a'])
+  assert.deepEqual(await list(`TOKEN=%FF; ${cookieB}`), ['browser-b'])
   assert.equal((await fetch(`${front}${API_PREFIX}/tasks/${taskA.id}`, { headers: { cookie: cookieB } })).status, 404)
   assert.equal((await fetch(`${front}${API_PREFIX}/tasks/${taskA.id}`, { headers: { cookie: cookieA } })).status, 200)
   assert.equal((await fetch(`${front}${API_PREFIX}/tasks/${taskA.id}`, { headers: { cookie: cookieA, origin: 'https://evil.example' } })).status, 403)
 
-  /* 另一个环境的 Cookie 名不参与：即使带着它也没有身份；不带 Cookie 同样没有 */
+  assert.equal((await fetch(`${front}${API_PREFIX}/tasks`, { headers: { cookie: 'plaza_auth_test=access-a' } })).status, 401)
   assert.equal((await fetch(`${front}${API_PREFIX}/tasks`, { headers: { cookie: 'plaza_auth_prod=access-a' } })).status, 401)
   assert.equal((await fetch(`${front}${API_PREFIX}/tasks`)).status, 401)
   /* 上游不再认可这个令牌（例如已停用）：同一个 Cookie 立刻失去身份 */
-  assert.equal((await fetch(`${front}${API_PREFIX}/tasks`, { headers: { cookie: 'plaza_auth_test=access-z' } })).status, 401)
+  assert.equal((await fetch(`${front}${API_PREFIX}/tasks`, { headers: { cookie: 'TOKEN=access-z' } })).status, 401)
   assert.equal((await fetch(`${front}/api/auth/me`, { headers: { cookie: cookieA } })).status, 200)
 })
 

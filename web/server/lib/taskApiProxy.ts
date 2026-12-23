@@ -1,7 +1,5 @@
 /** Same-origin entry for the sandbox task API. Off unless PLAZA_TASK_API_URL is configured.
- * The plaza login cookie is scoped to /api/auth, so task queries, events and deliverables
- * share that path and ride the same cookie. The proxy forwards bytes unchanged: it never
- * parses, caches or rewrites a request, and the task API still authenticates every call. */
+ * Shared login cookies pass through to the task API, which authenticates each request. */
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 
 export const TASK_API_PREFIX = '/api/auth/sandbox'
