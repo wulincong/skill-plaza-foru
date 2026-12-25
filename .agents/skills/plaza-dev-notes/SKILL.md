@@ -31,7 +31,7 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 - **运行观察不入册**：单次会话的运行过程、产物细节（字节/图表清单/耗时分布）不作为独立记录；观察中发现的持久事实（工具坑、口径结论、schema 影响）以补注并入所属约定记录。运行产物以 traces/events 与报告文件为准（2026-10-19 重组确立，见 076）。
 - 设计定稿但未实现时标"设计定稿，待实现"；实现落地后**回填**实际 file:line 与实测数据，状态改"已实现"。
 - 状态变化优先更新原记录；被推翻的决策标"已废弃"并注明替代者。
-- 编号只增不改且**禁止重号**（下一号为 134；093/094 已被 2026-11-03 回退的两条记录占用过，勿复用）；同主题小记录可并入更早编号的记录并更新 slug，被并文件删除并在 076 的映射表登记。
+- 编号只增不改且**禁止重号**（下一号为 150；093/094 已被 2026-11-03 回退的两条记录占用过，勿复用）；同主题小记录可并入更早编号的记录并更新 slug，被并文件删除并在 076 的映射表登记。
 
 ## 记录索引
 
@@ -69,6 +69,17 @@ description: 技能广场仓库（skill-plaza-foru）的开发手记，沉淀本
 | 137 | 单机任务库、内部任务 API 与常驻 Worker | 第三步已实现，28 项队列实机检查通过。后续本机暂停续跑的约定见 138，验收证据见 129 第四步 | [137-sandbox-task-queue-api-worker.md](references/137-sandbox-task-queue-api-worker.md) |
 | 138 | 沙箱任务的安全点暂停、检查点与续跑 | 已实现，单测 105 项与暂停续跑入口 23 项实机通过；此前两轮因模型输出波动未通过并已修正，备份恢复与意外退出见 129 | [138-sandbox-task-pause-resume.md](references/138-sandbox-task-pause-resume.md) |
 | 139 | 共享沙箱与声明式智能体加载 | 同镜像通过公众号、T03 匿名底稿修订与只读政策技能；含受权数据、停续与成品证据 | [139-sandbox-skill-runtime.md](references/139-sandbox-skill-runtime.md) |
+| 141 | 主站聊天接入 runsc 队列与独立测试服务 | 本机主站已切换，心跳故障与恢复实测通过，统一账号待联验 | [141-runsc-chat-queue.md](references/141-runsc-chat-queue.md) |
+| 142 | 附件、PDF 分页提取与 XeLaTeX 服务 | 已部署，中文文本层、扫描件、编译及失败路径实测通过 | [142-document-service.md](references/142-document-service.md) |
+| 143 | 十个智能体的业务验收与交付复核 | 十项均有真实模型样本，含五项业务修订与原件复核，未测长期成功率 | [143-business-review.md](references/143-business-review.md) |
+| 144 | 后台对话、跨会话切换与刷新恢复 | 已上线，公网刷新与测试站多任务、断网、关页、停止和成品实测通过 | [144-background-chat.md](references/144-background-chat.md) |
+| 145 | 沙箱 Pi 上下文超过一半时提前压缩 | 已部署，DeepSeek Flash 长上下文回执中有一次成功压缩 | [145-context-compaction.md](references/145-context-compaction.md) |
+| 146 | 沙箱后台对话的实时执行过程与历史回放 | 已上线，公网刷新、测试站并行工具与重连实测通过 | [146-sandbox-execution-timeline.md](references/146-sandbox-execution-timeline.md) |
+| 147 | 失败轮原始附件的恢复与输出限长补救 | 已上线，扫描简历中断续聊和真实模型限长重试通过 | [147-retry-upload-continuity.md](references/147-retry-upload-continuity.md) |
+| 148 | 同一网页对话内切换智能体 | 已上线，真实 PDF、切回通用、刷新及附件归属验证通过 | [148-chat-skill-continuity.md](references/148-chat-skill-continuity.md) |
+| 149 | 同一轮选择多个智能体 | 已上线，输入框多选、沙箱组合加载、主次及历史验证通过 | [149-chat-multiple-skills.md](references/149-chat-multiple-skills.md) |
+| 150 | 个人账号、对话隔离与旧会话迁移 | 正式站绑定完成，双账号模拟上游及真实沙箱通过，HTTPS 证书待处理 | [150-account-chat-isolation.md](references/150-account-chat-isolation.md) |
+| 151 | 公众号报告服务身份与图片卡片 | 本机验签与已发图片页验证通过 | [151-wechat-service-account.md](references/151-wechat-service-account.md) |
 | 088 | 产物交付：网页分享与资源下载，轻量双通道 | 已实现，统一公网域名，12-18 撤销历史教材直链，见学生学习规划 125 | [088-artifact-presentation-and-web-hosting.md](references/088-artifact-presentation-and-web-hosting.md) |
 | 089 | 服务重启后的对话恢复与低权产物交接 | 已实现（公网历史/下载恢复、低权打包与Pi持久恢复验证通过） | [089-conversation-restart-and-delivery-permissions.md](references/089-conversation-restart-and-delivery-permissions.md) |
 | 079 | doc-translate：PDF 翻译/交付、专用表单、附件会话绑定、真实失败呈现与工件更新校验 | 已实现（真实浏览器全链路/低权 XeLaTeX/下载/历史恢复/21 项回归通过；长文档待验证） | [079-doc-translate-skill.md](references/079-doc-translate-skill.md) |

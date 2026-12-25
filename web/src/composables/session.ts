@@ -1,5 +1,6 @@
 import { ref } from 'vue'
-import { AUTH_COOKIE_NAMES } from '../../shared/authCookies.ts'
+import { selectAccount } from './browserHistory'
+import { AUTH_COOKIE_NAMES, readAuthCookie } from '../../shared/authCookies.ts'
 import { toast } from './toast.ts'
 
 export interface SessionUser {
@@ -10,13 +11,39 @@ export interface SessionUser {
 }
 const user = ref<SessionUser | null>(null)
 const loading = ref(true)
+const unavailable = ref(false)
 let initialized = false
+let observed: string | null = null
+let navigating = false
+
+function resetWorkspace() {
+  user.value = null
+  selectAccount('')
+}
+
+function changed() {
+  if (navigating) return
+  navigating = true
+  resetWorkspace()
+  loading.value = true
+  location.reload()
+}
+
+function checkCookie() {
+  if (!loading.value && readAuthCookie(document.cookie) !== observed) changed()
+}
+
 
 export function useSession() {
   async function restore() {
     if (initialized) return
     initialized = true
-    try { localStorage.removeItem('skill-plaza:user') } catch { /* storage may be disabled */ }
+    window.addEventListener('plaza-account-changed', changed)
+    window.addEventListener('focus', checkCookie)
+    window.addEventListener('pageshow', checkCookie)
+    document.addEventListener('visibilitychange', checkCookie)
+    window.setInterval(checkCookie, 2000)
+    try { localStorage.removeItem('skill-plaza:user'); localStorage.removeItem('skill-plaza:history-key') } catch { /* storage may be disabled */ }
     try {
       const url = new URL(location.href)
       const hashQuery = /^(#[^?#]*)\?([^#]*)(#.*)?$/.exec(url.hash)
@@ -51,16 +78,20 @@ export function useSession() {
       if (token) {
         const value = encodeURIComponent(token)
         for (const name of AUTH_COOKIE_NAMES) {
-          document.cookie = `${name}=${value}; Path=/; SameSite=Lax; Max-Age=86400`
+          document.cookie = `${name}=${value}; Path=/; SameSite=Lax; Max-Age=86400${location.protocol === 'https:' ? '; Secure' : ''}`
         }
       }
       if (failed && !token) toast('登录未成功，请重试')
+      observed = readAuthCookie(document.cookie)
       const response = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(20_000) })
-      if (response.status === 401) { user.value = null; return }
+      if (response.status === 401) { resetWorkspace(); observed = readAuthCookie(document.cookie); return }
       if (!response.ok) throw new Error()
       const data = await response.json()
+      if (!/^usr-[a-f0-9]{32}-$/.test(data.scope) || !data.user?.id) throw new Error()
+      if (readAuthCookie(document.cookie) !== observed) { changed(); return }
+      selectAccount(data.scope)
       user.value = data.user
-    } catch { toast('暂时无法获取用户信息，请稍后刷新') }
+    } catch { unavailable.value = true; toast('暂时无法获取用户信息，请稍后刷新') }
     finally { loading.value = false }
   }
   async function openLogin() {
@@ -80,9 +111,10 @@ export function useSession() {
       const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(20_000), headers: { 'X-Plaza-Auth': '1' } })
       if (!response.ok) throw new Error()
       const data = await response.json()
-      user.value = null
+      navigating = true
+      resetWorkspace()
       location.assign(data.url)
     } catch { toast('退出未成功，请重试') }
   }
-  return { user, loading, restore, openLogin, logout }
+  return { user, loading, unavailable, restore, openLogin, logout }
 }

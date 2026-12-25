@@ -2,6 +2,69 @@
 
 真实 Pi 在 gVisor（`runsc`）容器里启动，由受信 Worker 核对 Docker 实际回报后才使用。同一 Worker 按受信声明装载不同业务技能。通用任务通过独立的 API 和队列运行；单任务 CLI 也可用于验收。
 
+## 主站、测试站与文档服务
+
+| 入口 | 服务和用途 |
+| --- | --- |
+| 127.0.0.1:8767 和 4188 | 后端与 Vite。后端 unit 指定 `PLAZA_CHAT_RUNTIME=runsc`，`/api/chat` 及 `/v1/chat/completions` 入生产队列。未设置该开关的开发和兼容性测试仍使用旧入口 |
+| 127.0.0.1:8790 | 生产任务 API，与生产聊天共用队列，主站默认未转发此路径。正式平台账号联验后可单独配置代理与邀请名单 |
+| 127.0.0.1:8792 和 8791 | 独立测试聊天和任务 API。单独的任务库、上传目录、报告库、成品、运行记录和管理配置。测试站禁用投递草稿、管理和 IAi 入口 |
+| `~/.local/state/plaza-documents/service.sock` | 本机私有文档服务，文件权限 0600。无需开放 TCP 端口。两组队列共享最多四个并发处理槽 |
+
+按下列顺序更新已装好基础与渲染镜像的本机。全新主机先按下文构建基础与渲染镜像，并准备本地授权的培养方案语料。文档镜像由构建机登记 ID，启动时不拉取未知镜像。
+
+```bash
+node sandbox-v2/bin/task-admission.ts status
+curl -fsS http://127.0.0.1:8791/api/auth/sandbox/health
+# 确认两组队列及旧聊天均无在途任务后更新
+npm --prefix sandbox-v2 run build:skills
+sandbox-v2/documents/build.sh
+install -Dm644 -t ~/.config/systemd/user deploy/systemd/skill-plaza-*.service
+systemctl --user daemon-reload
+systemctl --user restart skill-plaza-documents.service
+systemctl --user restart skill-plaza-task-api.service skill-plaza-task-worker.service
+systemctl --user restart skill-plaza-test-api.service skill-plaza-test-worker.service skill-plaza-test-backend.service
+curl -fsS http://127.0.0.1:8790/api/auth/sandbox/ready
+curl -fsS http://127.0.0.1:8792/api/health
+systemctl --user restart skill-plaza-backend.service
+curl -fsS http://127.0.0.1:8767/api/health
+curl -fsS http://127.0.0.1:4188/api/health
+```
+
+首次启动测试 API 自动在 0700 的 `~/.local/state/plaza-sandbox-v2/test-queue` 创建只读给本用户的 `identities.json`，只允许测试身份 review 和 second。凭据不进入仓库或终端输出。测试站会产生真实模型费用，只用于本机验证。独立测试服务按需启动，生产后端通过 Wants 拉起生产队列。旧会话保留历史，旧宿主工作区不会整体导入，修订旧版文件时可重新附上原件。
+
+生产 Worker 与测试 Worker 的缺省模型为 deepseek-flash。聊天按后台选择提交，网关仅允许登记的模型。令牌仅由受信进程读取。切换提供方须明确选择，不因上游故障自动换用其他服务。使用单次验收 CLI 时通过 `PLAZA_TASK_MODEL=deepseek-flash` 显式选择同一模型。
+
+### 浏览器后台任务
+
+主站健康接口返回 `backgroundChat: true` 时，网页带 `X-Plaza-Browser`、会话、请求 ID 和 `background:true` 提交。队列接收后 SSE 返回 `accepted` 并关闭。页面切换、刷新、关闭或断网不取消已接收的任务。不同会话可以并行执行。同一会话仍串行，排队等待不占用本轮执行时限。
+
+| 接口 | 用途 |
+| --- | --- |
+| GET /api/conversations/active | 本浏览器提交且仍在进行的任务 |
+| GET /api/conversations/session/:sessionId/status/:requestId | 只读查询当前状态或最终记录 |
+| POST /api/conversations/session/:sessionId/interrupt/:requestId | 主动停止对应任务 |
+
+已保存历史仍遵循原有的共享规则。浏览器标识不能代替登录身份。兼容客户端未启用后台模式时继续使用原 SSE 断连行为。后台结果由接单的 Web 后端负责发布，升级前必须核对在途任务，不能在任务执行中重启后端。运行 `node web/scripts/background-chat-check.cjs` 可用本机 Chrome 与已安装的 Playwright 验证刷新、切换、短时断网、停止和关页。脚本使用 4188 页面与 8792 测试 API，会产生真实模型费用。
+
+### 运行和验收
+
+- Worker 每 5 秒续租。15 秒无有效心跳或停止接单时，`GET /api/auth/sandbox/ready` 返回 503。聊天健康检查中的 `sandbox.ready` 与此一致。生产并发为 2，每个任务账号或聊天会话同时最多 1 个。等待队列上限为单所有者 512、全局 2048。
+- 任务 API 的 `POST /tasks` 支持 `attachments: [{name,dataBase64}]` 和 `previousTaskId`。前者用标准 Base64，后者须属于本人、同一智能体且已成功。上传上限见 `web/shared/uploadPolicy.ts`。附件与模型选择参与幂等校验。最多追溯 16 轮，当前同名材料优先。浏览器先调 `/api/upload`，再提交返回的会话和附件路径。
+- PDF 优先通过 Poppler 提取最多 24 页，字少或乱码时最多对 4 页运行 Tesseract 简体中文和英文识别。每份最多注入 16000 字，全轮预算 24000 字。重复文件只复用本会话前序任务中同一摘要的提取结果。原始材料、分页缓存、队列和追踪均含潜在隐私信息，须按私有数据管理，当前未设置自动过期。
+- 智能体对单个自包含 UTF-8 源文件调用 `compile_latex`，由网关代交 XeLaTeX，最多 4 次。源文件上限 512 KiB，成品 PDF 上限 6 MiB。服务无网络、无宿主挂载，禁用 shell escape。项目多文件、外部资源和整份文档翻译不在该工具范围。
+- 实机套件按顺序运行。基线收尾会比对整台机器上带沙箱标签的资源集合，同期启动其他队列验收会干扰该项。文档测试只在宿主将程序自生成的 PDF 转成图片作扫描样例，需要 pdftoppm 和 Python Pillow。
+
+```bash
+npm --prefix sandbox-v2 test
+npm --prefix sandbox-v2 run documents:acceptance
+npm --prefix sandbox-v2 run acceptance
+PLAZA_TASK_MODEL=deepseek-flash npm --prefix sandbox-v2 run queue:acceptance
+PLAZA_TASK_MODEL=deepseek-flash npm --prefix sandbox-v2 run pause:acceptance
+```
+
+本机十份实测样本的只读复核命令与场景见 [业务验收记录](../.agents/skills/plaza-dev-notes/references/143-business-review.md)。回执与原件均留在测试目录，仓库不包含用户文件。
+
 ## 设计原则
 
 - **只认登记的镜像。** Worker 用业务登记的镜像 ID 启动（通用技能使用 `skills-image.lock.json`，离线基线使用 `image.lock.json`），启动前把本机镜像与登记逐项比对；标签、不存在的摘要、与登记不符的镜像都在创建任何资源之前被拒绝。
@@ -12,10 +75,10 @@
 
 ## 跑一次真实公众号报告
 
-在项目根目录执行，使用已登记的 `wechat-image.lock.json` 业务镜像和本机受信网关的现有模型、岗位库配置。
+在项目根目录执行，使用已登记的 `skills-image.lock.json` 业务镜像和本机受信网关的现有模型、岗位库配置。
 
 ```bash
-npm --prefix sandbox-v2 run wechat -- --request '广东省人工智能产业人才需求，供高职院校专业负责人阅读'
+PLAZA_TASK_MODEL=deepseek-flash npm --prefix sandbox-v2 run wechat -- --request '广东省人工智能产业人才需求，供高职院校专业负责人阅读'
 ```
 
 命令从空工作区启动 Pi，重新取数、写作、成图并回收容器。终端会列出网页、图片包、私有运行回执和各项检查。成功退出码为 0。默认文件保存在当前用户的 `~/.local/state/plaza-sandbox-v2/`，传入 `--store` 可选择独立的验收目录。`--json` 输出结构化结果。报告生成与运营人员确认存稿是两个步骤，该命令只生成和核验成品。

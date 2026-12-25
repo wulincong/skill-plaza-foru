@@ -1,7 +1,7 @@
 {
   "name": "plaza-sandbox-skills",
   "tag": "plaza-sandbox-skills:0.87.1",
-  "id": "sha256:2397275eda8f5d3a782d0113b9f33fb3bcb11cf11179405b1f07c8379b37900e",
+  "id": "sha256:a18e45f77d34ca1fcdcca125bbe9a97cf946955550ec1ed542a466d0484d9cde",
   "repoDigest": null,
   "piVersion": "0.87.1",
   "piIntegrity": "sha512-m8ArJUtVcQMSe1lLE/Ei7vX/JV7O39sWmWBsXV2NOU70F0qCp8GubA24pT3LnwTmM6LL2xV80/h6sQg85n69ew==",
@@ -38,8 +38,8 @@
     "sha256:f5486caaae82f5a8a128c621df788e730481e3d5fa92a779c3681d6a25eac37e",
     "sha256:6ececa6995242855bfe04243c088805eb4e77ea5610e86ed1249132b201f3250",
     "sha256:e381349336644ad4dd6db79ad5a08a41931434239e19c0d3b3bdb9ee44c8f2ff",
-    "sha256:282e2b63a3e00740cc82c1dfcfee0e66ddb5bdf0fb8d5e5c63ab4e23c37fd3b2",
-    "sha256:7036133e227d0c5a90959d4399fdde8388c6d7e9a8b91f8a9dcc5314f7146795"
+    "sha256:43b201eb49f0daa57d81687b3aa1d8a09911a241dbb9d34b985fd099f897ea50",
+    "sha256:d6d8eb80e2ab6a364a304fecb88ed5ed63541046279100d936161dc831970693"
   ],
   "profile": "skills",
   "parent": {
@@ -47,10 +47,19 @@
     "layers": 20
   },
   "bundle": {
-    "sha256": "30d2b5a2f2bad3af7227786fda7764c0008eb6a56a4ef7e4712deb196e5a71b2",
-    "files": 1044,
+    "sha256": "22c2cc7cfddeb1d403172a32d181a65e64aac3014c4ff390ff279d6d79393099",
+    "files": 1297,
     "skills": [
+      "ai-interview",
+      "career-guidance",
+      "course-development",
+      "course-scheduling",
+      "general",
       "industry-education-policy",
+      "industry-education-report",
+      "resume-police",
+      "student-learning",
+      "tech-forecast",
       "training-program-design",
       "wechat-report"
     ]

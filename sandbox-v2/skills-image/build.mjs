@@ -15,7 +15,7 @@ const inspect = tag => JSON.parse(execFileSync('docker', ['image','inspect',tag]
 const forbidden = /(?:^|\/)(?:\.git|\.env(?:\..*)?|\.venv|__pycache__|node_modules|\.ssh|\.npmrc|id_rsa|id_ed25519|mp_config(?:\..*)?\.json|[^/]*\.(?:pem|key|p12|pfx|sqlite|db))(?:\/|$)/i
 const common = ['scripts/talent-data', 'scripts/talent-data-query.mjs', 'scripts/mysql-config.mjs', 'scripts/mysql-client.mjs',
   'scripts/report-request.mjs', 'scripts/report_request.py', 'scripts/data', 'web/server/pi/reportWorkflowPolicy.mjs', 'web/server/pi/reportWorkflowContext.mjs']
-const runtime = ['launch.mjs','provider-gateway.js','talent-query-gateway.mjs','talent-demand.mjs','talent-tools.mjs','shared-tools.mjs','sandbox-instructions.md','wechat-instructions.md']
+const runtime = ['launch.mjs','context-policy.mjs','document-tools.mjs','provider-gateway.js','talent-query-gateway.mjs','talent-demand.mjs','talent-tools.mjs','shared-tools.mjs','sandbox-instructions.md','wechat-instructions.md']
 
 export async function buildSkillsImage() {
   const base = await loadImageLock(join(sandbox,'wechat-image.lock.json'))

@@ -1,4 +1,5 @@
-import { browserHeaders } from './browserHistory.ts'
+import type { BackgroundChat } from '../../shared/backgroundChat'
+import { accountFetch } from './browserHistory.ts'
 import type { ChatQuestion } from '../../shared/chatQuestion'
 /* ============================================================
    模型对话接入（Node 后端 → pi RPC）
@@ -24,6 +25,7 @@ export type ChatModelId = 'deepseek-flash' | 'deepseek-pro' | 'youcai' | 'deploy
 export interface ChatModelOption { id: ChatModelId; name: string; provider: string; modelId: string }
 
 export interface HealthResult {
+  backgroundChat?: boolean
   chatModels?: ChatModelOption[]
   defaultChatModel?: ChatModelId
   ok: boolean
@@ -36,6 +38,7 @@ export interface HealthResult {
 
 /* SSE 事件（与 server/index.ts 的输出一一对应） */
 export type ChatEvent =
+  | { type: 'accepted'; task: BackgroundChat }
   | { type: 'started'; runId: string; startedAt: number }
   | { type: 'session'; sessionId: string }
   | {
@@ -47,7 +50,7 @@ export type ChatEvent =
       tool?: string
       id?: string
     }
-  | { type: 'execution'; index: number; step: ExecutionStep }
+  | { type: 'execution'; index: number; step: ExecutionStep; version?: number }
   | { type: 'text'; delta: string }
   | { type: 'usage'; usage: Record<string, number | string> }
   | { type: 'done'; question?: ChatQuestion; durationMs?: number; content: string; resultType?: string; charts?: ReportChart[]; runId?: string; reportUrl?: string; webLinks?: DeliveryLink[]; downloads?: DeliveryLink[] }
@@ -61,7 +64,7 @@ export async function checkHealth(): Promise<HealthResult> {
       const message = data.message || 'API 未配置'
       return { ok: false, reason: message.includes('密钥') ? 'nokey' : 'offline', message }
     }
-    return { ok: true, model: data.model, runner: data.runner, chatModels: data.chatModels, defaultChatModel: data.defaultChatModel }
+    return { ok: true, backgroundChat:data.backgroundChat, model: data.model, runner: data.runner, chatModels: data.chatModels, defaultChatModel: data.defaultChatModel }
   } catch {
     return { ok: false, reason: 'offline', message: '需要启动本地服务' }
   }
@@ -75,6 +78,8 @@ export interface ChatAttachment {
 }
 
 export interface StreamChatOptions {
+  skills?: string[]
+  background?: boolean
   interactive?: boolean
   answerTo?: string
   requestId?: string
@@ -100,10 +105,10 @@ export class ChatRequestError extends Error {
 
 export async function streamChat(options: StreamChatOptions): Promise<void> {
   const { skill, model, taskTitle, messages, sessionId, attachments, onEvent, signal } = options
-  const response = await fetch('/api/chat', {
+  const response = await accountFetch('/api/chat', {
     method: 'POST',
-    headers: { ...browserHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ interactive: options.interactive, answerTo: options.answerTo, skill, model, taskTitle, messages, sessionId, attachments, requestId: options.requestId, resumeOf: options.resumeOf }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ background:options.background, interactive: options.interactive, answerTo: options.answerTo, skill, skills:options.skills, model, taskTitle, messages, sessionId, attachments, requestId: options.requestId, resumeOf: options.resumeOf }),
     signal,
   })
   if (!response.ok || !response.body) {
@@ -111,7 +116,13 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
     throw new ChatRequestError(data.error || '请求失败，请稍后重试。', response.status)
   }
 
-  const reader = response.body.getReader()
+  const completed = await readChatFrames(response.body, onEvent)
+  if (!completed) throw new Error('运行连接提前断开，未收到完成结果，请重试。')
+}
+
+/** Both chat submission and the read-only execution subscription use SSE data frames. */
+export async function readChatFrames(body: ReadableStream<Uint8Array>, onEvent: StreamChatOptions['onEvent']) {
+  const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
   let completed = false
@@ -125,6 +136,7 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
         const chunk = buffer.slice(0, idx)
         buffer = buffer.slice(idx + 2)
         for (const line of chunk.split('\n')) {
+          if (line === 'data: [DONE]') return completed
           if (!line.startsWith('data: ')) continue
           let event: ChatEvent
           try {
@@ -136,11 +148,11 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
           /* 只捕获 JSON 解析错误，不能吞掉调用方抛出的真实运行错误。 */
           onEvent(event)
           if (event.type === 'error') throw new Error(event.message)
-          if (event.type === 'done') completed = true
+          if (event.type === 'done' || event.type === 'accepted') completed = true
         }
       }
     }
-    if (!completed) throw new Error('运行连接提前断开，未收到完成结果，请重试。')
+    return completed
   } finally {
     await reader.cancel().catch(() => {})
     reader.releaseLock()

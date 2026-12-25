@@ -627,7 +627,7 @@ def check_release(d, reply_file=None):
 
 def previous_decision(context):
     prior_run = context.get('previousBuildRun')
-    if not prior_run or not re.fullmatch(r'[0-9]{8}-[0-9]{6}-[a-z0-9]+', prior_run):
+    if not prior_run or not re.fullmatch(r'(?:[0-9]{8}-[0-9]{6}-[a-z0-9]+|run-[a-z0-9]{1,24}-[a-f0-9]{6,16})', prior_run):
         return None
     manifest = Path(f'industry-build-{prior_run}.json')
     if manifest.is_file():
@@ -690,7 +690,7 @@ def build_delivery(d, validation, review, reply_file=None):
         context = session_context()
         run_id = context.get('runId') if context else None
         if run_id:
-            if not re.fullmatch(r'[0-9]{8}-[0-9]{6}-[a-z0-9]+',run_id):
+            if not re.fullmatch(r'(?:[0-9]{8}-[0-9]{6}-[a-z0-9]+|run-[a-z0-9]{1,24}-[a-f0-9]{6,16})',run_id):
                 raise ValueError('运行编号无效')
             receipt = folder / 'build.tmp'
             receipt.write_bytes(manifest.read_bytes())

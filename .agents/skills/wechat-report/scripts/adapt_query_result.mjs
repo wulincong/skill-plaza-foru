@@ -38,7 +38,7 @@ export function adaptResult(result,{sections=[],audience='院校与产业研究�
     if(!cities.completeDistribution)throw new Error('城市计数需要完整交叉分布')
     const groups=new Map()
     for(const r of cities.rows)if(r.city&&r.province){const key=JSON.stringify([r.province,r.city]);if(!groups.has(key))groups.set(key,{province:r.province,city:r.city,count:0});groups.get(key).count+=r.count}
-    d.city=[...groups.values()].sort((a,b)=>b.count-a.count||a.city.localeCompare(b.city)).map(r=>[all.resolved.region.level==='national'?`${r.province}·${r.city}`:r.city,r.count])
+    d.city=[...groups.values()].sort((a,b)=>b.count-a.count||a.city.localeCompare(b.city, 'zh-CN')).map(r=>[all.resolved.region.level==='national'?`${r.province}·${r.city}`:r.city,r.count])
     d.total.cities=groups.size;bind('/city',['city_education.cross']);bind('/total/cities',['city_education.cross'])
   }
   function salaryFor(id){const m=get('salary.summary',id);if(!m)return undefined;return {valid:m.validN,valid_pct:pct(m.validN,m.denominator),...m.value,status:m.status,method:m.method}}

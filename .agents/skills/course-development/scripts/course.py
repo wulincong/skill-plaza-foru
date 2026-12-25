@@ -85,6 +85,11 @@ def sample_rows(results):
     return rows
 
 
+def valid_weights(rows):
+    weights = [row.get('weight') for row in rows]
+    return all(type(w) in (int, float) and 0 < w <= 100 for w in weights) and abs(sum(weights) - 100) < 1e-8
+
+
 def validate(d):
     errors, warnings, computed = [], [], []
     course = d
@@ -112,7 +117,8 @@ def validate(d):
         weeks, total = meta.get('weeks'), meta.get('totalHours')
         check(isinstance(weeks, int) and 16 <= weeks <= 18, 'meta.weeks 必须为 16–18 的整数')
         for key in ('totalHours', 'theoryHours', 'practiceHours'):
-            check(isinstance(meta.get(key), int) and meta[key] > 0, f'meta.{key} 必须为正整数')
+            check(type(meta.get(key)) is int and meta[key] >= (1 if key == 'totalHours' else 0),
+                  f'meta.{key} 学时须为非负整数且总学时须为正')
         if all(isinstance(meta.get(k), int) for k in ('theoryHours', 'practiceHours', 'totalHours')):
             check(meta['theoryHours'] + meta['practiceHours'] == meta['totalHours'],
                   'theoryHours + practiceHours 必须等于 totalHours')
@@ -124,6 +130,9 @@ def validate(d):
             for p in positions:
                 check(TEXT(p.get('name')) and (p.get('sourceIds') or p.get('metricIds')),
                       f'目标岗位 {p.get("name")} 需要可回溯来源（sourceIds 或 metricIds）')
+
+    if not isinstance(meta, dict) or errors:
+        return course, errors, warnings, computed
 
     # T05 任务包一致性
     package = None
@@ -198,7 +207,7 @@ def validate(d):
                     check(ref['quote'] in row['excerpt'], f'{t.get("id")} 的 quote 不是样本原文的逐字摘录')
                 check(TEXT(ref.get('quote')), f'{t.get("id")} 的 jdRef 需要逐字摘录 quote')
         else:
-            check(bool(t.get('sourceIds')), f'{t.get("id")} 无 JD 引用时必须给用户材料来源')
+            check(bool(t.get('sourceIds')) and all(sid in by_id for sid in t.get('sourceIds', [])), f'{t.get("id")} 无 JD 引用时必须给用户材料来源')
             warnings.append(f'{t.get("id")} 未挂库内 JD 样本，任务表述仅由材料支撑')
 
     # 学习单元 / 三栏对齐 / 课时
@@ -212,7 +221,8 @@ def validate(d):
     for u in units:
         check(TEXT(u.get('id')) and TEXT(u.get('name')), 'unit 需要 id 与 name')
         check(isinstance(u.get('hours'), int) and u['hours'] > 0, f'{u.get("id")} hours 必须为正整数')
-        hours_sum += u.get('hours') or 0
+        if type(u.get('hours')) is int:
+            hours_sum += u['hours']
         check(bool(u.get('taskIds')), f'{u.get("id")} 必须覆盖至少一个典型工作任务')
         for tid in u.get('taskIds', []):
             check(tid in task_ids, f'{u.get("id")} 引用了不存在的任务 {tid}')
@@ -236,12 +246,20 @@ def validate(d):
         check(TEXT(row.get('content')) and TEXT(row.get('task')) and TEXT(row.get('assessment')),
               f'第 {row.get("week")} 周三栏（内容/任务/评价）非空')
 
+    for u in units:
+        actual = [r.get('week') for r in outline if r.get('unitId') == u.get('id')]
+        declared = u.get('weeks') or []
+        check(len(actual) == len(declared) and set(actual) == set(declared),
+              f'{u.get("id")} 单元周次与逐周大纲不一致')
+
     # 知识点：上挂能力项、下接考核点
     points = d.get('knowledgePoints', [])
     check(len(points) >= 1, 'knowledgePoints 至少一个')
     capability_ids = set()
     if package:
         for t in package.get('tasks', []):
+            if t.get('courseId') != meta.get('courseId'):
+                continue
             capability_ids.update(ref.get('capabilityId') for ref in t.get('capabilityRefs', []))
     point_ids = [p.get('id') for p in points]
     check(len(point_ids) == len(set(point_ids)), '知识点 id 不得重复')
@@ -250,8 +268,8 @@ def validate(d):
         check(p.get('type') in ('knowledge', 'skill'), f'{p.get("id")} type 必须为 knowledge/skill')
         check(p.get('unitId') in unit_ids, f'{p.get("id")} unitId 不存在')
         check(TEXT(p.get('capabilityId')), f'{p.get("id")} 必须上挂能力项 capabilityId')
-        if TEXT(p.get('capabilityId')) and capability_ids and p['capabilityId'] not in capability_ids:
-            check(bool(p.get('sourceIds')), f'{p.get("id")} 的能力项不在任务包中，需要用户材料来源')
+        if TEXT(p.get('capabilityId')) and package and p['capabilityId'] not in capability_ids:
+            check(bool(p.get('sourceIds')) and all(sid in by_id and by_id[sid].get('url') != meta.get('sourcePackage') for sid in p.get('sourceIds', [])), f'{p.get("id")} 的能力项不在任务包中，需要用户材料来源')
         ap = p.get('assessmentPoint')
         check(isinstance(ap, dict) and TEXT(ap.get('form')) and TEXT(ap.get('criteria')) and TEXT(ap.get('passStandard')),
               f'{p.get("id")} 必须下接考核点（form/criteria/passStandard 齐全），无考核点的知识点不得进入大纲')
@@ -289,7 +307,7 @@ def validate(d):
         check(bool(t.get('requirements')) and bool(t.get('deliverables')), f'{t.get("id")} 需要要求与成果清单')
         scoring = t.get('scoring', [])
         check(bool(scoring), f'{t.get("id")} 需要评分要点')
-        check(sum(item.get('weight', 0) for item in scoring) == 100, f'{t.get("id")} 评分权重合计必须为 100')
+        check(valid_weights(scoring), f'{t.get("id")} 评分权重合计必须为 100')
         check(all(TEXT(item.get('item')) and TEXT(item.get('standard')) for item in scoring), f'{t.get("id")} 评分要点需要条目与标准')
         check(TEXT(t.get('passStandard')), f'{t.get("id")} 必须写合格标准')
         warn(bool(t.get('safetyNotes')), f'{t.get("id")} 未写安全注意事项，涉设备操作时需教师确认')
@@ -300,12 +318,14 @@ def validate(d):
     if isinstance(plan, dict):
         forms = plan.get('forms', [])
         check(bool(forms), '评价方案至少一种考核形式')
-        check(sum(f.get('weight', 0) for f in forms) == 100, '考核形式权重合计必须为 100')
+        check(valid_weights(forms), '考核形式权重合计必须为 100')
         for f in forms:
             check(TEXT(f.get('form')) and TEXT(f.get('method')), '每种考核形式需要名称与评分方法')
             check(bool(f.get('points')), f'{f.get("form")} 必须挂接知识点考核点')
             for pid in f.get('points', []):
                 check(pid in point_ids, f'{f.get("form")} 引用了不存在的知识点 {pid}')
+        for pid in point_ids:
+            check(any(pid in (form.get('points') or []) for form in forms), f'知识点 {pid} 未纳入课程考核')
         check(TEXT(plan.get('passStandard')), '课程级合格标准必填')
 
     # 资源缺口

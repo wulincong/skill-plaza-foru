@@ -1,0 +1,67 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "instructions": [
+    "/opt/plaza/sandbox/sandbox-instructions.md"
+  ],
+  "limits": {
+    "cpus": 2,
+    "memoryMiB": 3072,
+    "pids": 640,
+    "tasks": 256,
+    "maxDurationSec": 5400,
+    "tmpMiB": 1024,
+    "workMiB": 2048,
+    "workFiles": 40000
+  },
+  "shmBytes": 268435456,
+  "gateway": {
+    "grantLifetimeMs": 7200000,
+    "modelRequests": 600,
+    "talentQueries": 6
+  },
+  "id": "course-development",
+  "name": "产教课程开发",
+  "description": "为院校课程组与教师开发课程。从平台岗位库的招聘说明或用户材料提炼典型工作任务，将岗位能力要求转化为课程大纲、实训任务和评价方案，交付课程网页与结构化课程包。",
+  "skills": [
+    "course-development",
+    "talent-data-query",
+    "report-rendering",
+    "recharts-skill"
+  ],
+  "extensions": [
+    "/opt/plaza/web/server/pi/tool-purpose.js"
+  ],
+  "capabilities": {
+    "talent": true,
+    "web": true,
+    "knowledge": false
+  },
+  "prompt": "/skill:course-development {{requestText}} {{rules}}",
+  "hooks": "./education.ts",
+  "delivery": {
+    "required": true
+  },
+  "records": [
+    ".pi-sessions",
+    "delivery.json",
+    "course.json",
+    "data/tq-*/result.json",
+    "data/tq-*/manifest.json",
+    "data/tq-*/summary.md",
+    "data/tq-*/evidence.json"
+  ],
+  "values": {
+    "rules": {
+      "module": "../../web/server/lib/skills.ts",
+      "export": "COURSE_DEVELOPMENT_TURN_SUFFIX"
+    }
+  },
+  "seeds": {
+    "course-input.json": {
+      "runId": "{{runId}}",
+      "message": "{{requestText}}",
+      "earlierMessages": [],
+      "uploads": []
+    }
+  }
+}

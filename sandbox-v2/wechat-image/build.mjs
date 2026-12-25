@@ -41,6 +41,7 @@ const SKIP = [
 ]
 const RUNTIME = [
   ['provider-gateway.js', 'sandbox/provider-gateway.js'],
+  ['context-policy.mjs', 'sandbox/context-policy.mjs'],
   ['wechat-instructions.md', 'sandbox/wechat-instructions.md'],
 ]
 const SECRET_PATTERNS = [

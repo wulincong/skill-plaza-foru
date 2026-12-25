@@ -237,16 +237,57 @@ const mime: Record<string, string> = {
 function notFound(res: ServerResponse) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('交付资源不存在') }
 
 /** Fixed policy names: a caller cannot assemble its own CSP, so scripts and same-origin are never both granted. */
-export type DeliveryPolicy = 'default' | 'images-only' | 'private-static'
+export type DeliveryPolicy = 'default' | 'private-page' | 'images-only' | 'private-static'
 /** Pure-image pages (WeChat report): no scripts at all, so the document may keep the site origin
  * and its subresources carry the same-site login. Images come from the same origin only. */
 const IMAGES_ONLY_CSP = "sandbox allow-same-origin; default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'"
+
+// SameSite cookies do not reach fetches from a sandboxed opaque origin.
+// For small interactive pages, embed only files from this page's verified
+// manifest. The script sandbox gets no account credentials or network access.
+function bundlePage(directory: string, requested: string, paths: string[]) {
+  const max = 8 * 1024 * 1024
+  if (!/\.html?$/i.test(requested) || paths.length > 128) return
+  const file = checkedPath(directory, requested)
+  if (lstatSync(file).size > max) return
+  const html = readFileSync(file, 'utf8')
+  if (!/<script\b/i.test(html)) return
+  const base = new URL('https://bundle.invalid/')
+  const pathname = (path: string) => path.split('/').map(encodeURIComponent).join('/')
+  const entry = new URL(pathname(requested), base)
+  const assets = new Map<string, string>()
+  let remaining = max - Buffer.byteLength(html)
+  for (const path of paths) {
+    if (/\.html?$/i.test(path)) continue
+    const source = checkedPath(directory, path)
+    if ((remaining -= lstatSync(source).size) < 0) return
+    const type = mime[extname(path).toLowerCase()] || 'application/octet-stream'
+    assets.set(new URL(pathname(path), base).pathname, 'data:' + type.split(';')[0] + ';base64,' + readFileSync(source).toString('base64'))
+  }
+  // Keep replacements bounded even when the same asset is referenced repeatedly.
+  let budget = 2 * max
+  const rewritten = html.replace(/(<(?:img|link|script|source)\b[^>]*?\s(?:src|href)\s*=\s*)(["'])([^"'<>]+)\2/gi,
+    (tag, prefix, quote, path) => {
+      if (/^(?:[a-z]+:|\/|#)/i.test(path)) return tag
+      const data = assets.get(new URL(path, entry).pathname)
+      if (!data || (budget -= data.length) < 0) return tag
+      return prefix + quote + data + quote
+    })
+  if (budget < 0) return
+  const serialized = JSON.stringify([...assets]).replaceAll('<', '\\u003c')
+  const bootstrap = `<script>(()=>{const files=new Map(${serialized}),original=window.fetch.bind(window);
+    window.fetch=(input,init)=>{const url=new URL(input instanceof Request?input.url:input,location.href);
+      const key=url.pathname.slice(location.pathname.length-${entry.pathname.length});
+      if(url.origin!==location.origin||!files.has(key))return Promise.reject(new TypeError('Unlisted asset'));
+      return original(files.get(key),init)}})()</script>`
+  return rewritten.replace(/<script\b/i, match => bootstrap + match)
+}
 
 /** Handles only /p and /api/deliveries. Sandboxed documents get an opaque origin unless the page is images-only. */
 export function handleDelivery(req: IncomingMessage, res: ServerResponse, store: string, policy: DeliveryPolicy = 'default', noStore = false): boolean {
   const rawPath = (req.url || '/').split('?')[0]
   if (!rawPath.startsWith('/p/') && !rawPath.startsWith('/api/deliveries/')) return false
-  if (!['default','images-only','private-static'].includes(policy)) throw new Error('policy')
+  if (!['default','private-page','images-only','private-static'].includes(policy)) throw new Error('policy')
   try {
     if (!['GET', 'HEAD'].includes(req.method || '')) { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return true }
     const path = decodeURIComponent(rawPath)
@@ -259,6 +300,8 @@ export function handleDelivery(req: IncomingMessage, res: ServerResponse, store:
     const root = join(store, id)
     const metadata: Metadata = JSON.parse(readFileSync(join(root, 'metadata.json'), 'utf8'))
     let file: string, headers: Record<string, string> = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': noStore ? 'private, no-store' : 'private, max-age=3600', 'Referrer-Policy': 'no-referrer' }
+    let bundled: string | undefined
+    const privatePage = policy === 'private-page'
     if (match) {
       const item = metadata.web[Number(index)]
       if (!item) throw new Error('web')
@@ -270,12 +313,18 @@ export function handleDelivery(req: IncomingMessage, res: ServerResponse, store:
       parts(requested)
       if (!item.paths.includes(requested)) throw new Error('file')
       file = checkedPath(root, `web/${index}/${requested}`)
+      if (privatePage && item.paths.length > 1) {
+        bundled = bundlePage(join(root, 'web', index), requested, item.paths)
+        if (!bundled) policy = 'private-static'
+      }
       const host = req.headers.host
       const connectSource = host && cspHost.test(host) ? `${host}/p/` : "'none'"
       if (policy === 'images-only' || policy === 'private-static') {
         // The page has no scripts, so it keeps the site origin and image requests carry the login cookie.
         headers = { ...headers, 'Content-Security-Policy': policy === 'images-only' ? IMAGES_ONLY_CSP :
           "sandbox allow-same-origin; default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'" }
+      } else if (privatePage) {
+        headers['Content-Security-Policy'] = "sandbox allow-scripts; default-src 'none'; script-src data: 'unsafe-inline'; style-src data: 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'"
       } else {
         // No same-origin permission, popups, forms, workers, or app API connections.
         // The proxy preserves Host. A scheme-less CSP source follows the page's scheme.
@@ -295,9 +344,10 @@ export function handleDelivery(req: IncomingMessage, res: ServerResponse, store:
     const stat = lstatSync(file)
     if (!stat.isFile()) throw new Error('file')
     const type = mime[extname(file).toLowerCase()] || 'application/octet-stream'
-    const rewriteHtml = match && policy === 'default' && type.startsWith('text/html')
+    const rewriteHtml = match && type.startsWith('text/html')
     res.writeHead(200, { ...headers, 'Content-Type': type, ...(!rewriteHtml && { 'Content-Length': stat.size }) })
     if (req.method === 'HEAD') res.end()
+    else if (bundled) res.end(bundled)
     else if (rewriteHtml) pipeline(createReadStream(file), currentHtmlLinks, res, error => { if (error) res.destroy() })
     else createReadStream(file).on('error', () => res.destroy()).pipe(res)
   } catch { if (!res.headersSent) notFound(res); else res.destroy() }

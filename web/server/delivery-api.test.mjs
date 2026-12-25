@@ -1,12 +1,13 @@
 /** Real HTTP/SSE/history contract, with a deterministic Pi transport (no model calls). */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { appendFileSync, mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn, execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 
 const serverDir = dirname(fileURLToPath(import.meta.url))
@@ -86,7 +87,7 @@ for await(const line of createInterface({input:process.stdin})) {
 }
 `
 
-test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { timeout: 60000 }, async t => {
+test('HTTP delivery, SSE, follow-up history, account isolation and restart', { timeout: 60000 }, async t => {
   const temp = mkdtempSync(join(tmpdir(), 'plaza-delivery-api-'))
   t.after(() => rmSync(temp, { recursive: true, force: true }))
   const stateDir = join(temp, 'admin')
@@ -106,20 +107,33 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
   const port = probe.address().port
   await new Promise(resolve => probe.close(resolve))
   const base = `http://127.0.0.1:${port}`
+  const scope = 'usr-' + createHash('sha256').update('unified:prod:account-A').digest('hex').slice(0,32) + '-'
+  const root = join(temp,'workspaces')
+  const fetch = (url, options={}) => globalThis.fetch(url, {
+    ...options, headers:{ Cookie:'TOKEN=account-A', ...options.headers },
+  })
   let child, logs = '', sessionId
   const stop = async () => { if (!child || child.exitCode !== null) return; const stopped = new Promise(resolve => child.once('exit', resolve)); child.kill(); await stopped }
   t.after(stop)
   const mock = join(temp, 'catalog.mjs')
   writeFileSync(mock, `
     const original = globalThis.fetch
-    globalThis.fetch = (url, init) => url === 'https://class.foru-ai.com/gateway/course/api/course/list'
+    globalThis.fetch = (url, init) => url === 'https://platform.invalid/user/auth/users/view'
+      ? Promise.resolve((() => {
+        const token = init.headers.token.slice(7)
+        if (token === 'down') return new Response(null,{status:503})
+        if (!['account-A','account-B','refreshed-A','new-phone-owner'].includes(token)) return Response.json({code:301})
+        const id = token === 'refreshed-A' ? 'account-A' : token
+        return Response.json({code:200,data:{id, mobile:id === 'account-B' ? '13900000002' : '13900000001'}})
+      })())
+      : url === 'https://class.foru-ai.com/gateway/course/api/course/list'
       ? Response.json({code:200,data:{pageCurrent:1,totalCount:1,list:[{id:'1950121209189400577',courseName:'机器学习基础与应用',courseType:'NORMAL',countPeriod:20,isFree:1}]}})
       : original(url, init)
   `)
   const start = async () => {
     child = spawn(process.execPath, ['--import', mock, join(serverDir, 'index.ts')], {
       cwd: dirname(serverDir), env: { ...process.env, TARGET_POSITION_API_KEYS: JSON.stringify({ iai: targetKey }),
-        ADMIN_STATE_DIR:stateDir, WEKNORA_API_KEY:'fixture-do-not-inherit', COURSE_DB_PASSWORD:'do-not-inherit', PORT: String(port), PI_MODEL: 'deepseek/deepseek-v4-pro', PI_CLI: cli, PI_SANDBOX_USER: '', PI_IDLE_MS: '1000', DELIVERY_PUBLIC_BASE_URL: base, DELIVERIES_DIR: store, TRACES_DIR: join(temp, 'traces') },
+        PLAZA_ENV:'prod',PLAZA_AUTH_GATEWAY_URL:'https://platform.invalid',PLAZA_WORKSPACE_ROOT:root,REPORT_LIBRARY_ROOT:join(temp,'library'),ADMIN_STATE_DIR:stateDir, WEKNORA_API_KEY:'fixture-do-not-inherit', COURSE_DB_PASSWORD:'do-not-inherit', PORT: String(port), PI_MODEL: 'deepseek/deepseek-v4-pro', PI_CLI: cli, PI_SANDBOX_USER: '', PI_IDLE_MS: '1000', DELIVERY_PUBLIC_BASE_URL: base, DELIVERIES_DIR: store, TRACES_DIR: join(temp, 'traces') },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.stdout.on('data', d => { logs += d }); child.stderr.on('data', d => { logs += d })
@@ -173,8 +187,8 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     assert.equal(await visible(), false)
   })
   await t.test('learning skill receives a public catalog only and delivers verified course links',async t=>{
-    const sessionId='learning-'+randomBytes(10).toString('hex')
-    t.after(()=>rmSync(join(serverDir,'workspace',sessionId),{recursive:true,force:true}))
+    const sessionId=scope+'learning-'+randomBytes(10).toString('hex')
+    t.after(()=>rmSync(join(root,sessionId),{recursive:true,force:true}))
     const response=await fetch(base+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill:'student-learning',sessionId,messages:[{role:'user',content:'目标岗位：模型训练助理 learning-fixture'}]})})
     assert.equal(response.status,200)
     const frames=(await response.text()).split('\n').filter(x=>x.startsWith('data: ')).map(x=>JSON.parse(x.slice(6)))
@@ -188,15 +202,15 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     assert.match(html,/岗位能力对照/)
     assert.match(html,/data-totals="\[0, 20, 0, 0\]"/)
     assert.equal((await fetch(base+'/api/learning-materials/'+'a'.repeat(48)+'/preview')).status,410)
-    const request=JSON.parse(readFileSync(join(serverDir,'workspace',sessionId,'.learning-request.json'),'utf8'))
+    const request=JSON.parse(readFileSync(join(root,sessionId,'.learning-request.json'),'utf8'))
     assert.equal(request.runId,done.runId)
     assert.ok(request.messages.includes('目标岗位：模型训练助理 learning-fixture'))
     const catalog=await (await fetch(base+'/api/skills')).json()
     assert.equal(catalog.skills.find(s=>s.id==='student-learning')?.installed,true)
   })
   await t.test('wechat scope answers retain the report workflow and original request',async t=>{
-    const sessionId='wechat-scope-'+randomBytes(10).toString('hex')
-    t.after(()=>rmSync(join(serverDir,'workspace',sessionId),{recursive:true,force:true}))
+    const sessionId=scope+'wechat-scope-'+randomBytes(10).toString('hex')
+    t.after(()=>rmSync(join(root,sessionId),{recursive:true,force:true}))
     const ask=async(content,extra={})=>{
       const response=await fetch(base+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({skill:'wechat-report',model:'youcai',sessionId,interactive:true,messages:[{role:'user',content}],...extra})})
@@ -210,15 +224,15 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     const answer='使用机器人产业 (ID=15) + 自定义分析规则 follow-up ask-fixture-single'
     const next=await ask(answer,{answerTo:first.runId,requestId:randomBytes(16).toString('hex')})
     assert.ok(next.question)
-    const task=JSON.parse(readFileSync(join(serverDir,'workspace',sessionId,'report-turn.json'),'utf8'))
+    const task=JSON.parse(readFileSync(join(root,sessionId,'report-turn.json'),'utf8'))
     assert.equal(task.enabled,true)
     assert.equal(task.requestText,answer)
     assert.equal(task.originRequestText,original)
   })
   await t.test('a pending industry decision hides even a fresh delivery and malformed control text in both streams',async t=>{
     for (const protocol of ['plaza','openai']) {
-      const sessionId='decision-stream-'+randomBytes(10).toString('hex')
-      t.after(()=>rmSync(join(serverDir,'workspace',sessionId),{recursive:true,force:true}))
+      const sessionId=scope+'decision-stream-'+randomBytes(10).toString('hex')
+      t.after(()=>rmSync(join(root,sessionId),{recursive:true,force:true}))
       const res=await fetch(base+(protocol==='plaza'?'/api/chat':'/v1/chat/completions'),{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({skill:'industry-education-report',sessionId,interactive:protocol==='plaza',stream:true,
@@ -227,8 +241,8 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
       assert.equal(res.status,200)
       const raw=await res.text()
       assert.doesNotMatch(raw,/plaza-question|交付失败|测试交付包/)
-      assert.ok(existsSync(join(serverDir,'workspace',sessionId,'delivery.json')), 'fixture must actually write a fresh manifest')
-      const prompts=JSON.parse(readFileSync(join(serverDir,'workspace',sessionId,'.pi-sessions','fixture.json'),'utf8')).messages
+      assert.ok(existsSync(join(root,sessionId,'delivery.json')), 'fixture must actually write a fresh manifest')
+      const prompts=JSON.parse(readFileSync(join(root,sessionId,'.pi-sessions','fixture.json'),'utf8')).messages
       assert.equal(prompts.filter(m=>m.role==='user').length,1,'a wait must not trigger a build retry')
       const frames=raw.split('\n').filter(s=>s.startsWith('data: {')).map(s=>JSON.parse(s.slice(6)))
       assert(!frames.some(f=>f.downloads?.length || f.webLinks?.length))
@@ -244,8 +258,8 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
   })
   await t.test('an unbuilt industry report gets one retry; a plain explanation gets none',async t=>{
     for(const generate of [true,false]){
-      const sessionId='decision-retry-'+randomBytes(10).toString('hex')
-      const workspace=join(serverDir,'workspace',sessionId)
+      const sessionId=scope+'decision-retry-'+randomBytes(10).toString('hex')
+      const workspace=join(root,sessionId)
       t.after(()=>rmSync(workspace,{recursive:true,force:true}))
       const content=generate ? '生成产教决策报告 empty-industry-fixture' : '解释状态“已完成报告”的含义 empty-industry-fixture'
       const response=await fetch(base+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -284,6 +298,11 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
   assert(done?.webLinks?.length, JSON.stringify(done) + logs)
   const url = done.webLinks[0].url
   assert.equal((await fetch(url)).status, 200)
+  for (const link of [url, done.downloads[0].url]) {
+    assert.equal((await globalThis.fetch(link)).status,401)
+    assert.equal((await fetch(link,{headers:{Cookie:'TOKEN=account-B'}})).status,404)
+    assert.equal((await fetch(link,{headers:{Cookie:'TOKEN=refreshed-A'}})).status,200)
+  }
   const download = await fetch(done.downloads[0].url)
   assert.match(download.headers.get('content-disposition'), /^attachment;/)
   assert.equal(await download.text(), 'test archive')
@@ -323,7 +342,7 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
 
   // Legacy resets can start a different native session in the same conversation.
   await stop()
-  rmSync(join(serverDir, 'workspace', sessionId, '.pi-sessions'), { recursive: true, force: true })
+  rmSync(join(root, sessionId, '.pi-sessions'), { recursive: true, force: true })
   await start()
   await request('follow-up with reset engine', 'openai', false, [{ role: 'user', content: 'original user context' }, { role: 'assistant', content: 'original answer context' }])
   for (let i = 0; i < 100; i++) {
@@ -342,20 +361,20 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
 
   // Chrome is optional in CI; installed on the Linux deployment used for acceptance.
   if (process.env.DELIVERY_BROWSER) {
-    const alternateUrl = `http://localhost:${port}${new URL(url).pathname}`
-    for (const pageUrl of [url, alternateUrl]) {
-      const profile = join(temp, 'chrome-' + new URL(pageUrl).hostname)
-      const browser = spawn(process.env.DELIVERY_BROWSER, ['--headless', '--no-sandbox', '--disable-gpu', '--no-proxy-server', '--disable-dev-shm-usage', '--user-data-dir=' + profile, '--dump-dom', '--virtual-time-budget=5000', pageUrl])
-      let dom = '', errors = ''
-      browser.stdout.on('data', d => { dom += d }); browser.stderr.on('data', d => { errors += d })
-      assert.equal(await new Promise(resolve => browser.once('exit', resolve)), 0, errors)
-      assert.match(dom, /data-complete="true"/, dom + errors)
-      assert.match(dom, /data-image="2"/, dom)
-      assert.match(dom, /data-data="42"/, dom + errors)
-      assert.match(dom, /data-color="rgb\(12, 34, 56\)"/, dom)
-      assert.match(dom, /data-storage="blocked"/, dom)
-      assert.match(dom, /data-api="blocked"/, dom)
-    }
+    const {chromium} = createRequire(import.meta.url)('playwright')
+    const browser = await chromium.launch({executablePath:process.env.DELIVERY_BROWSER,args:['--no-proxy-server']})
+    try {
+      for (const pageUrl of [url, `http://localhost:${port}${new URL(url).pathname}`]) {
+        const page = await browser.newPage()
+        await page.context().addCookies([{name:'TOKEN',value:'account-A',url:new URL(pageUrl).origin}])
+        await page.goto(pageUrl)
+        await page.locator('[data-complete="true"]').waitFor({timeout:5000})
+        assert.deepEqual(await page.evaluate(()=>({...document.body.dataset})),{
+          image:'2',data:'42',color:'rgb(12, 34, 56)',storage:'blocked',api:'blocked',complete:'true',
+        })
+        await page.close()
+      }
+    } finally { await browser.close() }
   }
   const json = await request('generate', 'openai', false)
   assert.equal(json.webLinks.length, 1)
@@ -370,7 +389,7 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     assert.equal(denied.downloads, undefined)
   }
   assert.equal(readdirSync(store).filter(s => !s.startsWith('.')).length, 4)
-  rmSync(join(serverDir, 'workspace', sessionId), { recursive: true, force: true })
+  rmSync(join(root, sessionId), { recursive: true, force: true })
   await stop(); await start()
   assert.equal((await fetch(url)).status, 200)
   await t.test('industry report can cite earlier user messages in a stateless OpenAI request and after recovery', async t => {
@@ -396,7 +415,7 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
       { role: 'user', content: source }, { role: 'user', content: firstRequest },
     ])
     const sid = first.clientSessionId
-    const workspace = join(serverDir, 'workspace', sid)
+    const workspace = join(root, sid)
     t.after(() => rmSync(workspace, { recursive: true, force: true }))
     const context = () => JSON.parse(readFileSync(join(workspace, 'industry-report-input.json'), 'utf8'))
     assert.deepEqual(first.industryUserSources, [source])
@@ -420,8 +439,8 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     assert.deepEqual(context().uploads, [upload.path])
   })
   await t.test('a report may request a decision; the original session accepts one answer after restart', async t => {
-    const sessionId = 'sess-' + randomBytes(16).toString('hex')
-    t.after(() => rmSync(join(serverDir, 'workspace', sessionId), { recursive: true, force: true }))
+    const sessionId = scope + 'sess-' + randomBytes(16).toString('hex')
+    t.after(() => rmSync(join(root, sessionId), { recursive: true, force: true }))
     const post = (content, extra = {}) => fetch(base + '/api/chat', {
       method: 'POST', body: JSON.stringify({ sessionId, skill: 'career-guidance', interactive: true,
         requestId: randomBytes(16).toString('hex'), messages: [{ role: 'user', content }], ...extra }),
@@ -455,8 +474,8 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
   })
   await t.test('refresh before receipt or during a turn, then resume once with original attachments', async t => {
     const id = () => randomBytes(16).toString('hex')
-    const sessionId = 'sess-' + id()
-    const workspace = join(serverDir, 'workspace', sessionId)
+    const sessionId = scope + 'sess-' + id()
+    const workspace = join(root, sessionId)
     t.after(() => rmSync(workspace, { recursive: true, force: true }))
     const interrupt = requestId => adminRequest('runs/session/' + sessionId + '/interrupt/' + requestId, { method: 'POST' }).then(r => r.json())
     const submit = (requestId, text, extra) => fetch(base + '/api/chat', {
@@ -510,8 +529,8 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
   })
 
   await t.test('refresh after acceptance but before Pi starts restores the original first prompt', async t => {
-    const sessionId = 'sess-' + randomBytes(16).toString('hex') + '-early'
-    t.after(() => rmSync(join(serverDir, 'workspace', sessionId), { recursive: true, force: true }))
+    const sessionId = scope + 'sess-' + randomBytes(16).toString('hex') + '-early'
+    t.after(() => rmSync(join(root, sessionId), { recursive: true, force: true }))
     const requestId = randomBytes(16).toString('hex')
     const request = (id, text, resumeOf) => fetch(base + '/api/chat', { method: 'POST', body: JSON.stringify({
       sessionId, requestId: id, resumeOf, skill: 'general', messages: [{ role: 'user', content: text }],
@@ -540,7 +559,7 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     assert.match(restored.trace.messages[0].parts[0].text, /原始任务：\nfollow-up before Pi/)
   })
 
-  await t.test('administration, catalog enforcement and shared conversations', async t => {
+  await t.test('administration, catalog enforcement and private conversations', async t => {
     const read = async path => (await adminRequest(path)).json()
     let {config} = await read('state')
     const save = async (section, fields) => {
@@ -597,15 +616,42 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     const first=await run(a,'follow-up ask-fixture-single')
     assert.match(first.detail.trace.messages.find(m => m.role === 'user').parts[0].text, /^\/skill:ai-interview /)
     const sid=first.detail.item.clientSessionId, runId=first.done.runId
-    assert.match(sid,/^web-/)
-    t.after(()=>rmSync(join(serverDir,'workspace',sid),{recursive:true,force:true}))
+    assert.ok(sid.startsWith(scope))
+    const other = (path, method='GET', body) => fetch(base+path,{
+      method,headers:{Cookie:'TOKEN=account-B','X-Plaza-Browser':a},body:body && JSON.stringify(body),
+    })
+    for (const path of ['/api/conversations','/api/conversations/active','/api/conversations/'+runId,'/api/reports/'+runId,'/api/chat','/api/upload','/v1/chat/completions']) {
+      assert.equal((await globalThis.fetch(base+path)).status,401)
+    }
+    assert.equal((await other('/api/conversations')).status,200)
+    assert.deepEqual(await (await other('/api/conversations?q=follow-up&limit=1')).json(),{runs:[],total:0})
+    const foreign = '/api/conversations/session/'+sid
+    for (const [path,method] of [['/api/conversations/'+runId,'GET'],[foreign,'DELETE'],[foreign+'/archive','POST'],[foreign+'/unarchive','POST'],
+        ...['execution','status','interrupt'].map(action=>[foreign+'/'+action+'/'+first.detail.item.requestId,action==='interrupt'?'POST':'GET'])]) {
+      assert.equal((await other(path,method)).status,404,path)
+    }
+    for (const path of ['/api/upload','/api/chat','/v1/chat/completions']) {
+      const payload={sessionId:sid,filename:'x.txt',dataText:'wrong',skill:sharedSkill,messages:[{role:'user',content:'wrong'}],accountScope:scope}
+      assert.equal((await other(path,'POST',payload)).status,400)
+    }
+    for (const [headers,status] of [[{Cookie:'TOKEN=down'},503],[{Cookie:'TOKEN=expired'},401],
+      [{Cookie:'TOKEN=account-B','X-Plaza-Account':scope},412],[{Cookie:'TOKEN=account-B',Authorization:'Bearer refreshed-A'},200]]) {
+      assert.equal((await fetch(base+'/api/conversations/'+runId,{headers})).status,status)
+    }
+    const uploadAs = async token => (await fetch(base+'/api/upload',{method:'POST',headers:{Cookie:'TOKEN='+token},
+      body:JSON.stringify({sessionId:'same-raw-id',filename:'sample.txt',dataText:token})})).json()
+    const one = await uploadAs('account-A'), two = await uploadAs('account-B')
+    assert.notEqual(one.sessionId,two.sessionId)
+    assert.equal(readFileSync(join(root,one.sessionId,one.path),'utf8'),'account-A')
+    assert.equal(readFileSync(join(root,two.sessionId,two.path),'utf8'),'account-B')
+    t.after(()=>rmSync(join(root,sid),{recursive:true,force:true}))
     const list = await history('',b).then(r=>r.json())
     assert.equal(list.runs.find(r=>r.runId===runId).clientSessionId,sid)
     const detail = await history('/'+runId,b).then(r=>r.json())
     assert.equal(detail.item.clientSessionId,sid)
     assert.equal(detail.trace,undefined)
     assert(detail.conversation.some(m=>m.question))
-    assert(detail.conversation.every(m=>!m.execution && !m.tools))
+    assert.equal(detail.item.accountScope,undefined)
     assert.equal((await history('/'+runId+'/file/trace')).status,404)
     assert.equal((await adminRequest('runs/'+runId+'/file/trace')).status,200)
     const upload = await chat('/api/upload',{sessionId:sid, filename:'shared.txt', dataText:'shared-upload'},b).then(r=>r.json())
@@ -630,18 +676,30 @@ test('HTTP delivery, SSE, follow-up history, browser isolation and restart', { t
     assert.equal((await history('/session/'+sid,b,'DELETE')).status,200)
     assert.equal((await history('/'+runId,a)).status,404)
 
-    // An old run without a client ID or native Pi workspace still continues under its original history key.
+    // Shared legacy rows are quarantined until the selected platform account signs in.
     const oldId='legacy-'+randomBytes(12).toString('hex')
-    const legacyRecord={runId:oldId,ts:'2026-01-01T00:00:00.000Z',skill:sharedSkill,userMessage:'legacy-first',promptDigest:'legacy-first',
-      outcome:'success',localReply:'legacy-answer',promptNotSent:true,files:{}}
+    const oldSession='web-'+randomBytes(16).toString('hex')+'-old'
+    const legacyRecord={runId:oldId,clientSessionId:oldSession,ts:'2026-01-01T00:00:00.000Z',skill:sharedSkill,
+      userMessage:'legacy-first',promptDigest:'legacy-first',outcome:'success',localReply:'legacy-answer',promptNotSent:true,files:{}}
     appendFileSync(join(temp,'traces/index.jsonl'),JSON.stringify(legacyRecord)+'\n')
-    t.after(()=>rmSync(join(serverDir,'workspace',oldId),{recursive:true,force:true}))
+    assert.equal((await history('/'+oldId,a)).status,404)
+    await stop()
+    execFileSync(process.execPath,[join(serverDir,'scripts/transferHistory.ts'),'--all-unassigned'],{
+      env:{...process.env,TRACES_DIR:join(temp,'traces'),PLAZA_ENV:'prod'},input:'13900000001',
+    })
+    await start()
+    assert.equal((await other('/api/conversations/'+oldId)).status,404)
+    assert.equal((await fetch(base+'/api/auth/me')).status,200)
     const old=await history('/'+oldId,b).then(r=>r.json())
-    assert.equal(old.item.clientSessionId,oldId)
+    assert.equal(old.item.clientSessionId,oldSession)
     const continued=await run(b,'follow-up legacy',{sessionId:old.item.clientSessionId})
-    assert.equal(continued.detail.item.clientSessionId,oldId)
+    assert.equal(continued.detail.item.clientSessionId,oldSession)
     assert.match(continued.detail.trace.messages[0].parts[0].text,/用户：legacy-first[\s\S]*助手：legacy-answer/)
     assert.deepEqual(continued.detail.conversation.filter(m=>m.role==='user').map(m=>m.text),['legacy-first','follow-up legacy'])
+    await stop(); await start()
+    assert.equal((await history('/'+oldId,a)).status,200)
+    assert.equal((await other('/api/conversations/'+oldId)).status,404)
+    assert.equal((await fetch(base+'/api/conversations/'+oldId,{headers:{Cookie:'TOKEN=new-phone-owner'}})).status,404)
     await save('settings',{settings:initial})
     const rotated = await adminRequest('password',{method:'POST',body:JSON.stringify({currentPassword:password,password:randomBytes(18).toString('hex')})})
     assert.equal(rotated.status,200)

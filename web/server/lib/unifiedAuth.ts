@@ -1,3 +1,4 @@
+import { accountScope } from './browserHistory.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { AUTH_COOKIE_NAMES, readAuthCookie } from '../../shared/authCookies.ts'
 
@@ -9,6 +10,7 @@ interface Options {
   centerUrl?: string
   originAllowed: (origin: string) => boolean
   fetch?: typeof fetch
+  onProfile?: (profile: PlatformProfile) => void
 }
 
 class AuthFailure extends Error {
@@ -31,7 +33,7 @@ export function authCookieName(test: boolean): string {
 
 /* 广场后端访问平台受信接口的最小客户端：换票与用户资料。
    登录入口和沙箱任务 API 共用同一份环境配置与判定，账号标识只从这里产生。 */
-export function createPlatformClient(options: Pick<Options, 'env' | 'appId' | 'platformUrl' | 'gatewayUrl' | 'fetch'>) {
+export function createPlatformClient(options: Pick<Options, 'env' | 'appId' | 'platformUrl' | 'gatewayUrl' | 'fetch' | 'onProfile'>) {
   const test = options.env === 'test'
   const appId = options.appId || (test ? '3f363349005111ef808d0242ac110006' : 'dc8d609d021711ef8e910242ac120010')
   const platform = (options.platformUrl || (test ? 'http://192.168.8.2:19000' : 'http://192.168.8.1:18800')).replace(/\/$/, '')
@@ -49,7 +51,11 @@ export function createPlatformClient(options: Pick<Options, 'env' | 'appId' | 'p
       throw new AuthFailure(error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network')
     }
     if (response.status === 401) throw new AuthFailure('unauthorized', response.status)
-    const data = await response.json().catch(() => null)
+    // Preserve integer platform IDs beyond Number.MAX_SAFE_INTEGER verbatim.
+    const data = await response.text().then(text => JSON.parse(text,
+      (key: string, value: unknown, context?: { source?: string }) =>
+        (key === 'id' || key === 'userId') && typeof value === 'number' && /^\d+$/.test(context?.source ?? '')
+          ? context!.source : value)).catch(() => null)
     if (!data || typeof data !== 'object') throw new AuthFailure('invalid-response', response.status)
     const code = Number.isSafeInteger(data.code) ? data.code as number : undefined
     if (code !== undefined && [99, 301, 302, 303, 304, 305].includes(code)) throw new AuthFailure('unauthorized', response.status, code)
@@ -59,13 +65,19 @@ export function createPlatformClient(options: Pick<Options, 'env' | 'appId' | 'p
   async function profile(token: string): Promise<PlatformProfile> {
     const data = await request(`${gateway}/user/auth/users/view`, token)
     if (!data || typeof data !== 'object') throw new AuthFailure('invalid-profile')
-    return { id: String(data.id ?? data.userId ?? ''), nickname: String(data.nickname || data.realName || '用户'), phone: String(data.phone || data.mobile || ''), avatar: typeof data.userHead === 'string' && /^https?:\/\//.test(data.userHead) ? data.userHead : '' }
+    const id = data.id ?? data.userId
+    if (!(typeof id === 'string' && /^[^\s\x00-\x1f\x7f]{1,128}$/.test(id)) && !Number.isSafeInteger(id)) {
+      throw new AuthFailure('unauthorized', 401)
+    }
+    const user = { id: String(id), nickname: String(data.nickname || data.realName || '用户'), phone: String(data.phone || data.mobile || ''), avatar: typeof data.userHead === 'string' && /^https?:\/\//.test(data.userHead) ? data.userHead : '' }
+    options.onProfile?.(user)
+    return user
   }
   return { test, appId, platform, request, profile }
 }
 
 export function createUnifiedAuth(options: Options) {
-  const { appId, platform, request, profile } = createPlatformClient(options)
+  const { test, appId, platform, request, profile } = createPlatformClient(options)
   const centerUrl = (options.centerUrl || 'https://login.tringai.cn').replace(/\/$/, '')
   const clearShared = AUTH_COOKIE_NAMES.map(name => `${name}=; Path=/; SameSite=Lax; Max-Age=0`)
   const legacyNames = [authCookieName(true), authCookieName(false)]
@@ -144,7 +156,10 @@ export function createUnifiedAuth(options: Options) {
       if (action === 'me' && req.method === 'GET') {
         const token = readAuthCookie(req.headers.cookie || '')
         if (!token) { json(res, 401, { error: '尚未登录' }); return }
-        try { json(res, 200, { user: await profile(token) }) }
+        try {
+          const user = await profile(token)
+          json(res, 200, { user, scope: accountScope(`unified:${test ? 'test' : 'prod'}:${user.id}`) })
+        }
         catch (error) {
           if (error instanceof AuthFailure && error.message === 'unauthorized') {
             res.setHeader('Set-Cookie', clearShared); json(res, 401, { error: '登录已过期' })

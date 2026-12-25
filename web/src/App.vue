@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSession } from './composables/session'
 import SiteHead from './components/SiteHead.vue'
 import SiteFoot from './components/SiteFoot.vue'
 import { toasts } from './composables/toast'
@@ -8,6 +9,9 @@ import { computed, defineAsyncComponent } from 'vue'
 const SandboxTasks = defineAsyncComponent(() => import('./pages/SandboxTasksPage.vue'))
 
 const route = useRoute()
+const { user, loading, unavailable, openLogin } = useSession()
+const needsLogin = computed(() => (route.name === 'experience' || route.name === 'use') && !user.value)
+function retrySession() { location.reload() }
 const admin = computed(() => route.meta.admin === true)
 const hideFoot = computed(() => admin.value || route.name === 'experience' || route.name === 'skillDocs')
 </script>
@@ -173,7 +177,20 @@ const hideFoot = computed(() => admin.value || route.name === 'experience' || ro
   <SiteHead v-if="!admin" />
 
   <main id="main" tabindex="-1">
-    <RouterView v-slot="{ Component }">
+    <section v-if="needsLogin" class="account-entry" aria-live="polite">
+      <p v-if="loading" role="status">正在确认登录状态…</p>
+      <template v-else-if="unavailable">
+        <h1>暂时无法连接登录服务</h1>
+        <button type="button" class="btn btn-primary" @click="retrySession">重新连接</button>
+      </template>
+      <template v-else>
+        <img src="/favicon.png" width="44" height="44" alt="">
+        <h1>登录后开始对话</h1>
+        <p>对话、附件和生成的文件会保存在你的账号下。<br />换设备登录，也能接着上次的任务继续。</p>
+        <button type="button" class="btn btn-primary" @click="openLogin">登录优才知路</button>
+      </template>
+    </section>
+    <RouterView v-else v-slot="{ Component }">
       <Transition name="page" mode="out-in">
         <component :is="route.name === 'experience' && route.query.sandbox === '1' ? SandboxTasks : Component" />
       </Transition>
@@ -194,3 +211,18 @@ const hideFoot = computed(() => admin.value || route.name === 'experience' || ro
 
 </template>
 
+
+<style scoped>
+.account-entry {
+  min-height: 80dvh;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  text-align: center;
+  padding: 80px 20px 32px;
+}
+.account-entry h1 { font-size: clamp(26px, 4vw, 34px); letter-spacing: -.035em; color: var(--ink-strong); }
+.account-entry p { color: var(--ink-body); font-size: var(--fs-lg); line-height: 1.8; }
+.account-entry button { margin-top: 8px; min-height: 44px; padding-inline: 28px; border-radius: 999px; }
+</style>

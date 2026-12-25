@@ -5,7 +5,7 @@
 [项目图文介绍](docs/project-overview/README.md) · [下载项目介绍 PDF](docs/project-overview/project-overview.pdf)
 
 - 前端：`web/`，Vue 3 + TypeScript + Vite
-- 后端：`web/server/index.ts`，node:http 零第三方依赖；`PiRunner` 通过 `pi --mode rpc` 为每会话启动常驻子进程（JSONL over stdio）。
+- 后端使用 Node.js。主站的广场对话和兼容 API 共用 SQLite 队列，Worker 在 gVisor 容器中运行 Pi。独立的文档服务处理 PDF 与 LaTeX。
 - 技能：`.agents/skills/` 存放主仓库维护的技能和各自的使用文档（见「技能组织模式」）；Pi 用 `--skill` + `/skill:` 命令加载技能。
 
 ## 技能文档
@@ -16,14 +16,16 @@
 
 ```
 Vue SPA ── POST /api/chat {skill, messages} ──> Node 后端 (8767)
-                              │  PiRunner（lib/piRunner.ts）
-                              │    prompt → message_update(text_delta) → agent_settled
-                              │  事件归一为 text/usage/terminal/error → SSE 推给浏览器
-                              ├─ GET /api/health（Pi 模型状态）
-                              └─ GET /api/admin/runs（管理员运行记录接口，含历史 engine 字段）
+应用 ── POST /v1/chat/completions ────────────────┘
+             ├─ 运行记录、会话、SSE、成品发布
+             └─ SQLite 队列 ← 本机任务 API (8790)
+                    └─ Worker → 每轮独立 runsc 容器 → 授权网关
+                                 └─ PDF 预读及 XeLaTeX 使用独立的 runsc 容器
 ```
 
-执行引擎固定为 Pi；`/experience`、`/use` 页面不再提供引擎切换，会话直接绑定 Pi。
+本机 systemd 后端已启用 `PLAZA_CHAT_RUNTIME=runsc`。独立测试后端监听 8792，测试队列 API 监听 8791。环境配置、模型与验收命令见 [沙箱运行手册](sandbox-v2/README.md)。该切换覆盖十个广场智能体、通用对话和兼容聊天接口。IAi 专用数据生成接口仍使用原有执行路径。
+
+主站网页在入队后支持切换对话、刷新和关闭页面。重新进入后可在「进行中」查看任务，停止操作只作用于当前这一项。使用方式见[在线运行指南](docs/guide.md)，协议见[网页后台模式](docs/agent-api.md#网页后台模式)。
 
 开发期 Vite（4188）把 `/api` 代理到 8767；前端只访问同源 `/api/*`，不感知后端形态。
 
@@ -42,13 +44,16 @@ Vue SPA ── POST /api/chat {skill, messages} ──> Node 后端 (8767)
 
 ### 启动步骤
 
-本机由 `wlc` 的两个独立 systemd 用户服务运行前后端。unit 使用 `/opt/plaza-runtime/bin/node`，来自本机的 Pi 沙箱配置（见 `scripts/setup-pi-sandbox.sh`），工作目录为 `~/project/skill-plaza-foru/web`。先安装依赖并配置好 `web/.env`，然后以 `wlc` 从仓库根目录执行：
+本机由 `wlc` 的 systemd 用户服务运行。使用 `/opt/plaza-runtime/bin/node`，还需要 Docker 已注册 runsc、已构建并登记的基础镜像及渲染镜像。首次部署按 [镜像与服务说明](sandbox-v2/README.md) 准备本机镜像。
 
 ```bash
 (cd web && npm ci)
+npm --prefix sandbox-v2 run build:skills
+sandbox-v2/documents/build.sh
 install -d ~/.config/systemd/user
 install -m 644 deploy/systemd/skill-plaza-*.service ~/.config/systemd/user/
 systemctl --user daemon-reload
+systemctl --user enable --now skill-plaza-documents.service skill-plaza-task-api.service skill-plaza-task-worker.service
 systemctl --user enable --now skill-plaza-backend.service
 systemctl --user enable --now skill-plaza-frontend.service
 ```
@@ -70,13 +75,11 @@ node server/scripts/adminAccount.ts admin
 
 后台配置保存于服务账号的 `~/.local/state/skill-plaza/admin/control.sqlite`，可用 `ADMIN_STATE_DIR` 指向 Web 根目录之外的专用目录。目录权限为 0700，数据库为 0600，备份应按密钥文件保管。首次使用部署环境中的模型配置。后台保存的配置优先，新一轮运行采用新设置，已开始的任务沿用原设置。
 
-`/admin/runs` 读取现有 `traces/index.jsonl`，支持按任务、技能、结果筛选及归档、恢复、下载。目前只有后台管理员账号；前台手机号登录是本地演示。在线对话的共享历史向所有访客展示已有对话正文及交付链接，包括旧记录；所有测试人员都能继续同一段对话、回答决策题、归档、恢复和删除会话；原始运行文件仍由管理员查看。新部署请将 `/admin` 与 `/admin/*` 回落到 SPA 的 `index.html`，将 `/api/*` 和 `/p/*` 转发到 Node；远程管理入口应通过 HTTPS 访问。
+`/admin/runs` 读取现有 `traces/index.jsonl`，支持按任务、技能、结果筛选及归档、恢复、下载。前台采用[统一平台登录](web/docs/unified-login.md)。在线对话、上传、后台进度、历史操作、报告与下载按账号隔离，同一账号可跨浏览器接续。没有可信归属的历史默认仅在后台可见。管理员仍通过独立会话管理全站记录。新部署请将 `/admin` 与 `/admin/*` 回落到 SPA 的 `index.html`，将 `/api/*` 和 `/p/*` 转发到 Node；远程管理入口应通过 HTTPS 访问。
 
-### 使用文档翻译
+### 使用 PDF 与课程资料
 
-打开 `#/use/doc-translate`，填写目标语言并上传带文本层的 PDF（单文件 ≤6MB），提交后在在线对话查看进度，完成后点击“查看译文 PDF”或“下载译文 PDF”；也可在在线对话用 `$doc-translate` 挂载技能并上传 PDF。需要系统已安装 poppler（`pdfinfo`、`pdftotext`、`pdftohtml`、`pdftoppm`）、XeLaTeX（含 graphicx/xeCJK）和中文字体。默认保留原图并翻译图注，位图提取后嵌入、矢量图裁切引用原 PDF，图内文字保持原样。版式保留纸张/分栏/标题等宏观结构；当前不支持扫描件 OCR 或加密文档。
-
-新增技能或修改后端后须执行 `systemctl --user restart skill-plaza-backend.service` 并刷新前端；`GET /api/skills` 中应包含 `doc-translate` 且 `installed:true`。`PLAZA_ENV` 只控制测试默认值，真实翻译依赖后端实际加载技能；运行失败会显示原因，不会自动替换为演示译文。
+在在线对话中选择简历诊断与优化，上传已匿名的 PDF，写明目标岗位与需要改写的经历。平台优先读取文字层，对图像页尝试中英文 OCR。加密文件请先解密，核对扫描件中的数字、日期和专名。支持上传 JSON 课程任务包与 CSV、XLSX 排课表。每轮最多 10 份文件，单份 6 MiB，合计 12 MiB。当前独立的文档翻译智能体未列入十个公开入口。
 
 ### CLI 路径（自动检测）
 
@@ -92,7 +95,7 @@ cd web && npm run detect:cli
 
 ## 配置（web/.env）
 
-公网入口为 `http://agents.foru-ai.com`。部署时将 `DELIVERY_PUBLIC_BASE_URL` 设为该地址，并在 `PLAZA_ALLOWED_ORIGINS` 中登记同一来源。前者用于分享网页、下载文件和学习计划的教材链接，后者校验浏览器请求。反向代理保留 Host，转发 `/p/`、`/api/` 及已开放的 `/v1/` 接口。
+公网入口为 `http://agents.foru-ai.com`。部署时将 `DELIVERY_PUBLIC_BASE_URL` 设为该地址，并在 `PLAZA_ALLOWED_ORIGINS` 中登记同一来源。前者用于生成访问网页和下载文件的链接，后者校验浏览器请求。反向代理保留 Host，转发 `/p/`、`/api/` 及已开放的 `/v1/` 接口。
 
 后端支持 `web/.env` 本地配置文件：复制模板 `cp web/.env.example web/.env` 后按需取消注释。`.env` 已 gitignore 不进仓库；外部环境变量（shell 里 export 的）优先于 `.env` 文件。
 
@@ -125,8 +128,9 @@ cd web && npm run detect:cli
 | --- | --- |
 | `GET /api/health` | Pi 就绪状态与模型信息 |
 | `GET /api/skills` | 可调用的专业智能体及其标识 |
-| `POST /v1/chat/completions` | 对外调用，传入 `skill` 和 `messages`，返回 JSON 或 SSE |
+| `POST /v1/chat/completions` | 使用平台 Bearer 令牌调用，传入 `skill` 和 `messages`，返回 JSON 或 SSE |
 | `POST /api/chat` | 广场前端专用。 `{ skill, messages }` → SSE 流式返回（text_delta / usage / 终止） |
+| `GET /api/conversations` | 当前账号的对话记录，支持分页、搜索和归档筛选 |
 | `GET /api/admin/runs` | 运行列表（来自 traces/index.jsonl） |
 | `GET /api/admin/runs/:runId` | 运行详情 |
 | `GET /api/admin/runs/:runId/file/:kind` | 下载留痕文件（md 可读版按需生成） |
@@ -153,19 +157,9 @@ git clone --branch wlc git@github.com:wulincong/skill-plaza-foru.git
 
 ## 沙箱与安全边界
 
-- agent 的文件操作限定在 `web/server/workspace/<会话>/` 下，单次运行有超时。
-- 当前定位是**内网自用**：绑本机 CLI 登录态，额度共享、并发受限。公网部署前需要容器隔离 + 工具白名单 + 真实用户体系。
+广场由受信 Worker 启动每轮独立的非特权、无外网、根文件系统只读的 runsc 容器。模型与岗位查询经本轮授权的网关发起，附件只复制选中的普通文件。Worker 不可用时停止接单。现有聊天会话与分享链接沿用原访问方式，独立任务 API 另按平台身份校验所有者。两套身份尚未合并。请勿上传未脱敏的简历或内部凭据。
 
-### 离线 runsc 沙箱
-
-`sandbox-v2/` 是独立的离线执行入口：固定版本的 Pi 在 `runsc`（gVisor）容器内启动，由受信 Worker 核对 Docker 实际回报后使用。现网仍走上面的宿主机执行链，两者并行。
-
-```bash
-npm --prefix sandbox-v2 run acceptance    # 一条可重复的实机验收
-npm --prefix sandbox-v2 test              # 单元测试，不需要 Docker
-```
-
-镜像登记、启动与回收、隔离与限额、已知限制见 [sandbox-v2/README.md](sandbox-v2/README.md)。
+更改智能体入口、脚本或镜像资源后须重建并登记业务镜像。安装更新前检查任务和聊天连接，等在途工作完成。部署及验证步骤见 [沙箱运行手册](sandbox-v2/README.md)。
 
 ## 构建与部署
 

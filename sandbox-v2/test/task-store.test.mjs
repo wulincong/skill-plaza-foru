@@ -479,3 +479,96 @@ test('第三步建成的任务库打开时自动补上暂停与续跑需要的�
   const fresh = other.submit({ ownerId: 'test:B', requestId: 'new', skill: 'wechat-report', requestText: TEXT }).task
   assert.equal(other.requestPause('test:B', fresh.id).status, 'paused')
 })
+
+test('附件内容参与幂等校验，历史只对同一所有者和智能体开放', async t => {
+  const [store] = await openStores(t)
+  const file = {name:'测试.pdf',dataBase64:'YWJj'}
+  const input = {ownerId:'a',requestId:'a1',requestText:'核对简历',skill:'resume-police',attachments:[file]}
+  const {task} = store.submit(input)
+  assert.equal(store.submit(input).created,false)
+  assert.equal(JSON.stringify(task).includes(file.dataBase64),false)
+  assert.throws(()=>store.submit({...input,attachments:[{...file,dataBase64:'eA=='}]}), /不同的任务内容/)
+  for (const attachments of [[{...file,name:'../a.pdf'}],[file,file],[{...file,dataBase64:'!'}]]) {
+    assert.throws(()=>store.submit({...input,attachments}), /附件/)
+  }
+  assert.throws(()=>store.context('b',task.id),/任务不存在/)
+  const follow = {...input,requestId:'a2',requestText:'更正数量',previousTaskId:task.id,attachments:[]}
+  assert.throws(()=>store.submit(follow),/上轮任务/)
+  const running = store.claimNext(lease(store))
+  store.finish({taskId:task.id,attemptId:running.attemptId,workerId:'w1',status:'succeeded',result:{turn:{finalText:'上次建议'}}})
+  assert.throws(()=>store.submit({...follow,ownerId:'b'}),/上轮任务/)
+  assert.throws(()=>store.submit({...follow,skill:'ai-interview'}),/上轮任务/)
+  const next = store.submit(follow).task
+  const ctx = store.context('a',next.id)
+  assert.deepEqual(ctx.attachments,[file])
+  assert.deepEqual(ctx.history,[{message:'核对简历',answer:'上次建议',runId:running.runId}])
+})
+
+test('无心跳、过期和排空时均不可接单，重新续约恢复',async t=>{
+  const [store] = await openStores(t)
+  assert.equal(store.readiness().ready,false)
+  lease(store)
+  assert.equal(store.readiness().ready,true)
+  store.setDraining(true)
+  assert.equal(store.readiness().ready,false)
+  store.setDraining(false)
+  store.db.prepare('UPDATE worker_lease SET heartbeat_at=? WHERE id=1').run(Date.now()-LEASE_STALE_MS)
+  assert.equal(store.readiness().ready,false)
+  assert.equal(store.renewLease('w1'),true)
+  assert.equal(store.readiness().ready,true)
+})
+
+test('队列满时允许重放原请求，其他用户仍能提交',async t=>{
+  const [store] = await openStores(t)
+  for(let i=0;i<512;i++) submit(store,'a',String(i))
+  assert.throws(()=>submit(store,'a','full'),/队列已满/)
+  assert.equal(submit(store,'a','0').status,'queued')
+  assert.equal(submit(store,'b','0').status,'queued')
+})
+
+test('网页对话按时间跨智能体继承原始附件，独立任务的前序链仍然隔离', async t => {
+  const [db] = await openStores(t)
+  const slots = lease(db)
+  const ownerId = 'chat:' + 'a'.repeat(64)
+  const file = {name:'测试.pdf',dataBase64:'YWJj'}
+  const first = {ownerId, skill:'general', requestId:'r1', requestText:'提取简历',attachments:[file]}
+  const start = db.submit(first).task
+  const second = {ownerId,skill:'resume-police',requestId:'r2',requestText:'诊断这份简历',chatHistoryIds:[start.id]}
+  assert.throws(()=>db.submit(second), /历史对话/)
+  function finish(answer) {
+    const task = db.claimNext(slots)
+    db.finish({taskId:task.id,attemptId:task.attemptId,workerId:'w1',status:'succeeded',result:{turn:{finalText:answer}}})
+    return task
+  }
+  finish('测试岗位')
+  assert.throws(()=>db.submit({...second,ownerId:'chat:'+'b'.repeat(64)}), /历史对话/)
+  assert.throws(()=>db.submit({...second,ownerId:'user:external'}), /历史编号/)
+  assert.throws(()=>db.submit({...second,previousTaskId:start.id}), /历史编号/)
+  assert.throws(()=>db.submit({...second,chatHistoryIds:[start.id,start.id]}), /历史编号/)
+  assert.throws(()=>db.submit({...second,chatHistoryIds:undefined,previousTaskId:start.id}), /上轮任务/)
+  const next = db.submit(second).task
+  assert.deepEqual(db.context(ownerId,next.id).attachments,[file])
+  assert.throws(()=>db.submit({...second,chatHistoryIds:[]}), /不同的任务内容/)
+  finish('请补充证据')
+  const replacement = {...file,dataBase64:'ZA=='}
+  const last = db.submit({...first,requestId:'r3',attachments:[replacement],chatHistoryIds:[start.id,next.id]}).task
+  const ctx = db.context(ownerId,last.id)
+  assert.deepEqual(ctx.attachments,[replacement])
+  assert.deepEqual(ctx.history.map(t=>[t.skill,t.message,t.answer]),[
+    ['general','提取简历','测试岗位'],['resume-police','诊断这份简历','请补充证据'],
+  ])
+})
+
+test('多选顺序随网页任务入队，参与幂等校验且不改变主智能体',async t=>{
+  const [store] = await openStores(t)
+  const ownerId='chat:'+'1'.repeat(64)
+  const input={ownerId,requestId:'multi',skill:'ai-interview',requestText:'面试',skills:['ai-interview','resume-police']}
+  for (const skills of [[],['general'],['resume-police','ai-interview'],['ai-interview','ai-interview'],['ai-interview','general']])
+    assert.throws(()=>store.submit({...input,skills}),/组合/)
+  assert.throws(()=>store.submit({...input,ownerId:'test:external'}),/组合/)
+  const {task}=store.submit(input)
+  assert.equal(store.submit(input).created,false)
+  assert.throws(()=>store.submit({...input,skills:undefined}),/不同的任务内容/)
+  assert.deepEqual(store.context(ownerId,task.id).skills,input.skills)
+  assert.equal(task.skill,'ai-interview')
+})

@@ -1,0 +1,52 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "instructions": [
+    "/opt/plaza/sandbox/sandbox-instructions.md"
+  ],
+  "limits": {
+    "cpus": 2,
+    "memoryMiB": 3072,
+    "pids": 640,
+    "tasks": 256,
+    "maxDurationSec": 5400,
+    "tmpMiB": 1024,
+    "workMiB": 2048,
+    "workFiles": 40000
+  },
+  "shmBytes": 268435456,
+  "gateway": {
+    "grantLifetimeMs": 7200000,
+    "modelRequests": 600,
+    "talentQueries": 6
+  },
+  "id": "career-guidance",
+  "name": "就业指导",
+  "description": "为学生、求职者和在职转型者提供基于目标、经历、岗位与约束的职业定位、岗位匹配、简历改进、求职计划和 offer 评估；适用于需要可执行就业建议的场景，不替代法律、劳动争议或医疗咨询。",
+  "skills": [
+    "career-guidance",
+    "talent-data-query",
+    "recharts-skill"
+  ],
+  "extensions": [
+    "/opt/plaza/web/server/pi/tool-purpose.js"
+  ],
+  "capabilities": {
+    "talent": true,
+    "web": true,
+    "knowledge": false
+  },
+  "prompt": "/skill:career-guidance {{requestText}}\n本环境用 talent_query 和 talent_inspect 代替旧岗位查询脚本，用 web_search 和 web_fetch 代替联网脚本。完整报告仍写 /work/report.html，由平台登记网页。",
+  "delivery": {
+    "required": true
+  },
+  "records": [
+    ".pi-sessions",
+    "delivery.json",
+    "report.html",
+    "data/tq-*/result.json",
+    "data/tq-*/manifest.json",
+    "data/tq-*/summary.md",
+    "data/tq-*/evidence.json"
+  ],
+  "hooks": "./html-report.ts"
+}

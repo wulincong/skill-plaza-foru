@@ -1,0 +1,68 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "instructions": [
+    "/opt/plaza/sandbox/sandbox-instructions.md"
+  ],
+  "limits": {
+    "cpus": 2,
+    "memoryMiB": 3072,
+    "pids": 640,
+    "tasks": 256,
+    "maxDurationSec": 5400,
+    "tmpMiB": 1024,
+    "workMiB": 2048,
+    "workFiles": 40000
+  },
+  "shmBytes": 268435456,
+  "gateway": {
+    "grantLifetimeMs": 7200000,
+    "modelRequests": 600,
+    "talentQueries": 6
+  },
+  "id": "industry-education-report",
+  "name": "产业分析与专业建设",
+  "description": "调研区域头部与规模以上企业的用人需求，分析行业和岗位技能变化，为高职专业建设及人才培养方案调整提供依据。综合企业招聘原文、公开资料、平台岗位库与校方调研材料，交付可追溯的报告网页。也支持园区、政府和院校的产教决策。",
+  "skills": [
+    "industry-education-report",
+    "talent-data-query",
+    "report-rendering",
+    "recharts-skill"
+  ],
+  "extensions": [
+    "/opt/plaza/web/server/pi/tool-purpose.js"
+  ],
+  "capabilities": {
+    "talent": true,
+    "web": true,
+    "knowledge": false
+  },
+  "prompt": "/skill:industry-education-report {{requestText}} {{rules}}\n先完成业务校验再排版，分小节写入报告，不在单次调用中拼好整个长文。只读取当前步骤必需的规则和示例，禁止在全部技能目录中搜索。使用 Python 标准库按小节组装 JSON，逐步写入磁盘。用户限定校内任务时按指定证据范围判断，不做区域抽样外推。",
+  "hooks": "./industry.ts",
+  "delivery": {
+    "required": true
+  },
+  "records": [
+    ".pi-sessions",
+    "delivery.json",
+    "industry-build-{{runId}}.json",
+    "report.json",
+    "data/tq-*/result.json",
+    "data/tq-*/manifest.json",
+    "data/tq-*/summary.md",
+    "data/tq-*/evidence.json"
+  ],
+  "values": {
+    "rules": {
+      "module": "../../web/server/lib/skills.ts",
+      "export": "INDUSTRY_DECISION_SUFFIX"
+    }
+  },
+  "seeds": {
+    "industry-report-input.json": {
+      "runId": "{{runId}}",
+      "message": "{{requestText}}",
+      "earlierMessages": [],
+      "uploads": []
+    }
+  }
+}

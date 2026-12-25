@@ -15,7 +15,7 @@ const report = computed(() => {
 <template>
   <section v-if="report" class="wechat-preview" aria-label="图片报告预览">
     <header><strong>{{ report.name }}</strong><a :href="report.href" target="_blank" rel="noopener noreferrer">打开完整报告<Icon name="ext" :size="14" /></a></header>
-    <details open><summary>查看报告内容</summary><iframe :src="report.href" :title="report.name" loading="lazy" sandbox="allow-scripts allow-downloads" referrerpolicy="no-referrer" /></details>
+    <details open><summary>查看报告内容</summary><iframe :src="report.href" :title="report.name" loading="lazy" sandbox="allow-same-origin" referrerpolicy="no-referrer" /></details>
     <footer><p>需要修改时，直接在对话中说明章节和调整要求。</p><button v-if="canConfirm" type="button" @click="emit('confirm',report.confirmationUrl)">确认报告质量</button></footer>
   </section>
 </template>

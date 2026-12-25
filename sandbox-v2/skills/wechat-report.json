@@ -25,12 +25,16 @@
     "wechat-report/report_data.json",
     "wechat-report/report_binding.json",
     "wechat-report/report_research.json",
-    "wechat-report/output/report/manifest.json",
-    "wechat-report/output/report/quality.json",
-    "wechat-report/output/report/build_receipt.json",
+    "wechat-report/report_analysis.json",
+    "wechat-report/report_writing.json",
+    "wechat-report/output/report",
+    "wechat-report/output/outline",
+    "wechat-report/output/analysis",
+    "wechat-report/output/public/site/assets/share-cover.png",
     "wechat-report/data/tq-*/result.json",
     "wechat-report/data/tq-*/manifest.json",
-    "wechat-report/data/tq-*/summary.md"
+    "wechat-report/data/tq-*/summary.md",
+    "wechat-report/data/tq-*/evidence.json"
   ],
   "pause": {
     "safePoint": { "tools": ["report_next", "report_submit", "report_core"], "status": "writing_required", "phase": "writing_required" },

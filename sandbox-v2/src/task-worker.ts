@@ -7,17 +7,19 @@
    这里没有按技能名的分支。执行只走 sandbox-v2 的执行器，不回退到宿主 Pi。
    不安装进程级的异常处理：进程崩溃就退出，留下的执行由下一次启动时的对账收尾。 */
 
+import type { Context } from './materials.ts'
 import { randomBytes } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { discardCheckpoint as removeCheckpoint, type CheckpointRef } from './checkpoint.ts'
 import { errorMessage } from './errors.ts'
-import { loadSkillRegistry, type SkillLaunch, type SkillSpec } from './skill-registry.ts'
+import { composeChatSkills, loadSkillRegistry } from './skill-registry.ts'
 import { loadImageLock, SandboxWorker } from './sandbox.ts'
 import { QueueError, type Task, type TaskResult, type TaskStore } from './task-store.ts'
 import { runSkill, type RunProgress, type RunResult } from './runner.ts'
 
 export interface AttemptJob {
+  context: Context
   taskId: string
   attemptId: string
   runId: string
@@ -118,6 +120,7 @@ function summarize(result: RunResult): TaskResult {
 }
 
 function progressEvent(update: RunProgress): [string, unknown] {
+  if (update.type === 'execution') return ['task.execution', { index:update.index, step:update.step }]
   if (update.type === 'phase') return ['task.phase', { phase: update.phase }]
   if (update.type === 'tool') return ['task.tool', update.status ? { tool: update.tool, isError: update.isError, status: update.status } : { tool: update.tool, isError: update.isError }]
   return ['task.sandbox', { runtime: update.runtime, user: update.user, image: update.image }]
@@ -125,8 +128,10 @@ function progressEvent(update: RunProgress): [string, unknown] {
 
 /* 按任务带来的技能名取受信登记，交给通用执行器。执行器不认识具体技能；暂停、续跑与产物的取舍在这里统一处理 */
 async function executeSkill(job: AttemptJob, control: AttemptControl, stateDir: string): Promise<AttemptOutcome> {
-  const spec = (await loadSkillRegistry()).get(job.skill)
-  if (!spec) return { status: 'failed', error: `技能 ${job.skill} 没有登记，无法执行` }
+  const registry = await loadSkillRegistry()
+  const primary = registry.get(job.skill)
+  if (!primary) return { status: 'failed', error: `技能 ${job.skill} 没有登记，无法执行` }
+  const spec = composeChatSkills(registry, primary, job.context.skills)
   const owner = { ownerId: job.ownerId, taskId: job.taskId, attemptId: job.attemptId }
   /* 续跑只用任务库里的东西：检查点引用和首轮写进工作区的输入，不依赖上一次运行的目录。
      早期的公众号任务只存了一个输入文件，按登记的输入文件名补齐 */
@@ -134,6 +139,7 @@ async function executeSkill(job: AttemptJob, control: AttemptControl, stateDir: 
   const result = await runSkill({
     spec,
     requestText: job.requestText,
+    context: job.context, model: job.context.model,
     runId: job.runId,
     store: stateDir,
     signal: control.signal,
@@ -148,7 +154,7 @@ async function executeSkill(job: AttemptJob, control: AttemptControl, stateDir: 
   if (result.outcome === 'delivered' && result.delivery && job.checkpoint && result.gateway.talentQueries > 0) {
     return { status: 'failed', error: '续跑时重复读取了岗位数据，成品不登记', result: summarize(result), ...produced }
   }
-  if ((result.outcome === 'delivered' && result.delivery) || result.outcome === 'answered') return { status: 'succeeded', result: summarize(result) }
+  if ((result.outcome === 'delivered' && result.delivery) || result.outcome === 'answered') return { status: 'succeeded', result: summarize(result), ...produced }
   if (result.outcome === 'aborted') return { status: control.reason() === 'stop' ? 'interrupted' : 'cancelled', error: control.reason() === 'stop' ? 'Worker 停止，执行中断' : '任务已取消', ...produced }
   return { status: 'failed', error: result.errors.join('；') || result.outcome, result: summarize(result), ...produced }
 }
@@ -190,6 +196,7 @@ export async function runTaskWorker(options: TaskWorkerOptions): Promise<TaskWor
   const log = options.log ?? ((message: string) => console.log(`[task-worker ${workerId}] ${message}`))
   const pollMs = options.pollMs ?? 500
   const heartbeatMs = options.heartbeatMs ?? 5000
+  if (heartbeatMs < 1 || heartbeatMs >= 15000) throw new QueueError('INVALID','心跳周期必须小于租约有效期')
   const cancelPollMs = options.cancelPollMs ?? 500
   const reconcileRetryMs = options.reconcileRetryMs ?? 5000
 
@@ -241,6 +248,7 @@ export async function runTaskWorker(options: TaskWorkerOptions): Promise<TaskWor
   const loseLease = (reason: string) => {
     if (lost || stopping) return
     lost = true
+    halted = reason
     log(`${reason}，停止领取并撤销进行中的执行`)
     for (const abort of active) abort('stop')
   }
@@ -272,6 +280,7 @@ export async function runTaskWorker(options: TaskWorkerOptions): Promise<TaskWor
     try {
       outcome = await execute(
         {
+          context: store.context(task.ownerId, task.id),
           taskId: task.id, attemptId, runId: task.runId!, workerId, ownerId: task.ownerId, skill: task.skill, requestText: task.requestText,
           checkpoint: task.checkpoint, turnInput: task.turnInput, inputs: task.inputs,
         },
@@ -390,7 +399,7 @@ export async function runTaskWorker(options: TaskWorkerOptions): Promise<TaskWor
   const failure: Promise<string | null> = Promise.all(lanes).then(async () => {
     clearInterval(heartbeat)
     if (!lost && store.lease()?.workerId === workerId) store.releaseLease(workerId)
-    return halted
+    return lost && store.lease()?.workerId !== workerId ? null : halted
   })
   const done = failure.then(() => undefined)
 

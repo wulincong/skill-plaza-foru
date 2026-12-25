@@ -18,6 +18,8 @@ export type ReportChart = {
 }
 
 export interface RunListItem {
+  skills?: string[]
+  archived?: boolean
   localReply?: string
   question?: ChatQuestion
   requestId?: string

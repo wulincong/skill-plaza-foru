@@ -1,4 +1,7 @@
-import { browserHeaders } from './browserHistory.ts'
+import { MAX_ATTACHMENT_BYTES, MAX_BATCH_BYTES, MAX_UPLOADS, UPLOAD_EXTENSIONS } from '../../shared/uploadPolicy'
+export { MAX_UPLOADS, UPLOAD_ACCEPT } from '../../shared/uploadPolicy'
+
+import { accountFetch } from './browserHistory.ts'
 /* ============================================================
    附件上传（POST /api/upload）
    ------------------------------------------------------------
@@ -15,17 +18,16 @@ export interface UploadedFile {
   size: number
 }
 
-const ALLOWED_EXTS = ['.pdf', '.docx', '.doc', '.md', '.txt', '.csv', '.xlsx', '.png', '.jpg', '.jpeg', '.webp']
-const MAX_FILE_MB = 6
-
 /** 返回错误文案；通过校验返回 null */
-export function validateUploadFile(file: File): string | null {
+export function validateUploadFile(file: File, selected: {size:number}[] = []): string | null {
   const lower = file.name.toLowerCase()
-  if (!ALLOWED_EXTS.some(ext => lower.endsWith(ext))) {
-    return `仅支持 ${ALLOWED_EXTS.join(' / ')} 文件`
+  if (!UPLOAD_EXTENSIONS.some(ext => lower.endsWith(ext))) {
+    return `仅支持 ${UPLOAD_EXTENSIONS.join(' / ')} 文件`
   }
   if (!file.size) return '文件内容为空'
-  if (file.size > MAX_FILE_MB * 1024 * 1024) return `文件超过 ${MAX_FILE_MB}MB 上限`
+  if (file.size > MAX_ATTACHMENT_BYTES) return '单个文件不能超过 6 MB'
+  if (selected.length >= MAX_UPLOADS) return `最多同时附 ${MAX_UPLOADS} 个文件`
+  if (selected.reduce((sum, f) => sum + f.size, file.size) > MAX_BATCH_BYTES) return '本轮附件合计不能超过 12 MB'
   return null
 }
 
@@ -35,9 +37,9 @@ export function uploadFile(file: File, sessionId?: string): Promise<UploadedFile
     reader.onerror = () => reject(new Error('读取文件失败'))
     reader.onload = async () => {
       try {
-        const response = await fetch('/api/upload', {
+        const response = await accountFetch('/api/upload', {
           method: 'POST',
-          headers: { ...browserHeaders(), 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sessionId,
             filename: file.name,
@@ -58,9 +60,9 @@ export function uploadFile(file: File, sessionId?: string): Promise<UploadedFile
 /** 内置演示附件直传（文本走 dataText，不经 FileReader），一键测试用 */
 export function uploadDemoFile(filename: string, text: string, sessionId?: string): Promise<UploadedFile> {
   return (async () => {
-    const response = await fetch('/api/upload', {
+    const response = await accountFetch('/api/upload', {
       method: 'POST',
-      headers: { ...browserHeaders(), 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId, filename, dataText: text }),
     })
     const data = (await response.json()) as UploadedFile & { error?: string }

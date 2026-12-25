@@ -26,7 +26,7 @@ SHEETS: dict[str, dict] = {
     '权重设置': {'columns': ['权重项', '数值']},
 }
 
-REQUIRED = ['信息', '班级', '教室', '教学任务', '作息时间', '校历']
+REQUIRED = ['信息', '班级', '教师', '教室', '教学任务', '作息时间', '校历']
 
 FILE_KEYWORDS = {
     '信息': ['信息', '基本信息', '学校', '学期'],
@@ -85,7 +85,7 @@ INFO_HINTS = [
 ]
 
 FILL_GUIDE = [
-    ['本模板各表填写说明：'],
+    ['必填表', '、'.join(REQUIRED)],
     ['教学任务', '每行一项教学任务；班级与任课教师多值用分号分隔（双师协同、混编班即在此表达）。'],
     ['教室', '实训室填写设备名称与台套数；台套数是排课硬约束上限。'],
     ['校历', '每个教学周一行；假期、1+X 考试窗口、企业轮岗用标记列注明，范围列写 全校 或 班级:某某2401。'],
@@ -267,7 +267,7 @@ def build_problem(paths: list[str]) -> tuple[dict, list[str]]:
             'size': _to_int(row.get('人数'), 0),
             'program': str(row.get('专业') or '').strip(),
         })
-    for row in parsed['教师'][0] if '教师' in parsed else []:
+    for row in parsed['教师'][0]:
         problem['teachers'].append({
             'id': str(row.get('教师ID') or '').strip(),
             'name': str(row.get('姓名') or '').strip(),

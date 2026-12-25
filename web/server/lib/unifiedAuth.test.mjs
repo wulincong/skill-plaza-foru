@@ -138,3 +138,17 @@ test('logout 核对来源并清理新旧 Cookie，返回中心退出地址', asy
   assert.equal(target.origin + target.pathname, 'https://login.tringai.cn/logout')
   assert.equal(target.searchParams.get('redirect_url'), `${origin}/`)
 })
+
+test('相邻 19 位平台账号 ID 保留原始整数精度，账号和环境各有独立归属', async t => {
+  const upstream = async (_url, options) => new Response('{"code":200,"data":{"id":'+options.headers.token.slice(7)+'}}')
+  const prod = await setup(t,{env:'prod',fetch:upstream})
+  const testSite = await setup(t,{env:'test',fetch:upstream})
+  const me = async (site,id) => (await fetch(site.base+'/me',{headers:{cookie:'TOKEN='+id}})).json()
+  const a = await me(prod,'1234567891234567890')
+  const b = await me(prod,'1234567891234567891')
+  assert.equal(a.user.id,'1234567891234567890')
+  assert.equal(b.user.id,'1234567891234567891')
+  assert.notEqual(a.scope,b.scope)
+  assert.notEqual(a.scope,(await me(testSite,a.user.id)).scope)
+  assert.equal(a.scope,(await me(prod,a.user.id)).scope)
+})

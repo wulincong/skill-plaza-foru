@@ -107,35 +107,17 @@ def compute(problem: Problem, placements: list[Placement], unplaced: list[dict])
 
 def effective_hours_notes(problem: Problem, placements: list[Placement]) -> list[dict]:
     """轮岗、考试窗口等部分周事件造成的学时影响（按班级汇总）。"""
-    events = problem.calendar_events()
-    if not events:
-        return []
-    impact: dict[str, dict] = {}
-    for event in events:
-        targets: list[str] = []
-        if event['kind'] == 'class':
-            targets = list(event['ids'])
-        elif event['kind'] == 'global':
-            targets = list(problem.classes)
-        elif event['kind'] == 'teacher':
-            for task in problem.tasks.values():
-                if set(task.teachers) & set(event['ids']):
-                    targets.extend(task.classes)
-        elif event['kind'] == 'room':
-            affected = {p.task_id for p in placements if p.room in event['ids']}
-            for tid in affected:
-                task = problem.tasks.get(tid)
-                if task:
-                    targets.extend(task.classes)
-        for cid in sorted(set(t for t in targets if t in problem.classes)):
-            entry = impact.setdefault(cid, {'class': cid, 'lostWeeks': set(), 'events': set()})
-            entry['lostWeeks'].update(event['weeks'])
-            entry['events'].add(event['name'])
-    result = []
-    for cid, entry in sorted(impact.items()):
-        weekly_hours = sum(t.hours_per_week for t in problem.tasks.values()
-                           if cid in t.classes)
-        result.append({'class': cid, 'events': sorted(entry['events']),
-                       'lostWeeks': sorted(entry['lostWeeks']),
-                       'lostHours': round(weekly_hours * len(entry['lostWeeks']))})
-    return result
+    from .model import blocking_events
+    impact = {}
+    for placement in placements:
+        events = list(blocking_events(problem, placement))
+        if not events:
+            continue
+        weeks = {w for event in events for w in event['weeks']}
+        for cid in problem.tasks[placement.task_id].classes:
+            entry = impact.setdefault(cid, {'class': cid, 'lostWeeks': set(), 'events': set(), 'lostHours': 0})
+            entry['lostWeeks'].update(weeks)
+            entry['events'].update(event['name'] for event in events)
+            entry['lostHours'] += placement.length * len(weeks)
+    return [dict(item, lostWeeks=sorted(item['lostWeeks']), events=sorted(item['events']))
+            for _, item in sorted(impact.items())]

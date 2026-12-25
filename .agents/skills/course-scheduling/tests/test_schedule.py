@@ -56,6 +56,29 @@ class TemplateIngestTest(unittest.TestCase):
         _data, errors = templates.build_problem(subset)
         self.assertTrue(any('班级' in e for e in errors))
 
+    def test_teacher_roster_required_before_solving(self):
+        _data, errors = templates.build_problem([p for p in demo_files() if '教师' not in p])
+        self.assertTrue(any('教师' in e for e in errors))
+
+    def test_partial_invalid_joint_task_must_not_lose_members(self):
+        data, _ = templates.build_problem(demo_files())
+        task = data['tasks'][0]
+        task['classes'] += ';缺失班'
+        task['teachers'] += ';缺失教师'
+        errors = Problem(data).errors
+        for ref in ('缺失班', '缺失教师'):
+            self.assertTrue(any(task['id'] in e and ref in e for e in errors))
+
+    def test_same_name_requires_teacher_id(self):
+        data, _ = templates.build_problem(demo_files())
+        a, b = data['teachers'][:2]
+        a['name'] = b['name'] = '同名教师'
+        task = data['tasks'][0]
+        task['teachers'] = a['id']
+        self.assertEqual(Problem(data).errors, [])
+        task['teachers'] = '同名教师'
+        self.assertTrue(any('同名教师' in e for e in Problem(data).errors))
+
     def test_blank_xlsx_template_fails_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             templates.write_template(str(Path(tmp) / 't'))
@@ -92,6 +115,32 @@ class SolveTest(unittest.TestCase):
             signatures.add(tuple(sorted(
                 (p.task_id, p.meeting, p.day, p.start, p.room) for p in placements)))
         self.assertEqual(len(signatures), 3)
+
+    def test_fixed_room_still_requires_capacity_and_equipment(self):
+        from copy import deepcopy
+        problem = deepcopy(self.problem)
+        p = self.solutions[0]['placements'][0]
+        task = problem.tasks[p.task_id]
+        task.fixed_room = p.room
+        self.assertEqual(problem.candidate_rooms(task), [p.room])
+        problem.rooms[p.room]['sets'] = 0
+        task.min_sets = 1
+        self.assertEqual(problem.candidate_rooms(task), [])
+        self.assertTrue(any('台套数不足' in e for e in verify_plan(problem, self.solutions[0]['placements'])))
+        task.min_sets = 0
+        problem.rooms[p.room]['capacity'] = 1
+        self.assertEqual(problem.candidate_rooms(task), [])
+
+    def test_overlapping_events_cancel_meeting_once(self):
+        from unittest.mock import patch
+        p = self.solutions[0]['placements'][0]
+        event = {'kind':'global', 'days':[p.day], 'periods':[p.start], 'weeks':[3], 'name':'校庆'}
+        with patch.object(self.problem, 'calendar_events', return_value=[event, dict(event, name='停课')]):
+            impacts = metrics.effective_hours_notes(self.problem, [p])
+        self.assertTrue(impacts)
+        for impact in impacts:
+            self.assertEqual(impact['lostHours'], p.length)
+            self.assertEqual(impact['lostWeeks'], [3])
 
     def test_metrics_consistent(self):
         for result in self.solutions:

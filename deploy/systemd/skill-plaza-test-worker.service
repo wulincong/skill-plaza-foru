@@ -1,0 +1,24 @@
+[Unit]
+Description=Skill Plaza isolated test gVisor task worker
+
+Wants=skill-plaza-documents.service
+After=skill-plaza-documents.service
+
+[Service]
+Type=exec
+WorkingDirectory=%h/project/skill-plaza-foru
+Environment=PLAZA_TASK_STATE_DIR=%h/.local/state/plaza-sandbox-v2/test-queue
+Environment=ADMIN_STATE_DIR=%h/.local/state/plaza-sandbox-v2/test-queue/admin
+Environment=PLAZA_TASK_MODEL=deepseek-flash
+Environment=PLAZA_TASK_GLOBAL_SLOTS=3
+Environment=PLAZA_TASK_USER_SLOTS=2
+Environment=PATH=/opt/plaza-runtime/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/plaza-runtime/bin/node sandbox-v2/bin/task-worker.ts
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=120
+
+[Install]
+WantedBy=default.target

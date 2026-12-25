@@ -6,6 +6,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, mkdirSync, openSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { MAX_UPLOADS, MAX_BATCH_BYTES } from '../../web/shared/uploadPolicy.ts'
+import { attachmentsOf, type Context, type Materials } from './materials.ts'
 import type { CheckpointRef } from './checkpoint.ts'
 
 /* 技能名只认小写字母、数字与连字符；是否已登记由任务 API 对照受信技能登记判断，任务库不认识具体技能 */
@@ -114,7 +116,7 @@ export interface TaskEvent {
   payload: unknown
 }
 
-export interface SubmitInput {
+export interface SubmitInput extends Materials {
   ownerId: string
   requestId: string
   skill: Skill
@@ -212,6 +214,10 @@ CREATE TABLE IF NOT EXISTS task (
 CREATE UNIQUE INDEX IF NOT EXISTS task_request ON task(owner_id, request_id);
 CREATE INDEX IF NOT EXISTS task_queue ON task(status, created_at);
 CREATE INDEX IF NOT EXISTS task_owner_status ON task(owner_id, status);
+CREATE TABLE IF NOT EXISTS task_materials (
+  task_id TEXT PRIMARY KEY REFERENCES task(id) ON DELETE CASCADE,
+  data TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS task_event (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   task_id TEXT NOT NULL REFERENCES task(id),
@@ -398,7 +404,18 @@ export class TaskStore {
     if (typeof skill !== 'string' || !SKILL_ID.test(skill) || skill.includes('--')) invalid('技能名无效')
     const requestText = typeof input.requestText === 'string' ? input.requestText.trim() : ''
     if (!requestText || requestText.length > MAX_REQUEST_TEXT) invalid(`任务内容不能为空，且不超过 ${MAX_REQUEST_TEXT} 字`)
-    const inputHash = sha256(JSON.stringify([skill, requestText]))
+    const attachments = attachmentsOf(input.attachments)
+    const { previousTaskId, model, chatHistoryIds, skills } = input
+    if (skills !== undefined && (!/^chat:[a-f0-9]{64}$/.test(ownerId) || !Array.isArray(skills) ||
+      skills.length < 2 || skills.length > 16 || skills[0] !== skill || new Set(skills).size !== skills.length ||
+      skills.some(id => typeof id !== 'string' || !SKILL_ID.test(id) || id === 'general'))) invalid('智能体组合无效')
+    if (chatHistoryIds !== undefined && (!/^chat:[a-f0-9]{64}$/.test(ownerId) || previousTaskId !== undefined ||
+        !Array.isArray(chatHistoryIds) || chatHistoryIds.length > 16 || new Set(chatHistoryIds).size !== chatHistoryIds.length ||
+        chatHistoryIds.some(id => typeof id !== 'string' || !/^task-[a-z0-9-]+$/.test(id)))) invalid('对话历史编号无效')
+    if (previousTaskId !== undefined && (typeof previousTaskId !== 'string' || !/^task-[a-z0-9-]+$/.test(previousTaskId))) invalid('上轮任务编号无效')
+    if (model !== undefined && !['youcai','deepseek-flash','deepseek-v4-pro'].includes(model)) invalid('未登记的模型')
+    const material = attachments.length || previousTaskId || model || chatHistoryIds || skills ? JSON.stringify({attachments,previousTaskId,model,chatHistoryIds,skills}) : ''
+    const inputHash = sha256(JSON.stringify([skill, requestText]) + material)
     return this.transaction(() => {
       const existing = this.db.prepare('SELECT * FROM task WHERE owner_id=? AND request_id=?').get(ownerId, input.requestId) as TaskRow | undefined
       if (existing) {
@@ -406,9 +423,22 @@ export class TaskStore {
         return { task: this.toTask(existing), created: false }
       }
       if (this.isDraining()) throw new QueueError('UNAVAILABLE', '任务服务正等待在途任务完成，请稍后提交')
+      for (const id of chatHistoryIds ?? []) {
+        const previous = this.get(ownerId, id)
+        if (!previous?.runId || previous.status !== 'succeeded') throw new QueueError('NOT_FOUND','无可用的历史对话')
+      }
+      if (previousTaskId) {
+        const previous = this.get(ownerId,previousTaskId)
+        if (!previous || previous.skill !== skill || previous.status !== 'succeeded') throw new QueueError('NOT_FOUND','无可用的上轮任务')
+      }
+      if (Number(this.db.prepare("SELECT count(*) n FROM task WHERE status='queued' AND owner_id=?").get(ownerId)?.n) >= 512 ||
+          Number(this.db.prepare("SELECT count(*) n FROM task WHERE status='queued'").get()?.n) >= 2048) {
+        throw new QueueError('UNAVAILABLE','队列已满，请稍后重试')
+      }
       const id = newId('task')
       this.db.prepare(`INSERT INTO task (id, owner_id, request_id, skill, request_text, input_hash, status, created_at) VALUES (?,?,?,?,?,?,'queued',?)`)
         .run(id, ownerId, input.requestId, skill, requestText, inputHash, Date.now())
+      if (material) this.db.prepare('INSERT INTO task_materials VALUES (?,?)').run(id,material)
       const submitSeq = this.event(id, 'task.submitted', { skill })
       this.db.prepare('UPDATE task SET submit_seq=? WHERE id=?').run(submitSeq, id)
       return { task: this.toTask(this.row(id)!), created: true }
@@ -425,6 +455,49 @@ export class TaskStore {
     const size = Math.min(Math.max(Math.floor(limit) || 50, 1), 200)
     const rows = this.db.prepare('SELECT * FROM task WHERE owner_id=? ORDER BY submit_seq DESC, created_at DESC LIMIT ?').all(ownerId, size) as unknown as TaskRow[]
     return rows.map((row) => this.toTask(row))
+  }
+
+  /** Only the immutable files submitted with this task. No inherited inputs or outputs. */
+  submittedAttachments(ownerId: string, taskId: string) {
+    const row = this.db.prepare(`SELECT m.data FROM task_materials m JOIN task t ON m.task_id=t.id
+      WHERE t.owner_id=? AND t.id=?`).get(ownerId, taskId)
+    return row ? (JSON.parse(String(row.data)) as Materials).attachments ?? [] : []
+  }
+
+  context(ownerId:string, taskId:string): Context {
+    const current = this.get(ownerId,taskId)
+    if (!current) throw new QueueError('NOT_FOUND','任务不存在')
+    const read = (id:string): Materials => JSON.parse(String(this.db.prepare('SELECT data FROM task_materials WHERE task_id=?').get(id)?.data ?? '{}'))
+    const input = read(taskId)
+    const history:Context['history'] = []
+    const attachments = [...(input.attachments ?? [])]
+    let size = attachments.reduce((n,f)=>n+Buffer.byteLength(f.dataBase64,'base64'),0)
+    // Web chat supplies an ordered, bounded list. The public task API keeps
+    // its existing single-skill parent chain. Newer uploads take precedence.
+    const chat = input.chatHistoryIds?.slice()
+    let parent = chat ? chat.pop() : input.previousTaskId
+    while (parent && history.length < 16) {
+      const task = this.get(ownerId,parent)
+      if (!task?.runId || task.status !== 'succeeded' || (!chat && task.skill !== current.skill))
+        throw new QueueError('NOT_FOUND','无可用的上轮任务')
+      history.unshift({message:task.requestText,answer:task.result?.turn.finalText ?? '',runId:task.runId,
+        ...(chat ? { skill:task.skill } : {})})
+      const data = read(parent)
+      for (const file of data.attachments ?? []) {
+        if (attachments.length >= MAX_UPLOADS || size + Buffer.byteLength(file.dataBase64,'base64') > MAX_BATCH_BYTES || attachments.some(a=>a.name===file.name)) continue
+        attachments.push(file)
+        size += Buffer.byteLength(file.dataBase64,'base64')
+      }
+      parent = chat ? chat.pop() : data.previousTaskId
+    }
+    return {...input,history,attachments}
+  }
+
+  readiness() {
+    const lease = this.lease()
+    const ageMs = lease ? Date.now() - lease.heartbeatAt : null
+    const ready = ageMs !== null && ageMs >= 0 && ageMs < LEASE_STALE_MS && !this.isDraining()
+    return { ready, ageMs, staleAfterMs:LEASE_STALE_MS }
   }
 
   isDraining(): boolean {

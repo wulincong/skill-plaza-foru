@@ -1,6 +1,6 @@
 import type { ChatQuestion } from '../../shared/chatQuestion'
 import type { ExecutionStep } from '../../shared/execution'
-import { browserHeaders } from '../composables/browserHistory'
+import { accountFetch } from '../composables/browserHistory'
 import type { RunListItem, RunDetail } from '../data/runs'
 
 export interface RunsResult {
@@ -16,7 +16,7 @@ export async function fetchRuns(opts: { archived?: boolean } = {}): Promise<Runs
     const limit = 200
     while (true) {
       const url = `/api/conversations?limit=${limit}&offset=${offset}&archived=${opts.archived ? 1 : 0}`
-      const res = await fetch(url, { headers: browserHeaders(), cache: 'no-store' })
+      const res = await accountFetch(url, { cache: 'no-store' })
       if (!res.ok) throw new Error(String(res.status))
       const data = (await res.json()) as { runs: RunListItem[]; total: number }
       if (!Array.isArray(data.runs)) throw new Error('invalid history')
@@ -34,7 +34,7 @@ export async function fetchRuns(opts: { archived?: boolean } = {}): Promise<Runs
 
 export async function setConversationArchived(key: string, archived: boolean): Promise<boolean> {
   try {
-    const res = await fetch(`/api/conversations/session/${encodeURIComponent(key)}/${archived ? 'archive' : 'unarchive'}`, { method: 'POST', headers: browserHeaders() })
+    const res = await accountFetch(`/api/conversations/session/${encodeURIComponent(key)}/${archived ? 'archive' : 'unarchive'}`, { method: 'POST' })
     return res.ok
   } catch {
     return false
@@ -43,7 +43,7 @@ export async function setConversationArchived(key: string, archived: boolean): P
 
 export async function deleteConversation(key: string): Promise<boolean> {
   try {
-    const res = await fetch(`/api/conversations/session/${encodeURIComponent(key)}`, { method: 'DELETE', headers: browserHeaders() })
+    const res = await accountFetch(`/api/conversations/session/${encodeURIComponent(key)}`, { method: 'DELETE' })
     return res.ok
   } catch {
     return false
@@ -54,13 +54,13 @@ export interface RunDetailResult {
   item?: RunListItem
   trace?: RunDetail
   /** 服务端从 trace 剥离技能提示词包装后的用户可读对话；assistant 轮可带工具摘要（名称+成败） */
-  conversation?: Array<{ question?: ChatQuestion; runId?: string; answerTo?: string; durationMs?: number; execution?: ExecutionStep[]; model?: string; provider?: string; role: 'user' | 'assistant'; text: string; tools?: Array<{ tool: string; failed: boolean; startedAt?: number; endedAt?: number }>; process?: string[]; webLinks?: Array<{ name: string; url: string }>; downloads?: Array<{ name: string; url: string }> }>
+  conversation?: Array<{ skill?: string; skills?: string[]; question?: ChatQuestion; runId?: string; answerTo?: string; durationMs?: number; execution?: ExecutionStep[]; model?: string; provider?: string; role: 'user' | 'assistant'; text: string; tools?: Array<{ tool: string; failed: boolean; startedAt?: number; endedAt?: number }>; process?: string[]; webLinks?: Array<{ name: string; url: string }>; downloads?: Array<{ name: string; url: string }> }>
   live: boolean
 }
 
 export async function fetchRunDetail(runId: string): Promise<RunDetailResult> {
   try {
-    const res = await fetch(`/api/conversations/${encodeURIComponent(runId)}`, { headers: browserHeaders(), cache: 'no-store' })
+    const res = await accountFetch(`/api/conversations/${encodeURIComponent(runId)}`, { cache: 'no-store' })
     if (!res.ok) throw new Error(String(res.status))
     const data = (await res.json()) as { item: RunListItem; trace?: RunDetail; conversation?: RunDetailResult['conversation'] }
     if (!data.item) throw new Error('no item')

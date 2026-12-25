@@ -1,0 +1,29 @@
+[Unit]
+Description=Skill Plaza gVisor test chat backend
+After=skill-plaza-test-worker.service skill-plaza-test-api.service
+Wants=skill-plaza-test-worker.service skill-plaza-test-api.service
+
+[Service]
+Type=exec
+WorkingDirectory=%h/project/skill-plaza-foru/web
+Environment=PATH=/opt/plaza-runtime/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PORT=8792
+Environment=PLAZA_DISABLE_DRAFTS=1
+Environment=PLAZA_TEST_CHAT_ONLY=1
+Environment=PLAZA_WORKSPACE_ROOT=%h/.local/state/plaza-sandbox-v2/test-queue/workspace
+Environment=REPORT_LIBRARY_ROOT=%h/.local/state/plaza-sandbox-v2/test-queue/report-library
+Environment=PLAZA_TASK_API_URL=http://127.0.0.1:8791
+Environment=PLAZA_CHAT_RUNTIME=runsc
+Environment=PLAZA_TASK_STATE_DIR=%h/.local/state/plaza-sandbox-v2/test-queue
+Environment=TRACES_DIR=%h/.local/state/plaza-sandbox-v2/test-queue/traces
+Environment=DELIVERIES_DIR=%h/.local/state/plaza-sandbox-v2/test-queue/chat-deliveries
+Environment=DELIVERY_PUBLIC_BASE_URL=http://127.0.0.1:8792
+Environment=ADMIN_STATE_DIR=%h/.local/state/plaza-sandbox-v2/test-queue/admin
+Environment=PI_MODEL=deepseek/deepseek-flash
+ExecStart=/opt/plaza-runtime/bin/node server/index.ts
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=default.target

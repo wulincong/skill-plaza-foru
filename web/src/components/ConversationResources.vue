@@ -119,7 +119,7 @@ onBeforeUnmount(() => {
             <div class="resource-actions">
               <a v-if="item.kind === 'web'" class="resource-action is-open" :href="item.url" target="_blank" rel="noopener noreferrer" title="打开网页" :aria-label="`打开网页：${item.name}`"><Icon name="ext" :size="14" /></a>
               <a v-else class="resource-action is-download" :href="item.url" download title="下载文件" :aria-label="`下载文件：${item.name}`"><Icon name="download" :size="14" /></a>
-              <button class="resource-action is-copy" type="button" :class="{ 'is-copied': copied === item.url }" :title="copied === item.url ? '已复制' : item.kind === 'web' ? '复制分享链接' : '复制下载链接'" :aria-label="`复制 ${item.name} 的${item.kind === 'web' ? '分享' : '下载'}链接`" @click="copyLink(item.url)">
+              <button class="resource-action is-copy" type="button" :class="{ 'is-copied': copied === item.url }" :title="copied === item.url ? '已复制，仅本人可用' : '复制链接，仅本人可用'" :aria-label="`复制 ${item.name} 的链接，仅本人可用`" @click="copyLink(item.url)">
                 <Icon :name="copied === item.url ? 'check' : 'copy'" :size="14" />
               </button>
             </div>
@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
     <p v-if="expanded && copyError" class="resources-error" role="alert">{{ copyError }}</p>
-    <p class="vh" role="status" aria-live="polite">{{ copied ? '链接已复制' : '' }}</p>
+    <p class="vh" role="status" aria-live="polite">{{ copied ? '链接已复制，仅本人可用' : '' }}</p>
   </aside>
 </template>
 

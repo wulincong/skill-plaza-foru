@@ -52,3 +52,57 @@ test('website and download links survive fragmented done frames', async t => {
   await streamChat(request(event => events.push(event)))
   assert.deepEqual(events.at(-1), payload)
 })
+
+test('a committed background job ends the submission stream without a generated answer', async t => {
+  const accepted = { type: 'accepted', task: { requestId: 'req', state: 'queued' } }
+  mockStream(t, [frame(accepted)])
+  const events = []
+  await streamChat({ ...request(e => events.push(e)), background:true })
+  assert.deepEqual(events,[accepted])
+  assert.equal(JSON.parse(fetch.mock.calls[0].arguments[1].body).background,true)
+})
+
+test('reconnection checks are read-only and only explicit stop sends an interrupt', async t => {
+  const { activeChats, submissionStatus, interruptSubmission } = await import('./interruptedTask.ts')
+  const calls = []
+  t.mock.method(globalThis,'fetch', async (url, opts) => {
+    calls.push([opts.method ?? 'GET',url])
+    return Response.json({active:[],state:'settling'})
+  })
+  const task = {sessionId:'s',requestId:'r'}
+  await activeChats()
+  await submissionStatus(task)
+  await interruptSubmission(task)
+  assert.deepEqual(calls,[
+    ['GET','/api/conversations/active'],
+    ['GET','/api/conversations/session/s/status/r'],
+    ['POST','/api/conversations/session/s/interrupt/r'],
+  ])
+})
+
+test('execution subscription ignores heartbeats and other frames, reads split updates and never submits', async t => {
+  const { subscribeExecution } = await import('./interruptedTask.ts')
+  const event = {type:'execution',index:0,step:{thinking:[],tools:[]},version:4}
+  const data = ': ping\n\n' + frame({type:'text', delta:'ignore'}) + frame(event) + 'data: [DONE]\n\n'
+  mockStream(t,[data.slice(0,11),data.slice(11,62),data.slice(62)])
+  const events = []
+  const {signal} = new AbortController()
+  await subscribeExecution({sessionId:'s',requestId:'r'}, signal, e => events.push(e))
+  assert.deepEqual(events,[event])
+  assert.equal(fetch.mock.calls.length,1)
+  const [url,opts] = fetch.mock.calls[0].arguments
+  assert.equal(url,'/api/conversations/session/s/execution/r')
+  assert.equal(opts.method ?? 'GET','GET')
+  assert.equal(opts.signal,signal)
+})
+
+test('selected skills remain ordered and share a single request and session',async t=>{
+  mockStream(t,[frame({type:'accepted',task:{state:'queued'}})])
+  const skills = ['resume-police','ai-interview']
+  await streamChat({...request(()=>{}),skill:skills[0],skills,sessionId:'same',background:true})
+  assert.equal(fetch.mock.calls.length,1)
+  const body = JSON.parse(fetch.mock.calls[0].arguments[1].body)
+  assert.equal(body.sessionId,'same')
+  assert.equal(body.skill,skills[0])
+  assert.deepEqual(body.skills,skills)
+})

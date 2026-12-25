@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { bySlug, catOf, GENERAL_SKILL_ID, GENERAL_SKILL_NAME, SKILL_FILTERS, skillFilterOf, type Skill } from '../data/skills'
 import { checkHealth, streamChat, ChatRequestError, type ChatAttachment, type ChatEvent, type ChatModelId, type ChatModelOption } from '../composables/useChatApi'
-import { interruptSubmission, newRequestId, readSubmission, saveSubmission, type ChatSubmission } from '../composables/interruptedTask'
+import type { BackgroundChat } from '../../shared/backgroundChat'
+import { activeChats, subscribeExecution, submissionStatus, interruptSubmission, newRequestId, readSubmission, saveSubmission, type ChatSubmission } from '../composables/interruptedTask'
 import { takePendingFormTask } from '../composables/pendingTask'
-import { uploadFile, validateUploadFile, formatSize, type UploadedFile } from '../composables/useUpload'
+import { MAX_UPLOADS, UPLOAD_ACCEPT, uploadFile, validateUploadFile, formatSize, type UploadedFile } from '../composables/useUpload'
 import { fetchRunDetail, fetchRuns, runReportUrl, setConversationArchived, deleteConversation, type RunDetailResult } from '../api/runsApi'
 import { OUTCOME_LABEL, type RunListItem } from '../data/runs'
 import type { ReportChart as ReportChartData } from '../data/runs'
@@ -25,9 +26,10 @@ import { toast } from '../composables/toast'
 /* 在线对话：广场的唯一对话与运行呈现面。
    后端就绪时真实流式运行（Pi）：默认通用智能体，$ 挂载技能；
    「任务配置」表单页提交的任务也交接到这里运行。
-   历史侧栏展示测试人员共享的会话，可继续对话与整理历史。 */
+   历史侧栏只展示当前账号的会话，可继续对话与整理历史。 */
 
 interface Msg {
+  skills?: string[]
   question?: ChatQuestion
   runId?: string
   answerTo?: string
@@ -43,6 +45,7 @@ interface Msg {
   webLinks?: Array<{ name: string; url: string }>
   downloads?: Array<{ name: string; url: string }>
   execution?: ExecutionStep[]
+  executionVersion?: number
   durationMs?: number
 }
 
@@ -113,17 +116,16 @@ function resourceCount(message: Msg) {
   const published = (message.webLinks?.length ?? 0) + (message.downloads?.length ?? 0)
   return published || (message.reportUrl ? (message.skill?.slug === 'doc-translate' ? 1 : 2) : 0)
 }
-/* 附件（真实运行）：上传到会话沙箱 uploads/，随下一条消息发送；
-   已上传文件属于当前技能绑定的沙箱目录，技能切换/新对话即失效（见 pickSkill/newChat） */
+/* 上传随当前对话保留，选中或取消智能体不改变待发送的附件。 */
 const pendingAttachments = ref<UploadedFile[]>([])
 const attachUploading = ref(false)
 const attachInputEl = ref<HTMLInputElement | null>(null)
-/* 当前对话 id（后端会话与技能绑定的 key）；null = 下一条消息开新会话 */
+/* 当前对话 id；null = 下一条消息开新会话 */
 const currentConvId = ref<number | null>(null)
 const streamTimer: { value: ReturnType<typeof setInterval> | null } = { value: null }
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
-/* 每个对话对应一个 Pi 后端会话（多轮上下文保留）；技能与会话绑定。
+/* 每个对话保留一个网页会话 ID。智能体只决定本轮使用的执行环境。
    reactive Map：session 事件异步写入后，依赖它的 computed（侧栏实时条目/运行徽章）才会重算 */
 const convSessions = reactive(new Map<string, string>())
 const convSlugs = reactive(new Map<number, string>())
@@ -149,6 +151,7 @@ function endRun() {
 
 /* ---------- 后端就绪探测：就绪则真实流式，否则演示输出 ---------- */
 const apiReady = ref(false)
+const backgroundEnabled = ref(false)
 const apiModel = ref('')
 
 const models = ref<ChatModelOption[]>([])
@@ -158,6 +161,7 @@ let defaultChatModel: ChatModelId | undefined
 async function probeApi() {
   const result = await checkHealth()
   apiReady.value = result.ok
+  if (result.ok) backgroundEnabled.value = result.backgroundChat === true
   apiModel.value = result.model ?? ''
   models.value = result.chatModels ?? []
   defaultChatModel = result.defaultChatModel
@@ -171,7 +175,25 @@ function onDocClick(event: MouseEvent) {
 const EXAMPLES = computed(() => DEMOS.filter(d => publishedSkills.value.some(s => s.slug === d.slug)).map(d => ({ slug: d.slug, question: d.question, skill: bySlug.get(d.slug) })))
 
 /* ---- $ 技能选择：默认通用智能体（不挂技能），输入 $ 或点 $ 钮呼出选择器 ---- */
-const activeSkill = ref<Skill | undefined>()
+const chosenSkills = ref<Skill[]>([])
+const activeSkill = computed<Skill | undefined>({
+  get: () => chosenSkills.value[0],
+  set: skill => { chosenSkills.value = skill ? [skill] : [] },
+})
+const selectedSlugs = computed(() => chosenSkills.value.map(s => s.slug))
+function restoreSkills(primary: string, skills?: string[]) {
+  chosenSkills.value = (skills ?? [primary]).flatMap(id => bySlug.get(id) ?? [])
+}
+function makePrimary(skill: Skill) {
+  chosenSkills.value = [skill, ...chosenSkills.value.filter(s => s.slug !== skill.slug)]
+  clearAgentEntry(skill.slug)
+  closeSkillMenu()
+}
+function closeSkillMenu() {
+  skillMenu.value = false
+  skillQuery.value = ''
+  textareaEl.value?.focus()
+}
 const skillMenu = ref(false)
 const skillQuery = ref('')
 const skillFilter = ref('all')
@@ -191,6 +213,7 @@ const skillEmptyText = computed(() => {
 /* 光标前的未完成 $token（$ 起、空白止）命中时呼出选择器 */
 const MENTION_RE = /(?:^|\s)\$([^\s$]*)$/
 function syncSkillMenu() {
+  if (sending.value || loadingConversation.value) return
   const el = textareaEl.value
   if (!el) { skillMenu.value = false; return }
   const m = el.value.slice(0, el.selectionStart ?? el.value.length).match(MENTION_RE)
@@ -204,6 +227,7 @@ function syncSkillMenu() {
   }
 }
 function toggleSkillMenu() {
+  if (sending.value || loadingConversation.value) return
   if (skillMenu.value) { skillMenu.value = false; return }
   skillQuery.value = ''
   skillFilter.value = 'all'
@@ -241,9 +265,9 @@ async function onAttachPicked(event: Event) {
   const files = Array.from(input.files ?? [])
   input.value = ''
   if (sending.value || attachUploading.value) return
-  if (pendingAttachments.value.length >= 5) { toast('最多同时附 5 个文件'); return }
-  for (const file of files.slice(0, 5 - pendingAttachments.value.length)) {
-    const invalid = validateUploadFile(file)
+  if (files.length + pendingAttachments.value.length > MAX_UPLOADS) { toast(`最多同时附 ${MAX_UPLOADS} 个文件`); return }
+  for (const file of files) {
+    const invalid = validateUploadFile(file, pendingAttachments.value)
     if (invalid) {
       toast(`${file.name}：${invalid}`)
       continue
@@ -253,13 +277,8 @@ async function onAttachPicked(event: Event) {
       /* 上传必须落进运行将使用的沙箱目录：已有会话直接复用；首条上传前先起对话骨架 */
       if (currentConvId.value === null) currentConvId.value = Date.now()
       const key = `pi:${currentConvId.value}`
-      /* 在上传前完成技能绑定；否则 send() 换技能时会丢掉刚上传文件的会话。 */
-      const requested = activeSkill.value?.slug ?? GENERAL_SKILL_ID
-      const bound = convSlugs.get(currentConvId.value)
-      if (bound !== undefined && bound !== requested) convSessions.delete(key)
-      convSlugs.set(currentConvId.value, requested)
       const uploaded = await uploadFile(file, convSessions.get(key))
-      if (key !== `pi:${currentConvId.value}` || requested !== (activeSkill.value?.slug ?? GENERAL_SKILL_ID)) return
+      if (key !== `pi:${currentConvId.value}`) return
       convSessions.set(key, uploaded.sessionId)
       pendingAttachments.value.push(uploaded)
     } catch (exc) {
@@ -273,10 +292,14 @@ function removeAttachment(index: number) {
   pendingAttachments.value.splice(index, 1)
 }
 
-function pickSkill(skill: Skill) {
-  activeSkill.value = skill
-  /* 附件落在旧技能绑定的沙箱目录，换技能后旧会话可能被弃用，一并清空 */
-  pendingAttachments.value = []
+function pickSkill(skill: Skill, keepOpen = false) {
+  if (sending.value || loadingConversation.value) return
+  if (selectedSlugs.value.includes(skill.slug)) {
+    if (keepOpen) clearSkill(skill.slug)
+  } else {
+    chosenSkills.value.push(skill)
+  }
+  clearAgentEntry(activeSkill.value?.slug)
   /* 移除触发选择的 $token（经 $ 钮呼出时没有 token，只挂载技能） */
   const el = textareaEl.value
   if (el) {
@@ -290,15 +313,23 @@ function pickSkill(skill: Skill) {
       el.focus()
     }
   }
-  skillMenu.value = false
+  skillMenu.value = keepOpen
   skillQuery.value = ''
+  skillHighlight.value = 0
 }
-function clearSkill() {
-  activeSkill.value = undefined
-  pendingAttachments.value = []
+function clearSkill(slug: string) {
+  chosenSkills.value = chosenSkills.value.filter(s => s.slug !== slug)
+  clearAgentEntry(activeSkill.value?.slug)
   textareaEl.value?.focus()
 }
 function onTextareaKeydown(event: KeyboardEvent) {
+  const el = textareaEl.value
+  if (event.key === 'Backspace' && !event.isComposing && !sending.value && !loadingConversation.value &&
+      el?.selectionStart === 0 && el.selectionEnd === 0 && chosenSkills.value.length) {
+    event.preventDefault()
+    clearSkill(chosenSkills.value[chosenSkills.value.length - 1].slug)
+    return
+  }
   if (skillMenu.value && skillMatches.value.length) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
@@ -334,6 +365,10 @@ function stopTyping() {
 
 function newChat() {
   selectionSeq++
+  endRun()
+  activeSkill.value = undefined
+  clearAgentEntry()
+  skillMenu.value = false
   loadingConversation.value = false
   clearRecovery()
   stopTyping()
@@ -347,7 +382,7 @@ function newChat() {
 
 /* ---------- 演示输出：逐字打字机效果（后端未就绪时） ---------- */
 function startAiMsg(skill: Skill | undefined, real: boolean): Msg {
-  messages.value.push({ role: 'ai', text: '', skill, done: false, real })
+  messages.value.push({ role: 'ai', text: '', skill, skills: selectedSlugs.value.length > 1 ? selectedSlugs.value : undefined, done: false, real })
   const msg = messages.value[messages.value.length - 1]
   scrollTop()
   return msg
@@ -375,7 +410,42 @@ function typeInto(msg: Msg, reply: string) {
 interface RunOptions { answerTo?: string; taskTitle?: string; attachments?: ChatAttachment[] }
 const resumable = ref<ChatSubmission | null>(null)
 const recoveryFailed = ref(false)
-let inFlight: ChatSubmission | null = null
+const ongoing = reactive(new Map<string, BackgroundChat>())
+const currentJob = computed(() => ongoing.get(liveSessionKey.value ?? ''))
+// Subscribe to the visible turn only. State polling independently tracks every job.
+const liveReply = computed(() => {
+  const last = messages.value[messages.value.length - 1]
+  return last?.role === 'ai' && !last.done && last.runId === currentJob.value?.runId ? last : undefined
+})
+watch(liveReply, (reply, _, onCleanup) => {
+  const job = currentJob.value
+  if (!reply || !job) return
+  const controller = new AbortController()
+  let retry: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => { controller.abort(); clearTimeout(retry) })
+  const connect = async () => {
+    try {
+      await subscribeExecution(job, controller.signal, event => {
+        if (liveReply.value !== reply || (event.version ?? 0) < (reply.executionVersion ?? 0)) return
+        reply.execution ??= []
+        reply.execution[event.index] = event.step
+        reply.executionVersion = event.version
+      })
+    } catch { /* Reconnect to the same run. Never submit another prompt. */ }
+    if (!controller.signal.aborted && !leaving) {
+      schedulePoll()
+      retry = setTimeout(connect, 2000)
+    }
+  }
+  void connect()
+})
+const canLeave = computed(() => !sending.value || !!currentJob.value)
+const stateText = { starting:'启动中', queued:'排队中', running:'运行中', saving:'保存中', stopping:'停止中' }
+const reconnecting = ref(false)
+const submittingStop = ref(false)
+let pollTimer: ReturnType<typeof setTimeout> | undefined
+let polling = false
+let pollAgain = false
 let leaving = false
 
 function clearRecovery() {
@@ -390,7 +460,7 @@ function onPageShow(event: PageTransitionEvent) {
 
 function leavePage() {
   leaving = true
-  if (inFlight) void interruptSubmission(inFlight, true).catch(() => {})
+  clearTimeout(pollTimer)
 }
 
 function makeStreamHandler(msg: Msg, sessionKey: string) {
@@ -437,19 +507,27 @@ async function runReal(text: string, slug: string, skill: Skill | undefined, opt
   const sessionKey = `pi:${convId}`
   const task: ChatSubmission = retry ?? {
     sessionId: convSessions.get(sessionKey) ?? 'sess-' + newRequestId(),
-    requestId: newRequestId(), skill: slug, model: selectedModel.value, text, ...opts,
+    requestId: newRequestId(), skill: slug, skills: selectedSlugs.value.length > 1 ? selectedSlugs.value : undefined, model: selectedModel.value, text, ...opts,
   }
   convSessions.set(sessionKey, task.sessionId)
-  inFlight = task
+  const seq = selectionSeq
   resumable.value = null
   saveSubmission(task)
   beginRun()
   let terminal = false
+  let accepted = false
   try {
     const handle = makeStreamHandler(msg, sessionKey)
     await streamChat({
-      interactive: true, ...task, messages: [{ role: 'user', content: task.text }],
+      interactive: true, background: backgroundEnabled.value || undefined, ...task, messages: [{ role: 'user', content: task.text }],
       onEvent(event) {
+        if (leaving || seq !== selectionSeq) return
+        if (event.type === 'accepted') {
+          accepted = true
+          convSessions.set(sessionKey, event.task.sessionId)
+          followJob(event.task)
+          return
+        }
         if (event.type === 'done' || event.type === 'error') {
           terminal = true
           if (!leaving) saveSubmission(event.type === 'done' && event.question ? task : null)
@@ -459,23 +537,32 @@ async function runReal(text: string, slug: string, skill: Skill | undefined, opt
     })
     msg.modelName = models.value.find(m => m.id === task.model)?.name ?? apiModel.value
   } catch (error) {
-    if (!leaving && task.answerTo && error instanceof ChatRequestError && error.status === 409) {
+    if (leaving || seq !== selectionSeq || accepted) return
+    if (!terminal && backgroundEnabled.value && (!(error instanceof ChatRequestError) || error.status === 409)) {
+      // Ambiguous transport failure: observe before offering a retry. Never send the prompt twice.
+      stopTyping()
+      endRun()
+      await recoverSubmission(task)
+    } else if (task.answerTo && error instanceof ChatRequestError && error.status === 409) {
       // Another tab may have answered. Reload the server's latest turn instead of offering to replay this reply.
       messages.value.splice(-2)
       clearRecovery()
       toast(error.message)
-      const state = await interruptSubmission(task).catch(() => null)
-      if (state?.latest) await openRun(state.latest)
+      const state = await submissionStatus(task).catch(() => null)
+      if (state && state.state !== 'active' && state.latest) await openRun(state.latest)
     } else if (!leaving) {
-      if (!terminal) recoveryFailed.value = true
+      if (!terminal && !(error instanceof ChatRequestError)) recoveryFailed.value = true
+      else if (!terminal) saveSubmission(null)
       const reason = error instanceof Error ? error.message : '请求失败，请稍后重试。'
       msg.text += `${msg.text ? '\n\n' : ''}${reason}`
     }
   } finally {
-    inFlight = null
-    msg.done = true
-    endRun()
-    sending.value = false
+    if (!accepted && seq === selectionSeq) {
+      if (terminal && backgroundEnabled.value) void refreshHistoryAfterRun()
+      msg.done = true
+      endRun()
+      sending.value = false
+    }
   }
 }
 
@@ -484,7 +571,7 @@ function continueTask() {
   if (!task || sending.value || loadingConversation.value) return
   if (!apiReady.value) { toast('运行服务未连接，请刷新后重试。'); return }
   sending.value = true
-  activeSkill.value = bySlug.get(task.skill)
+  restoreSkills(task.skill, task.skills)
   selectedModel.value = task.model
   if (task.resumeOf) messages.value.push({ role: 'user', text: '继续任务', done: true })
   runStatus.value = '正在启动…'
@@ -496,7 +583,7 @@ function answerQuestion(question: Msg, text: string) {
   if (!apiReady.value) { toast('运行服务未连接，请刷新后重试。'); return }
   clearRecovery()
   sending.value = true
-  activeSkill.value = question.skill
+  restoreSkills(question.skill?.slug ?? GENERAL_SKILL_ID, question.skills)
   messages.value.push({ role: 'user', text, done: true, answerTo: question.runId })
   void runReal(text, question.skill?.slug ?? GENERAL_SKILL_ID, question.skill, { answerTo: question.runId })
 }
@@ -532,15 +619,6 @@ async function send(raw?: string) {
   const requested = skill?.slug ?? GENERAL_SKILL_ID
 
   if (apiReady.value) {
-    /* 会话与技能绑定：换技能即弃用旧后端会话（其上下文属于旧技能），下轮新建 */
-    const convId = currentConvId.value
-    if (convId !== null) {
-      const bound = convSlugs.get(convId)
-      if (bound !== requested) {
-        if (bound !== undefined) convSessions.delete(`pi:${convId}`)
-        convSlugs.set(convId, requested)
-      }
-    }
     void runReal(text, requested, skill, { answerTo, attachments: attachments.length
       ? attachments.map(a => ({ name: a.name, path: a.path })) : undefined })
     return
@@ -611,7 +689,7 @@ const selectedSessionKey = ref<string | null>(null)
 /** 历史对话载入中（主区显示一行提示，避免空态示例闪现） */
 const loadingConversation = ref(false)
 
-/** 一个对话 = 同一 clientSessionId 的全部运行；换技能/新建对话会开新会话，天然分组边界 */
+/** 一个对话 = 同一 clientSessionId 的全部运行；新建对话时分配新编号，天然分组边界 */
 interface HistoryGroup {
   key: string
   title: string
@@ -624,6 +702,7 @@ interface HistoryGroup {
   live?: boolean
   /** 该对话正在运行：结局徽章换成「运行中」 */
   running?: boolean
+  job?: BackgroundChat
 }
 
 interface HistoryDetail {
@@ -660,7 +739,7 @@ function groupRuns(runs: RunListItem[], archived: boolean): HistoryGroup[] {
     return {
       key: oldest.clientSessionId || oldest.runId,
       title: oldest.taskTitle || oldest.promptDigest || '历史对话',
-      skill: oldest.skill,
+      skill: sorted[0].skill,
       latest: sorted[0],
       count: sorted.length,
       archived,
@@ -682,7 +761,7 @@ const liveDismissed = ref(false)
 /* 当前对话的实时侧栏条目：运行记录要等运行结束才在服务端落库，落库前由它占位
    （ChatGPT 式：发出第一条消息对话即入列）；真实分组出现后无缝接管。 */
 const liveConvGroup = computed<HistoryGroup | null>(() => {
-  if (!apiReady.value || liveDismissed.value) return null
+  if (!apiReady.value || liveDismissed.value || currentJob.value || recoveryFailed.value) return null
   const convId = currentConvId.value
   if (convId === null) return null
   const firstUser = messages.value.find(m => m.role === 'user')
@@ -724,11 +803,21 @@ const sidebarSections = computed(() => {
     { label: '昨天', items: [] },
     { label: '更早', items: [] },
   ]
+  const [todayGroup, yesterdayGroup, olderGroup] = sections
+  if (!showArchived.value && ongoing.size) {
+    const items: HistoryGroup[] = [...ongoing.values()].sort((a,b) => b.startedAt - a.startedAt).map(job => ({
+      key:job.sessionId, title:job.title, skill:job.skill, job, running:true, count:1, archived:false,
+      latest:{ runId:job.runId, skill:job.skill, ts:new Date(job.startedAt).toISOString(), promptDigest:job.title,
+        durationMs:0, outcome:'success' as const, files:{} },
+    }))
+    sections.unshift({label:'进行中', items})
+  }
   const live = !showArchived.value && liveConvGroup.value
-  if (live) sections[0].items.push(live)
+  if (live) todayGroup.items.push(live)
   for (const group of showArchived.value ? archivedGroups.value : historyGroups.value) {
     const date = new Date(group.latest.ts).toDateString()
-    const section = date === now.toDateString() ? sections[0] : date === yesterday.toDateString() ? sections[1] : sections[2]
+    if (ongoing.has(group.key)) continue
+    const section = date === now.toDateString() ? todayGroup : date === yesterday.toDateString() ? yesterdayGroup : olderGroup
     const running = sending.value && group.key === liveSessionKey.value
     section.items.push(running ? { ...group, running: true } : group)
   }
@@ -746,41 +835,179 @@ function historicalModel(provider?: string | null, modelId?: string | null) {
 /* 点开历史 = 把对话载入正常消息流（与 ChatGPT 一致）：无专门结果卡，
    报告链接内联在最后一条 AI 消息；同时恢复服务端会话，可直接继续对话。 */
 async function selectHistory(group: HistoryGroup) {
-  /* 实时占位条目就是当前对话，点击不重新载入 */
-  if (group.live) return
-  if (sending.value) {
-    toast('当前运行进行中，完成后才能查看历史对话')
-    return
-  }
+  if (group.live || !canLeave.value || attachUploading.value) return
   mobileHistoryOpen.value = false
-  if (selectedSessionKey.value === group.key) return
+  if (group.key === liveSessionKey.value && !loadingConversation.value) return
+  endRun()
+  stopTyping()
   clearRecovery()
-  await openRun(group.latest)
+  textarea.value = ''
+  pendingAttachments.value = []
+  skillMenu.value = false
+  clearAgentEntry(group.skill)
+  if (group.job) await openJob(group.job)
+  else await openRun(group.latest)
+}
+
+function followJob(job: BackgroundChat) {
+  ongoing.set(job.sessionId, job)
+  selectedSessionKey.value = job.sessionId
+  saveSubmission({ sessionId:job.sessionId, requestId:job.requestId, skill:job.skill, skills:job.skills, text:job.text })
+  sending.value = true
+  beginRun()
+  elapsedStart = job.startedAt
+  elapsedMs.value = Math.max(0, Date.now() - elapsedStart)
+  schedulePoll(300)
+}
+
+async function openJob(job: BackgroundChat, seq = ++selectionSeq) {
+  const prev = job.previousRunId
+  loadingConversation.value = true
+  const previous = prev ? await fetchRunDetail(prev) : undefined
+  if (seq !== selectionSeq || leaving) return
+  if (previous?.item && previous.conversation?.length) {
+    await openRun(previous.item, seq)
+    if (seq !== selectionSeq || leaving) return
+  } else {
+    messages.value = []
+    currentConvId.value = Date.now()
+  }
+  loadingConversation.value = false
+  resumable.value = null
+  restoreSkills(job.skill, job.skills)
+  selectedModel.value = models.value.find(m => m.id === job.model)?.id ?? defaultChatModel
+  const id = currentConvId.value!
+  convSlugs.set(id, job.skill)
+  convSessions.set('pi:' + id, job.sessionId)
+  messages.value.push({role:'user', text:job.text, answerTo:job.answerTo, done:true})
+  startAiMsg(activeSkill.value, true).runId = job.runId
+  followJob(job)
+}
+
+function schedulePoll(delay = 0) {
+  clearTimeout(pollTimer)
+  if (leaving) return
+  if (backgroundEnabled.value) pollTimer = setTimeout(pollActive, delay)
+  else if (!apiReady.value) pollTimer = setTimeout(restoreConnection, Math.max(delay, 3000))
+}
+
+async function restoreConnection() {
+  if (leaving) return
+  await probeApi()
+  if (leaving) return
+  if (apiReady.value) {
+    const task = readSubmission()
+    if (task && recoveryFailed.value) await recoverSubmission(task)
+    void loadHistory({silent:true})
+  }
+  schedulePoll()
+}
+
+async function pollActive() {
+  if (leaving || !backgroundEnabled.value) return
+  if (polling) { pollAgain = true; return }
+  polling = true
+  const before = [...ongoing.values()]
+  try {
+    const list = await activeChats()
+    if (leaving) return
+    reconnecting.value = false
+    const retry = recoveryFailed.value && readSubmission()
+    if (retry && !loadingConversation.value && !sending.value) await recoverSubmission(retry)
+    for (const job of list) {
+      const existing = ongoing.get(job.sessionId)
+      if (existing && existing.requestId !== job.requestId && !before.includes(existing)) continue
+      ongoing.set(job.sessionId, job)
+      if (liveSessionKey.value === job.sessionId && !loadingConversation.value &&
+          (!sending.value || existing && existing.requestId !== job.requestId)) await openJob(job)
+    }
+    // Some proxies buffer SSE. Fetch only the selected snapshot when its
+    // version is newer than the last event applied in this tab.
+    const selectedJob = currentJob.value
+    const reply = liveReply.value
+    if (selectedJob && reply && (selectedJob.executionVersion ?? 0) > (reply.executionVersion ?? 0)) {
+      const result = await submissionStatus(selectedJob)
+      if (result.state === 'active' && result.execution && liveReply.value === reply &&
+          (result.task.executionVersion ?? 0) >= (reply.executionVersion ?? 0)) {
+        reply.execution = result.execution
+        reply.executionVersion = result.task.executionVersion
+      }
+    }
+    for (const job of before) {
+      if (list.some(item => item.sessionId === job.sessionId)) continue
+      const status = await submissionStatus(job)
+      if (leaving || ongoing.get(job.sessionId)?.requestId !== job.requestId) continue
+      if (status.state === 'active' || status.state === 'settling') continue
+      if (!status.latest || status.state !== 'saved') {
+        // A backend restart may lose the publisher even if the worker is alive.
+        // Never silently recreate a paid job, and never leave a stale spinner.
+        if (currentJob.value?.requestId === job.requestId) {
+          endRun()
+          stopTyping()
+          recoveryFailed.value = true
+        }
+        ongoing.delete(job.sessionId)
+        continue
+      }
+      const run = status.latest
+      const selected = currentJob.value?.requestId === job.requestId && !loadingConversation.value
+      if (selected) {
+        const seq = ++selectionSeq
+        if (!await openRun(run, seq)) { reconnecting.value = true; continue }
+        if (seq !== selectionSeq || leaving) continue
+        endRun()
+      }
+      ongoing.delete(job.sessionId)
+      const rows = run.archived ? archivedRuns : historyRuns
+      if (!rows.value.some(r => r.runId === run.runId)) rows.value.unshift(run)
+      if (!selected) toast(job.title.slice(0,22) + ' · ' + (run.question ? '待回复' : OUTCOME_LABEL[run.outcome]))
+    }
+  } catch {
+    reconnecting.value = true
+  } finally {
+    polling = false
+    schedulePoll(pollAgain ? 0 : ongoing.size || reconnecting.value ? 1500 : 12000)
+    pollAgain = false
+  }
+}
+
+function refreshActive() {
+  if (!document.hidden) schedulePoll()
+}
+
+async function stopJob() {
+  const job = currentJob.value
+  if (!job || submittingStop.value) return
+  submittingStop.value = true
+  try {
+    await interruptSubmission(job)
+    schedulePoll()
+  } catch { toast('停止请求未确认，请稍后重试。') }
+  finally { submittingStop.value = false }
 }
 
 async function openRun(run: RunListItem, seq = ++selectionSeq) {
   selectedSessionKey.value = run.clientSessionId || run.runId
   const restore = (detail: HistoryDetail) => {
-    const skill = bySlug.get(run.skill)
     stopTyping()
     currentConvId.value = Date.now()
     convSlugs.set(currentConvId.value, run.skill)
     /* 后端优先复用内存会话，重启/回收后从同一工作区恢复持久上下文。 */
     if (run.clientSessionId) convSessions.set(`pi:${currentConvId.value}`, run.clientSessionId)
-    activeSkill.value = skill
+    restoreSkills(run.skill, run.skills)
     selectedModel.value = historicalModel(run.tokenUsage?.provider, run.tokenUsage?.model)?.id ?? defaultChatModel
     let lastAi = -1
     detail.conversation.forEach((turn, i) => { if (turn.role === 'assistant') lastAi = i })
     messages.value = detail.conversation.map((turn, i) => turn.role === 'user'
       ? { role: 'user', text: turn.text, done: true, answerTo: turn.answerTo }
-      : { role: 'ai', text: turn.text, question: turn.question, runId: turn.runId, skill, modelName: historicalModel(turn.provider, turn.model)?.name ?? turn.model ?? turn.provider, done: true, real: true, reportUrl: i === lastAi ? detail.reportUrl : undefined, webLinks: turn.webLinks ?? (i === lastAi ? detail.webLinks : undefined), downloads: turn.downloads ?? (i === lastAi ? detail.downloads : undefined), execution: turn.execution, durationMs: turn.durationMs })
-    if (pendingQuestion.value && run.requestId && run.clientSessionId) {
-      saveSubmission({ requestId: run.requestId, sessionId: run.clientSessionId, text: run.userMessage ?? '', skill: run.skill, model: selectedModel.value })
+      : { role: 'ai', text: turn.text, question: turn.question, runId: turn.runId, skill: bySlug.get(turn.skill ?? run.skill), skills: turn.skills, modelName: historicalModel(turn.provider, turn.model)?.name ?? turn.model ?? turn.provider, done: true, real: true, reportUrl: i === lastAi ? detail.reportUrl : undefined, webLinks: turn.webLinks ?? (i === lastAi ? detail.webLinks : undefined), downloads: turn.downloads ?? (i === lastAi ? detail.downloads : undefined), execution: turn.execution, durationMs: turn.durationMs })
+    if ((backgroundEnabled.value || pendingQuestion.value) && run.requestId && run.clientSessionId) {
+      saveSubmission({ requestId: run.requestId, sessionId: run.clientSessionId, text: run.userMessage ?? '', skill: run.skill, skills: run.skills, model: selectedModel.value })
     }
     if (run.clientSessionId && run.engine === 'pi' && run.outcome === 'aborted' && run.userMessage) {
       resumable.value = {
         requestId: newRequestId(), sessionId: run.clientSessionId, resumeOf: run.runId, text: '继续任务',
-        skill: run.skill, model: selectedModel.value, taskTitle: run.taskTitle,
+        skill: run.skill, skills: run.skills, model: selectedModel.value, taskTitle: run.taskTitle,
       }
     }
     scrollTop()
@@ -819,28 +1046,35 @@ async function recoverSubmission(task: ChatSubmission) {
   recoveryFailed.value = false
   resumable.value = null
   try {
-    let result = await interruptSubmission(task)
+    let result = await submissionStatus(task)
+    // Refresh may precede the original POST. Wait briefly without cancelling or resubmitting it.
+    if (result.state === 'missing') {
+      await new Promise(resolve => setTimeout(resolve, 700))
+      if (leaving || seq !== selectionSeq) return
+      result = await submissionStatus(task)
+    }
     for (let i = 0; result.state === 'settling' && i < 30; i++) {
       await new Promise(resolve => setTimeout(resolve, 400))
       if (leaving || seq !== selectionSeq) return
-      result = await interruptSubmission(task)
+      result = await submissionStatus(task)
     }
     if (leaving || seq !== selectionSeq) return
+    if (result.state === 'active') { await openJob(result.task, seq); return }
     if (result.state === 'settling') throw new Error()
     if (result.latest) {
       if (!await openRun(result.latest, seq)) throw new Error()
       if (result.state === 'saved' || ((task.resumeOf || task.answerTo) && result.latest.runId !== (task.resumeOf || task.answerTo))) {
-        if (!resumable.value && !pendingQuestion.value) saveSubmission(null)
+        if (!backgroundEnabled.value && !resumable.value && !pendingQuestion.value) saveSubmission(null)
         return
       }
     }
     // The POST never reached the server (possibly before the first SSE frame).
-    // Only the replacement ID returned by the server can submit the saved input.
+    // Use the original idempotency key if the user chooses to retry.
     if (!result.latest) messages.value = []
     currentConvId.value ??= Date.now()
     convSessions.set(`pi:${currentConvId.value}`, task.sessionId)
     convSlugs.set(currentConvId.value, task.skill)
-    activeSkill.value = bySlug.get(task.skill)
+    restoreSkills(task.skill, task.skills)
     selectedModel.value = task.model
     if (!task.resumeOf) {
       const names = task.attachments?.map(file => file.name)
@@ -880,7 +1114,7 @@ async function loadHistory(opts: { silent?: boolean } = {}) {
     }
     /* 当前对话（新建/表单交接/历史恢复）在列表刷新后保持或获得高亮 */
     const activeSession = currentConvId.value !== null ? convSessions.get(`pi:${currentConvId.value}`) : undefined
-    if (selectedSessionKey.value && ![...historyGroups.value, ...archivedGroups.value].some(g => g.key === selectedSessionKey.value)) {
+    if (selectedSessionKey.value && !ongoing.has(selectedSessionKey.value) && ![...historyGroups.value, ...archivedGroups.value].some(g => g.key === selectedSessionKey.value)) {
       clearHistorySelection()
     } else if (!selectedSessionKey.value && activeSession && historyGroups.value.some(g => g.key === activeSession)) {
       selectedSessionKey.value = activeSession
@@ -896,8 +1130,8 @@ const confirmDeleteKey = ref<string | null>(null)
 let confirmDeleteTimer: ReturnType<typeof setTimeout> | null = null
 
 async function archiveConversation(group: HistoryGroup, archived: boolean) {
-  if (sending.value) {
-    toast('当前运行进行中，完成后才能操作')
+  if (ongoing.has(group.key) || sending.value && group.key === liveSessionKey.value) {
+    toast('请等待这条任务完成后再操作')
     return
   }
   const ok = await setConversationArchived(group.key, archived)
@@ -910,8 +1144,8 @@ async function archiveConversation(group: HistoryGroup, archived: boolean) {
 }
 
 function onDeleteClick(group: HistoryGroup) {
-  if (sending.value) {
-    toast('当前运行进行中，完成后才能操作')
+  if (ongoing.has(group.key) || sending.value && group.key === liveSessionKey.value) {
+    toast('请等待这条任务完成后再操作')
     return
   }
   /* 两步确认：第一次点红显确认态，2.5 秒内再点才执行 */
@@ -943,7 +1177,7 @@ watch(sending, (now, was) => {
     liveDismissed.value = false
     return
   }
-  if (was) void refreshHistoryAfterRun()
+  if (was && !backgroundEnabled.value) void refreshHistoryAfterRun()
 })
 
 /* 服务端在 done SSE 之后才异步落库（exportTrace → appendIndex），运行一结束就刷新
@@ -962,26 +1196,47 @@ async function refreshHistoryAfterRun() {
 
 /* 无表单技能的广场入口：只挂载技能，任务仍由用户在对话中输入。 */
 const route = useRoute()
+const router = useRouter()
+// A stale plaza entry parameter would override the selected conversation on refresh.
+function clearAgentEntry(slug?: string) {
+  if (!route.query.agent || route.query.agent === slug) return
+  const query = { ...route.query }
+  delete query.agent
+  void router.replace({ query, hash: route.hash })
+}
 watch(() => route.query.agent, (slug) => {
   if (typeof slug !== 'string') return
   const skill = publishedSkill(slug)
-  if (skill) pickSkill(skill)
+  if (skill) {
+    if (currentJob.value && currentJob.value.skill !== slug) {
+      clearAgentEntry()
+      toast('本轮还在运行，完成后可在当前对话切换智能体。')
+      return
+    }
+    activeSkill.value = skill
+  }
 }, { immediate: true })
 
 onMounted(async () => {
+  window.addEventListener('online', refreshActive)
+  document.addEventListener('visibilitychange', refreshActive)
   window.addEventListener('pagehide', leavePage)
   window.addEventListener('pageshow', onPageShow)
   document.addEventListener('click', onDocClick)
-  const task = readSubmission()
+  const saved = readSubmission()
+  const task = route.query.agent && route.query.agent !== saved?.skill ? null : saved
   loadingConversation.value = Boolean(task)
   await probeApi()
   if (leaving) return
   if (consumePendingFormTask()) loadingConversation.value = false
   else if (task) await recoverSubmission(task)
-  if (!leaving) void loadHistory()
+  if (!leaving) { void loadHistory(); schedulePoll() }
 })
 onBeforeUnmount(() => {
   leaving = true
+  clearTimeout(pollTimer)
+  window.removeEventListener('online', refreshActive)
+  document.removeEventListener('visibilitychange', refreshActive)
   window.removeEventListener('pagehide', leavePage)
   window.removeEventListener('pageshow', onPageShow)
   document.removeEventListener('click', onDocClick)
@@ -996,7 +1251,7 @@ onBeforeUnmount(() => {
       <Icon name="chat" :size="15" />{{ mobileHistoryOpen ? '收起历史对话' : '查看历史对话' }}
     </button>
     <aside id="conversation-history" class="exp-side" :class="{ 'is-open': mobileHistoryOpen }">
-      <button type="button" class="exp-new" :disabled="sending" @click="showArchived = false; newChat()">
+      <button type="button" class="exp-new" :disabled="!canLeave || attachUploading" @click="showArchived = false; newChat()">
         <Icon name="plus" :size="15" />
         新建对话
       </button>
@@ -1025,18 +1280,18 @@ onBeforeUnmount(() => {
             <!-- 右列：徽章在上，操作按钮在右下角（运行中=运行徽章；常规=归档；已归档=恢复+删除；
                  实时占位条目无结局也无操作，落库后由真实分组接管） -->
             <span class="exp-hist-side">
-              <span v-if="group.running" class="use-hist-outcome is-running">运行中</span>
+              <span v-if="group.running" class="use-hist-outcome is-running">{{ group.job ? stateText[group.job.state] : '运行中' }}</span>
               <span v-else-if="group.latest.question" class="use-hist-outcome is-pending">待回复</span>
               <span v-else-if="!group.live" class="use-hist-outcome" :class="`is-${group.latest.outcome}`">{{ OUTCOME_LABEL[group.latest.outcome] ?? group.latest.outcome }}</span>
               <button
-                v-if="!group.archived && !group.live"
+                v-if="!group.archived && !group.live && !group.running"
                 type="button"
                 class="exp-hist-inline"
                 title="归档对话"
                 aria-label="归档对话"
                 @click.stop="archiveConversation(group, true)"
               ><Icon name="archive" :size="12" /></button>
-              <span v-else-if="group.archived" class="exp-hist-side-acts">
+              <span v-else-if="group.archived && !group.running" class="exp-hist-side-acts">
                 <button
                   type="button"
                   class="exp-hist-inline"
@@ -1100,10 +1355,16 @@ onBeforeUnmount(() => {
               <div class="exp-ai-main">
                 <div class="exp-ai-head">
                   <span class="exp-ai-name">{{ msg.skill ? skillTitle(msg.skill.slug) : '通用智能体' }}</span>
-                  <span class="exp-ai-badge" v-if="msg.skill" :style="{ background: `var(--cat-${msg.skill.categoryId}-soft)`, color: `var(--cat-${msg.skill.categoryId})` }">
+                  <span v-if="msg.skills?.length" class="exp-assistants">协作 · {{ msg.skills.slice(1).map(skillTitle).join('、') }}</span>
+                  <span class="exp-ai-badge" v-if="msg.skill && !msg.skills?.length" :style="{ background: `var(--cat-${msg.skill.categoryId}-soft)`, color: `var(--cat-${msg.skill.categoryId})` }">
                     {{ skillCat(msg.skill.slug) }}
                   </span>
-                  <span v-if="!msg.done && runStatus" class="exp-run-status">{{ runStatus }} · {{ formatElapsed(elapsedMs) }}</span>
+                  <span v-if="!msg.done && currentJob" class="exp-run-status">
+                    {{ reconnecting ? '重新连接中' : stateText[currentJob.state] }}
+                    <template v-if="currentJob.tools && !msg.execution?.length"> · 已调用 {{ currentJob.tools }} 次工具</template>
+                    · {{ formatElapsed(elapsedMs) }}
+                  </span>
+                  <span v-else-if="!msg.done && runStatus" class="exp-run-status">{{ runStatus }} · {{ formatElapsed(elapsedMs) }}</span>
                   <span v-else-if="msg.done" class="exp-demo-tag" :class="{ 'is-real': msg.real }">{{ msg.real ? '真实运行' : '演示输出' }}</span>
                 </div>
                 <ToolCallGroup v-if="msg.real && (msg.execution?.length || msg.durationMs !== undefined || !msg.done)"
@@ -1136,16 +1397,16 @@ onBeforeUnmount(() => {
         <div class="exp-input">
           <div class="exp-input-box">
             <div v-if="skillMenu" class="exp-skill-menu">
-              <div ref="skillListEl" class="exp-skill-list" role="listbox" aria-label="选择智能体">
+              <div ref="skillListEl" class="exp-skill-list" role="listbox" aria-label="选择智能体" aria-multiselectable="true">
                 <div
                   v-for="(s, i) in skillMatches"
                   :key="s.slug"
                   class="exp-skill-item"
                   :class="{ 'is-hot': i === skillHighlight }"
                   role="option"
-                  :aria-selected="i === skillHighlight"
+                  :aria-selected="selectedSlugs.includes(s.slug)"
                   @mousedown.prevent
-                  @click="pickSkill(s)"
+                  @click="pickSkill(s, true)"
                 >
                   <span class="exp-skill-ico" :style="{ background: `var(--cat-${s.categoryId}-soft)`, color: `var(--cat-${s.categoryId})` }">
                     <Icon :name="s.categoryId" :size="14" />
@@ -1154,7 +1415,8 @@ onBeforeUnmount(() => {
                     <b>{{ s.name }}</b>
                     <small>{{ s.summary }}</small>
                   </span>
-                  <span class="exp-skill-slug">{{ s.slug }}</span>
+                  <span v-if="selectedSlugs.includes(s.slug)" class="exp-picked"><Icon name="check" :size="14" />已选</span>
+                  <span v-else class="exp-skill-slug">{{ s.slug }}</span>
                 </div>
                 <p v-if="skillMatches.length === 0" class="exp-skill-empty">{{ skillEmptyText }}</p>
               </div>
@@ -1169,6 +1431,7 @@ onBeforeUnmount(() => {
                   @mousedown.prevent
                   @click="pickSkillFilter(f.id)"
                 >{{ f.name }}</button>
+                <button type="button" class="exp-skill-done" @mousedown.prevent @click="closeSkillMenu">完成{{ chosenSkills.length ? ' · ' + chosenSkills.length : '' }}</button>
               </div>
             </div>
             <div v-if="pendingAttachments.length || attachUploading" class="exp-attach-row">
@@ -1182,42 +1445,51 @@ onBeforeUnmount(() => {
               </span>
               <span v-if="attachUploading" class="exp-attach-chip is-busy">上传中…</span>
             </div>
-            <textarea
-              ref="textareaEl"
-              v-model="textarea"
-              class="exp-textarea"
-              rows="2"
-              placeholder="输入问题，或输入 $ 选择智能体"
-              @input="syncSkillMenu"
-              @keydown="onTextareaKeydown"
-            ></textarea>
-            <div class="exp-input-bar">
-              <button
-                type="button"
-                class="exp-skill-trigger"
-                :class="{ 'is-on': skillMenu || activeSkill }"
-                :title="activeSkill ? `切换智能体（当前为${activeSkill.name}）` : '选择智能体'"
-                @click.stop="toggleSkillMenu"
-              >$</button>
-              <span v-if="activeSkill" class="exp-skill-chip" :style="{ background: `var(--cat-${activeSkill.categoryId}-soft)`, color: `var(--cat-${activeSkill.categoryId})` }">
-                <Icon :name="activeSkill.categoryId" :size="13" />
-                {{ activeSkill.name }}
-                <button type="button" class="exp-skill-x" aria-label="取消挂载，回到通用智能体" @click="clearSkill">
+            <div class="exp-compose" @click.self="closeSkillMenu">
+              <span v-for="(item, i) in chosenSkills" :key="item.slug" class="exp-skill-chip"
+                :style="{ background: `var(--cat-${item.categoryId}-soft)`, color: `var(--cat-${item.categoryId})` }">
+                <button type="button" class="exp-skill-label" :disabled="sending || loadingConversation"
+                  :title="i ? '设为主智能体' : '主智能体，负责最终交付'" @click="makePrimary(item)">
+                  <Icon :name="item.categoryId" :size="13" />
+                  <span>{{ item.name }}</span>
+                  <b v-if="!i && chosenSkills.length > 1">主</b>
+                </button>
+                <button type="button" class="exp-skill-x" :disabled="sending || loadingConversation"
+                  :aria-label="`移除${item.name}`" @click="clearSkill(item.slug)">
                   <Icon name="x" :size="11" />
                 </button>
               </span>
+              <textarea
+                ref="textareaEl"
+                v-model="textarea"
+                class="exp-textarea"
+                rows="2"
+                :placeholder="chosenSkills.length ? '输入任务，或用 $ 添加智能体' : '输入问题，或用 $ 选择一个或多个智能体'"
+                @click="skillMenu = false"
+                @input="syncSkillMenu"
+                @keydown="onTextareaKeydown"
+              ></textarea>
+            </div>
+            <div class="exp-input-bar">
+              <button
+                type="button"
+                class="exp-skill-trigger" :disabled="sending || loadingConversation"
+                :class="{ 'is-on': skillMenu || activeSkill }"
+                title="选择智能体，可多选" aria-label="选择智能体，可多选" :aria-expanded="skillMenu"
+                @click.stop="toggleSkillMenu"
+              >$</button>
               <input
                 ref="attachInputEl"
                 type="file"
                 class="exp-attach-input"
                 multiple
-                accept=".pdf,.docx,.doc,.md,.txt"
+                :accept="UPLOAD_ACCEPT"
                 @change="onAttachPicked"
               />
               <button
                 type="button"
                 class="exp-attach-btn"
-                :title="apiReady ? '上传附件（PDF / DOCX / DOC / MD / TXT，单个 ≤ 6MB）' : '演示环境不支持附件'"
+                :title="apiReady ? '上传文档、表格、JSON 或图片（单个 ≤ 6 MB，合计 ≤ 12 MB）' : '演示环境不支持附件'"
                 :disabled="!apiReady || sending || attachUploading"
                 @click="triggerAttach"
               >
@@ -1226,13 +1498,16 @@ onBeforeUnmount(() => {
               <div class="exp-agent">
                 <ChatModelPicker v-if="models.length" v-model="selectedModel" :options="models" :disabled="sending || loadingConversation || models.length === 1" />
                 <span v-else>{{ apiReady ? (apiModel || '在线 Agent') : '演示模式' }}</span>
-                <button type="button" class="exp-send" :disabled="!textarea.trim() || sending || loadingConversation || attachUploading" aria-label="发送" @click="send()">
+                <button v-if="currentJob" type="button" class="exp-stop" :disabled="submittingStop || currentJob.state === 'saving' || currentJob.state === 'stopping'" @click="stopJob">
+                  <span aria-hidden="true"></span>停止
+                </button>
+                <button v-else type="button" class="exp-send" :disabled="!textarea.trim() || sending || loadingConversation || attachUploading" aria-label="发送" @click="send()">
                   <Icon name="arrow-up" :size="16" />
                 </button>
               </div>
             </div>
           </div>
-          <p class="exp-input-note">内容由 AI 生成，请仔细核对。</p>
+          <p class="exp-input-note" role="status">{{ currentJob ? (reconnecting ? '连接中断，正在重新获取任务状态。' : '任务在后台运行，可切换对话或刷新页面。') : chosenSkills.length > 1 ? '主智能体负责交付和工具权限，其他智能体提供专业方法。点名称可设为主智能体。' : '内容由 AI 生成，请仔细核对。' }}</p>
         </div>
       </div>
     </div>

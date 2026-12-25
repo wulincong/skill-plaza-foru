@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime
 
-from .model import WEEKDAY_INDEX, Placement, Problem
+from .model import Placement, Problem, blocking_events
 
 PRODID = '-//FORU 优才知路//Course Scheduling//CN'
 
@@ -50,29 +50,6 @@ def _day_offset(day: str, problem: Problem) -> int:
     return index if index < 7 else 6
 
 
-def _blocked_weeks(problem: Problem, placement: Placement) -> set[int]:
-    """该次课被部分周事件挡住的周次。"""
-    task = problem.tasks[placement.task_id]
-    blocked: set[int] = set()
-    for event in problem.calendar_events():
-        if event['days'] and placement.day not in event['days']:
-            continue
-        if event['periods'] and not (set(event['periods']) & set(placement.periods())):
-            continue
-        hit = False
-        if event['kind'] == 'global':
-            hit = True
-        elif event['kind'] == 'class':
-            hit = bool(set(event['ids']) & set(task.classes))
-        elif event['kind'] == 'teacher':
-            hit = bool(set(event['ids']) & set(task.teachers))
-        elif event['kind'] == 'room':
-            hit = placement.room in event['ids']
-        if hit:
-            blocked.update(event['weeks'])
-    return blocked
-
-
 def _period_clock(problem: Problem, placement: Placement):
     first = problem.period_by_id[placement.start]
     last = problem.period_by_id[placement.start + placement.length - 1]
@@ -88,13 +65,14 @@ def build_ics(problem: Problem, placements: list[Placement],
         task_filter = ('teacher', scope.split(':', 1)[1])
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    title = calendar_name or ((problem.school or '课程表') + ' ' + problem.semester).strip()
     lines = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
         f'PRODID:{PRODID}',
         'CALSCALE:GREGORIAN',
         'METHOD:PUBLISH',
-        f'X-WR-CALNAME:{_escape(calendar_name or f"{problem.school or "课程表"} {problem.semester}".strip())}',
+        f'X-WR-CALNAME:{_escape(title)}',
     ]
     for placement in sorted(placements, key=lambda p: (p.day, p.start, p.task_id)):
         task = problem.tasks[placement.task_id]
@@ -103,7 +81,7 @@ def build_ics(problem: Problem, placements: list[Placement],
             pool = task.classes if kind == 'class' else task.teachers
             if target not in pool:
                 continue
-        blocked = _blocked_weeks(problem, placement)
+        blocked = {w for event in blocking_events(problem, placement) for w in event['weeks']}
         valid_weeks = [w for w in range(1, problem.weeks + 1) if w not in blocked]
         if not valid_weeks:
             continue

@@ -152,3 +152,28 @@ test('a report continuation in exported Pi parts keeps the webpage and downloads
   assert.deepEqual(turns[3].webLinks, webpage)
   assert.deepEqual(turns[3].downloads, revised)
 })
+
+test('detached sandbox turns retain text, decisions and links exactly once after reconnect', () => {
+  const rows = ['已记录第一问', '请选方案', '已导出'].map((localReply, i) => ({
+    runId: 'turn-' + i, ts: '2026-12-24T01:00:0' + i + 'Z', clientSessionId: 'same',
+    engine: 'pi', protocol:'plaza', skill:'course-scheduling', outcome:'success',
+    userMessage:'问题'+i, localReply, durationMs:100,
+  }))
+  rows[1].question = { type:'single', question:'请选方案', options:[] }
+  rows[2].downloads = [{ name:'课表', url:'/api/deliveries/1' }]
+  const turns = deriveSessionConversation(rows[2], rows, () => null, () => [])
+  assert.equal(turns.length, 6)
+  assert.equal(turns[1].text, '已记录第一问')
+  assert.deepEqual(turns[3].question, rows[1].question)
+  assert.equal(turns[5].text, '已导出')
+  assert.deepEqual(turns[5].downloads, rows[2].downloads)
+})
+
+test('restored assistant turns keep their own skill across switches and refresh', () => {
+  const runs = ['general','resume-police','general'].map((skill,i)=>({
+    runId:'r'+i, ts:'0'+i, clientSessionId:'same', engine:'pi', outcome:'success',
+    userMessage:'问题'+i, localReply:'回答'+i, skill,
+  }))
+  const turns = deriveSessionConversation(runs[2],runs,()=>null,()=>[])
+  assert.deepEqual(turns.filter(t=>t.role==='assistant').map(t=>t.skill),runs.map(r=>r.skill))
+})

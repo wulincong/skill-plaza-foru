@@ -4,6 +4,7 @@
    每个入口都先确定登录身份，再以该身份查询任务：别人的任务与不存在的任务同样返回 404。
    API 不保存任何执行状态，任务、输入和事件都在任务库里，进程重启不影响 Worker 与任务。 */
 
+import type { Attachment } from './materials.ts'
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -20,8 +21,8 @@ export const API_PREFIX = TASK_API_PREFIX
 export const DEFAULT_API_PORT = 8790
 /* 终态事件：订阅方收到后流结束 */
 const STOP_EVENTS = ['task.succeeded', 'task.failed', 'task.cancelled', 'task.interrupted', 'task.paused']
-const MAX_BODY_BYTES = 32 * 1024
-const ACCEPTED_FIELDS = ['requestText', 'requestId', 'skill']
+const MAX_BODY_BYTES = 17 * 1024 * 1024
+const ACCEPTED_FIELDS = ['requestText', 'requestId', 'skill','attachments','previousTaskId']
 const OWNER_FIELDS = ['ownerId', 'owner', 'owner_id', 'userId', 'user', 'user_id', 'tenantId', 'tenant_id']
 
 interface DeliveryMetadata {
@@ -198,10 +199,10 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
         const skill = input.skill === undefined ? 'wechat-report' : input.skill
         const spec = typeof skill === 'string' ? registry.get(skill) : null
         if (!spec) throw new QueueError('INVALID', '未登记的智能体')
-        if (spec.hooks.accepts && !spec.hooks.accepts(requestText)) throw new QueueError('INVALID', '任务内容与所选智能体不匹配')
+        if (!input.previousTaskId && spec.hooks.accepts && !spec.hooks.accepts(requestText)) throw new QueueError('INVALID', '任务内容与所选智能体不匹配')
         /* 客户端不带 requestId 时由服务端生成并返回；需要重试去重的调用方应自己固定 requestId */
         const requestId = input.requestId === undefined ? randomBytes(12).toString('hex') : input.requestId
-        const { task, created } = store.submit({ ownerId: who.ownerId, requestId: requestId as string, skill: spec.id, requestText })
+        const { task, created } = store.submit({ ownerId: who.ownerId, requestId: requestId as string, skill: spec.id, requestText, attachments: input.attachments as Attachment[] | undefined, previousTaskId: input.previousTaskId as string | undefined })
         json(res, created ? 202 : 200, { task: await detail(task, options.deliveriesDir) })
         return
       }
@@ -326,9 +327,14 @@ export async function startTaskApi(options: TaskApiOptions): Promise<TaskApi> {
         json(res, 403, { error: '请求来源未获准访问' })
         return
       }
+      if (url.pathname === `${API_PREFIX}/ready` && req.method === 'GET') {
+        const health = store.readiness()
+        json(res, health.ready ? 200 : 503, health)
+        return
+      }
       if (url.pathname === `${API_PREFIX}/health` && req.method === 'GET') {
         const lease = store.lease()
-        json(res, 200, { ok: true, service: 'plaza-sandbox-tasks', identitySources: options.sources.map((source) => source.name), worker: lease ? { heartbeatAt: lease.heartbeatAt } : null, tasks: store.counts() })
+        json(res, 200, { ok: true, ...store.readiness(), service: 'plaza-sandbox-tasks', identitySources: options.sources.map((source) => source.name), worker: lease ? { heartbeatAt: lease.heartbeatAt } : null, tasks: store.counts() })
         return
       }
       if (!url.pathname.startsWith(`${API_PREFIX}/`)) {

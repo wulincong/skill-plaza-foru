@@ -6,10 +6,17 @@
    长期凭据只出现在网关与共享查询工具内部，不进入沙箱，也不进入运行记录。
    这里不安装任何进程级处理：是否运行、何时撤销由调用方（CLI 入口或任务 Worker）决定并通过 signal 传达。 */
 
+import { ExecutionTracker } from '../../web/server/lib/execution.ts'
+import type { ExecutionStep } from '../../web/shared/execution.ts'
+import { prepareMaterials, type Context } from './materials.ts'
 import { randomBytes } from 'node:crypto'
 import { chmod, copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
+import { projectQuestion, projectIndustryReply } from '../../web/server/lib/chatQuestion.ts'
+import { reportScopeQuestion } from '../../web/server/lib/reportFollowThrough.ts'
+import { validateCompleteHtmlReport } from '../../web/server/lib/htmlReport.ts'
+import { HTML_REPORT_CONTRACTS } from '../../web/server/lib/skills.ts'
 import type { DeliveryManifest } from '../../web/server/lib/delivery.ts'
 import { openBridge, relayUrl, type Bridge } from './bridge.ts'
 import { restoreCheckpoint, saveCheckpoint, type CheckpointOwner, type CheckpointRef } from './checkpoint.ts'
@@ -33,7 +40,7 @@ import {
   type TurnState,
 } from './skill-registry.ts'
 import { loadImageLock, SandboxWorker, type SandboxHandle } from './sandbox.ts'
-import { readModelSettings } from './settings.ts'
+import { readModelSettings, modelRoute } from './settings.ts'
 import { assertRunId, type SandboxLimits } from './spec.ts'
 import { readTar } from './tar.ts'
 
@@ -49,6 +56,8 @@ const MAX_DELIVERY_JSON_BYTES = 64 * 1024
 export interface RunOptions {
   /* 受信技能登记里的一条 */
   spec: SkillSpec
+  model?: string
+  context?: Context
   requestText: string
   /* 缺省由本次运行生成。任务 Worker 传入已登记到任务库的 runId，容器标签与任务尝试一一对应 */
   runId?: string
@@ -69,6 +78,7 @@ export interface RunOptions {
 }
 
 export type RunProgress =
+  | { type: 'execution'; index: number; step: ExecutionStep }
   | { type: 'phase'; phase: string }
   | { type: 'sandbox'; runtime: string; user: string; image: string }
   | { type: 'tool'; tool: string; isError: boolean; status?: string }
@@ -197,7 +207,7 @@ function originalStart(inputs: Record<string, string>): number | null {
 export async function runSkill(options: RunOptions): Promise<RunResult> {
   const spec = options.spec
   const requestText = options.requestText.trim()
-  if (!acceptsOf(spec, requestText)) throw new Error(`这段任务内容没有被识别为一次 ${spec.name} 任务`)
+  if (!acceptsOf(spec, requestText) && !(spec.id === 'wechat-report' && options.context?.history.some(turn => !turn.skill || turn.skill === spec.id))) throw new Error(`这段任务内容没有被识别为一次 ${spec.name} 任务`)
   const now = new Date()
   const runId = options.runId === undefined ? `run-${now.getTime().toString(36)}-${randomBytes(3).toString('hex')}` : assertRunId(options.runId)
   const store = options.store ?? DEFAULT_STORE
@@ -271,17 +281,37 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
   progress({ type: 'phase', phase })
 
   /* 1. 模型设置、回合输入与首轮提示 */
-  const settings = await readModelSettings()
+  const settings = await readModelSettings(process.env, options.model)
+  const route = await modelRoute(settings, options.model)
   const thinking = spec.thinking === 'report' ? settings.reportThinking : settings.thinking
-  result.model = { provider: 'youcai', modelId: 'youcai', endpointSource: settings.endpointSource, thinking, actionThinking: settings.actionThinking }
+  result.model = { provider: route.provider, modelId: route.modelId, endpointSource: route.provider === 'youcai' ? settings.endpointSource : 'platform', thinking, actionThinking: settings.actionThinking }
   const owner = options.owner ?? { ownerId: '', taskId: '', attemptId: '' }
   const ctx: TurnContext = { runId, taskId: owner.taskId || null, attemptId: owner.attemptId || null, ownerId: owner.ownerId, skill: spec.id, requestText, startedAt: now.getTime(), resumed: Boolean(options.resume) }
   /* 续跑只用任务库里的东西：首轮写进工作区的输入原样重写，所以其中的开始时间不变，数据不会被判定过期而重新取数 */
   result.inputs = options.resume ? { ...options.resume.inputs } : seedsOf(spec, ctx)
+  if (!options.resume && spec.hooks.prepare) {
+    for (const [name, content] of Object.entries(await spec.hooks.prepare(ctx))) {
+      if (name !== '.learning-request.json' || Buffer.byteLength(content) > 1024 * 1024) throw Error('无效的平台课程目录')
+      result.inputs[name] = content
+    }
+  }
+  const context = options.context ?? {history:[]}
+  const material = await prepareMaterials(context, spec.id, store, inputDir, signal)
+  if (!options.resume) for (const name of ['program-input.json','course-input.json','industry-report-input.json']) {
+    if (!result.inputs[name]) continue
+    const seed = JSON.parse(result.inputs[name])
+    seed.earlierMessages = context.history.map(item => item.message)
+    seed.uploads = context.attachments?.map(file => 'uploads/'+file.name) ?? []
+    result.inputs[name] = JSON.stringify(seed)
+  }
   if (options.resume) ctx.startedAt = originalStart(result.inputs) ?? ctx.startedAt
   const primary = spec.declaration.input ?? 'task-input.json'
   result.turnInput = result.inputs[primary] ?? Object.values(result.inputs)[0] ?? ''
   result.prompt = promptOf(spec, ctx)
+  const htmlContract = HTML_REPORT_CONTRACTS[spec.id]
+  if (htmlContract) result.prompt += '\n正式报告请遵守以下交付要求。' + htmlContract.userReportContract + htmlContract.fileProtocol
+  if (material.notes && !options.resume) result.prompt += '\n\n以下为本轮补充上下文，当前请求以上文为准。\n' + material.notes
+  if (spec.deliveryRequired && spec.id !== 'wechat-report') result.prompt += '\n如果本轮需要等用户补充材料或做决策，以【待补充】开头并简要提问。不输出工作路径或工具过程。'
   const launchEnvirons = launchEnv(spec, ctx, settings)
   for (const [name, content] of Object.entries(result.inputs)) {
     const file = join(inputDir, name)
@@ -292,7 +322,7 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
   }
   const launchFile = join(inputDir, 'launch', 'launch.json')
   await mkdir(dirname(launchFile), { recursive: true, mode: 0o700 })
-  await writeFile(launchFile, `${JSON.stringify({ schema: LAUNCH_SCHEMA, model: MODEL, ...spec.launch, env: launchEnvirons })}\n`, { mode: 0o600 })
+  await writeFile(launchFile, `${JSON.stringify({ schema: LAUNCH_SCHEMA, model: route.provider + "/" + route.modelId, ...spec.launch, env: launchEnvirons })}\n`, { mode: 0o600 })
   await chmod(launchFile, 0o444)
   await copyFile(launchFile, join(recordsDir, 'launch.json'))
   lap('prepare')
@@ -300,7 +330,7 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
   /* 2. 宿主网关：本次运行的短期授权。能力、取数范围与额度都来自技能登记 */
   const grant = grantOf(spec, ctx)
   const gateway = new Gateway({
-    model: { provider: 'youcai', modelId: 'youcai', upstream: settings.endpoint },
+    model: route,
     /* 续跑时取数额度为零：数据已在检查点里，不再访问岗位库 */
     limits: options.resume ? { ...grant.gatewayLimits, ...options.gatewayLimits, talentQueries: 0, talentPlans: 0, talentResolves: 0 } : { ...grant.gatewayLimits, ...options.gatewayLimits },
     talentRoot: join(runDir, 'gateway', 'talent'),
@@ -330,7 +360,8 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
   const collect = async () => {
     if (!sandbox) return
     const paths: string[] = []
-    for (const record of spec.records) {
+    for (const pattern of spec.records) {
+      const record = pattern.replace('{{runId}}', runId)
       if (record.includes('*')) paths.push(...(await expand(sandbox, record)))
       else if (await present(sandbox, record)) paths.push(record)
     }
@@ -339,7 +370,7 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
     if (result.sandbox?.piExitStatus !== 0 || !turn.settled) return
     const manifest = spec.hooks.delivery ? await spec.hooks.delivery(recordsDir, { startedAt: ctx.startedAt }) : await workspaceManifest(sandbox)
     if (!manifest) return
-    const delivery = await collectDelivery(sandbox, deliveries, manifest, spec.hooks.verify ? (staging) => spec.hooks.verify!(staging, recordsDir) : undefined)
+    const delivery = await collectDelivery(sandbox, deliveries, manifest, spec.hooks.verify ? (staging) => spec.hooks.verify!(staging, recordsDir, manifest) : undefined)
     result.delivery = { id: delivery.id, directory: delivery.directory, bytes: delivery.bytes, files: delivery.files.length, web: manifest.web?.length ?? 0, downloads: manifest.files?.length ?? 0 }
     collected.push(...delivery.files)
     lap('collect')
@@ -364,6 +395,7 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
     sandbox = await worker.start({
       runId,
       inputs: [
+        ...material.mounts,
         { hostPath: launchFile, target: LAUNCH_TARGET },
         ...Object.keys(result.inputs).sort().map((name) => ({ hostPath: join(inputDir, name), target: `/work/${name}` })),
         ...(restored ? [{ hostPath: restored.directory, target: CHECKPOINT_TARGET }] : []),
@@ -390,6 +422,10 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
     }
     progress({ type: 'sandbox', runtime: result.sandbox.runtime, user: result.sandbox.user, image: image.id })
     lap('sandbox-start')
+    if (material.mounts.length) {
+      const staged = await live.bash('cp -R /input/materials/. /work/ && find /work -mindepth 1 -maxdepth 1 -type d -exec chmod -R u+rwX {} +', { excludeFromContext:true })
+      if (staged.exitCode !== 0) throw Error('附件复制失败')
+    }
     if (restored) {
       /* 把检查点副本放进可写的工作区，再让 Pi 切到原来的会话，并核对会话编号 */
       enter('restore-session')
@@ -407,10 +443,21 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
     /* 安全点由技能声明：指定的工具正常结束、业务状态与命令都符合时，让 Pi 停下，恢复后从工作区文件续上 */
     let pauseHit = false
     let askedUser = false
+    let lastStopReason = ''
     const commands = new Map<string, string>()
     const statuses = new Map<string, string>()
+    const execution = new ExecutionTracker()
     live.onEvent((event) => {
-      if (events.length < 20000) events.push(JSON.stringify(compact(event)))
+      // Project before dropping token deltas. The tracker only emits timing
+      // boundaries, public narration and tool lifecycle, never raw RPC data.
+      const step = execution.accept(event, Date.now())
+      if (step) progress({ type:'execution', index:execution.steps.indexOf(step), step })
+      // A long report can emit tens of thousands of token deltas before its final usage event.
+      if (event.type !== 'message_update' && events.length < 20000) events.push(JSON.stringify(compact(event)))
+      if (event.type === 'message_end') {
+        const message = event.message as {role?:string;stopReason?:string} | undefined
+        if (message?.role === 'assistant') lastStopReason = message.stopReason ?? ''
+      }
       if (event.type === 'extension_ui_request' && ['confirm', 'input', 'select', 'editor'].includes(String(event.method))) askedUser = true
       if (event.type === 'tool_execution_start') {
         const command = (event.args as { command?: unknown } | undefined)?.command
@@ -449,7 +496,7 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
     await probe('host-backend', 'http://127.0.0.1:8767/api/health')
     await probe('public-internet', 'http://1.1.1.1/')
     result.probes.interfaces = (await live.bash("awk -F: 'NR>2{gsub(/ /,\"\",$1); printf \"%s,\", $1}' /proc/net/dev", { excludeFromContext: true })).output.trim()
-    if (!result.probes['gateway-models']?.startsWith('200:') || !result.probes['gateway-models'].includes('"youcai"')) {
+    if (!result.probes['gateway-models']?.startsWith('200:') || !result.probes['gateway-models'].includes(JSON.stringify(route.modelId))) {
       throw new Error(`沙箱经网关取不到已授权的模型：${result.probes['gateway-models']}`)
     }
     lap('probe')
@@ -475,7 +522,7 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
         turn.reason = end.reason
         if (live.rpc.isOpen) {
           const last = await abortable(live.rpc.request({ type: 'get_last_assistant_text' }, { timeoutMs: 30_000 })).catch(() => null)
-          turn.finalText = String(last?.text ?? '').slice(0, 4000)
+          turn.finalText = String(last?.text ?? '').slice(0, 24000)
         }
       } finally {
         clearTimeout(timer)
@@ -483,6 +530,21 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
       }
     }
     await promptPi(result.prompt)
+    if (lastStopReason === 'length' && turn.settled && !pauseHit && !askedUser && Date.now() < deadline) {
+      events.push(JSON.stringify({ type:'follow_through', reason:'length' }))
+      if (spec.deliveryRequired) {
+        await promptPi('上次输出因长度限制中断。先检查已经写入的文件，复用已完成的工作，分段写入未完成的内容。每个工具调用只处理一个小节，不重复取数。完成原任务并核对交付。')
+      } else {
+        // A text answer can exhaust the entire output budget before any visible text.
+        // Reserve the one bounded retry for the answer, in the same Pi session.
+        await abortable(live.rpc.request({ type:'set_thinking_level', level:'off' }, { timeoutMs: 10_000 }))
+        await promptPi('上次达到单次输出上限。复用本轮已核对的材料和工具结果，直接给出精简、独立可读的完整回答。优先回答用户最关心的问题，保留原文证据与可操作的建议。无需重新查找已有的材料。')
+        if (lastStopReason === 'length' && turn.settled) {
+          turn.reason = 'output_limit'
+          turn.finalText = ''
+        }
+      }
+    }
     // 技能侧可以规定一次有界补发：回合以计划收尾、没有成品也没有待答问题时，沿用当前会话再发一次指令
     const state: TurnState = {
       runId,
@@ -503,6 +565,18 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
     }
     lap('turn')
 
+    if (!pauseHit && spec.records.includes('report.html') && turn.settled) {
+      const contract = htmlContract
+      const report = await live.readWorkFile('report.html')
+      if (report && contract && Date.now() < deadline) {
+        const html = report.toString('utf8')
+        const errors = validateCompleteHtmlReport(html, contract).errors
+        if (!contract.sections.every(title => html.includes(title))) errors.push('请按约定补齐 h2 章节 ' + contract.sections.join('、'))
+        if (errors.length) await promptPi('交付前检查未通过，请只修复 report.html 中这些问题，保持已核数据不变。修复后只回答“报告已生成，请点击查看。”' + errors.join('；'))
+      }
+      const copy = await live.bash('if test -f report.html; then mkdir report-site && cp report.html report-site/index.html; fi', { excludeFromContext: true })
+      if (copy.exitCode !== 0) throw Error('报告目录准备失败')
+    }
     if (pauseHit) {
       /* 7a. 暂停：Pi 已在安全点停下。等它正常退出后冻结，把会话与工作文件存为检查点；沙箱在下一步回收 */
       enter('quiesce')
@@ -564,6 +638,8 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
   /* 9. 回读：容器销毁后逐个核对留存文件的字节 */
   const audit: GatewayAuditEntry[] = gateway.auditFor(runId)
   const talent: Record<string, unknown>[] = audit.filter((entry) => entry.kind === 'talent').map((entry) => ({ route: entry.route, status: entry.status, ms: entry.ms, ...(entry.detail ?? {}) }))
+  const rejected = audit.filter(entry => entry.kind === 'model').at(-1)
+  if (!turn.finalText && rejected && rejected.status >= 400) errors.push('模型服务请求失败 HTTP ' + rejected.status)
   result.gateway = {
     modelRequests: audit.filter((entry) => entry.kind === 'model' && entry.status === 200).length,
     talentQueries: talent.filter((entry) => entry.command === 'query' && entry.exitCode === 0).length,
@@ -579,8 +655,13 @@ export async function runSkill(options: RunOptions): Promise<RunResult> {
   if (result.outcome !== 'aborted' && result.outcome !== 'paused') {
     if (errors.length) result.outcome = 'failed'
     else if (result.delivery && kept) result.outcome = 'delivered'
+    else if (result.delivery) result.outcome = 'failed'
     else if (!turn.settled) result.outcome = 'timeout'
-    else if (!spec.deliveryRequired && turn.finalText.trim()) result.outcome = 'answered'
+    else if (turn.finalText.trim() && (!spec.deliveryRequired ||
+      (spec.id === 'career-guidance' && /(?:只|仅).{0,10}(?:一句|改写|简答|简短|答疑)|(?:不要|不用|不需要|无需).{0,6}报告/.test(requestText)) ||
+      /^【待补充】\s*\S/.test(turn.finalText.trim()) || projectQuestion(turn.finalText).question ||
+      (spec.id === 'industry-education-report' && projectIndustryReply(turn.finalText, true).waiting) ||
+      (spec.id === 'wechat-report' && reportScopeQuestion(turn.finalText)))) result.outcome = 'answered'
     else result.outcome = 'incomplete'
   }
   result.finishedAt = new Date().toISOString()

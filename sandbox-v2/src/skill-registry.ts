@@ -68,6 +68,7 @@ export interface TurnState {
 
 /* 技能侧的可选语义。缺省实现都写在登记里：按模板渲染提示、读工作区根目录的 delivery.json。 */
 export interface SkillHooks {
+  prepare?(ctx: TurnContext): Promise<Record<string, string>>
   /* 提交时判断这段任务内容是否属于本技能；缺省只要求非空 */
   accepts?(requestText: string): boolean
   /* 首轮提示与续跑提示；缺省按声明的模板渲染 */
@@ -82,7 +83,7 @@ export interface SkillHooks {
   /* 从已留存的运行记录里读出交付清单；缺省读工作区根目录的 delivery.json */
   delivery?(recordsDir: string, ctx: { startedAt: number }): DeliveryManifest | undefined | Promise<DeliveryManifest | undefined>
   /* 成品进入私有存储之前的技能校验；抛出错误即不登记 */
-  verify?(staging: string, recordsDir: string): Promise<void>
+  verify?(staging: string, recordsDir: string, manifest: DeliveryManifest): Promise<void>
   /* 回合结束后的一次有界补发；返回提示文字，null 表示不补发 */
   followUp?(state: TurnState): { reason: string; prompt: string } | null
 }
@@ -159,6 +160,7 @@ export interface SkillDeclaration {
 }
 
 export interface SkillLaunch {
+  assistants?: string[]
   skills: string[]
   extensions: string[]
   instructions: string[]
@@ -202,6 +204,24 @@ export interface SkillRegistry {
   listed(): SkillSpec[]
 }
 
+/** Assistants contribute their installed methods. Only the primary skill
+ * controls the gateway, hooks, execution environment and delivery contract. */
+export function composeChatSkills(registry: SkillRegistry, primary: SkillSpec, ids?: string[]): SkillSpec {
+  if (!ids) return primary
+  if (primary.hidden || ids[0] !== primary.id || ids.length < 2 || new Set(ids).size !== ids.length)
+    throw new SandboxError('INVALID_SPEC', '智能体组合无效')
+  const skills = new Set(primary.launch.skills)
+  const assistants = ids.slice(1).map(id => {
+    const other = registry.get(id)
+    if (!other || other.hidden || other.imageFile !== primary.imageFile || !other.launch.skills[0])
+      throw new SandboxError('INVALID_SPEC', '协作智能体未登记或运行环境不同')
+    for (const path of other.launch.skills) skills.add(path)
+    return other.launch.skills[0]
+  })
+  if (skills.size > 16) throw new SandboxError('INVALID_SPEC', '组合所需的技能目录过多')
+  return { ...primary, launch:{ ...primary.launch, skills:[...skills], assistants } }
+}
+
 export const installedPath = (slug: string): string => `${IMAGE_ROOT}/.agents/skills/${slug}`
 /* 镜像内的路径对应的仓库文件：登记在这里校验它存在，免得到沙箱里才发现缺文件。
    /opt/plaza/sandbox 下装的是 sandbox-v2/runtime，其余路径与仓库相对路径一一对应 */
@@ -241,8 +261,9 @@ export function declarationProblems(declaration: unknown, file: string): string[
   need(slug(d.id) && d.id === file.replace(/\.json$/, ''), 'id 必须是小写字母、数字与连字符，并与文件名一致')
   need(typeof d.name === 'string' && d.name.trim().length > 0 && d.name.length <= 60, 'name 必须是 1–60 个字符')
   need(typeof d.description === 'string' && d.description.length <= 500, 'description 必须是不超过 500 字的字符串')
-  need(Array.isArray(d.skills) && d.skills.length > 0 && d.skills.every(slug), 'skills 必须是非空的技能目录名列表')
-  need(d.skills?.[0] === d.id, 'skills 的第一项必须是主技能，与 id 一致')
+  const general = d.id === 'general' && d.hidden && Array.isArray(d.skills) && d.skills.length === 0
+  need(Array.isArray(d.skills) && (general || d.skills.length > 0) && d.skills.every(slug), 'skills 必须是非空的技能目录名列表')
+  need(general || d.skills?.[0] === d.id, 'skills 的第一项必须是主技能，与 id 一致')
   need(Array.isArray(d.skills) && new Set(d.skills).size === d.skills.length, 'skills 不能重复')
   for (const [label, pattern] of [['extensions', IMAGE_SCRIPT], ['instructions', IMAGE_PROMPT]] as const) {
     const items = d[label]
@@ -423,7 +444,7 @@ async function resolveSpec(declaration: SkillDeclaration, file: string): Promise
     for (const match of template.matchAll(PLACEHOLDER)) if (!known.has(match[1])) throw invalid(file, `模板里引用了未登记的常量 {{${match[1]}}}`)
   }
   /* 扩展、提示文件与技能目录都要在仓库里找得到，镜像构建时按同样的相对路径装进去 */
-  const extensions = new Set(['/opt/plaza/sandbox/provider-gateway.js', ...(declaration.extensions ?? [])])
+  const extensions = new Set(['/opt/plaza/sandbox/provider-gateway.js', '/opt/plaza/sandbox/document-tools.mjs', ...(declaration.extensions ?? [])])
   if (declaration.capabilities.web || declaration.capabilities.knowledge) extensions.add('/opt/plaza/sandbox/shared-tools.mjs')
   if (declaration.capabilities.talent && declaration.talent?.mode !== 'workflow') extensions.add('/opt/plaza/sandbox/talent-tools.mjs')
   const sources: [image: string, kind: 'file' | 'directory'][] = [

@@ -27,10 +27,9 @@ const apiState = ref<ApiState>('checking')
 const modelName = ref('')
 
 /* ---------- 附件上传状态（声明需早于首次 resetForm 的 immediate watch） ---------- */
-interface UploadItem { name: string; path: string; size: number }
+interface UploadItem { name: string; path: string; size: number; field?: string }
 const uploads = ref<UploadItem[]>([])
 const uploading = ref(false)
-const MAX_UPLOADS = 3
 /** 内置演示附件本次访问是否已尝试过（移除后不再自动带回，换技能重置） */
 const demoTried = ref(false)
 const testTemplateId = ref('java')
@@ -154,18 +153,16 @@ async function onPickFile(event: Event) {
   const file = input.files?.[0]
   input.value = '' /* 允许连续选择同名文件 */
   if (!file) return
-  if (uploads.value.length >= MAX_UPLOADS) { toast(`最多同时附 ${MAX_UPLOADS} 个文件`); return }
-  const invalid = validateUploadFile(file)
+  const invalid = validateUploadFile(file, uploads.value)
   if (invalid) { toast(invalid); return }
-  const required = config.value.requiredUpload
-  if (required && !file.name.toLowerCase().endsWith(required.accept)) { toast(`请上传${required.label}`); return }
+  if (input.accept && !input.accept.split(',').some(ext => file.name.toLowerCase().endsWith(ext.trim()))) { toast(`请选择 ${input.accept} 文件`); return }
   if (apiState.value !== 'ready') { toast('需要先启动本地服务'); return }
   const key = sessionKey(skill.value.slug)
   uploading.value = true
   try {
     const uploaded = await uploadFile(file, uploadSessionIds[key])
     uploadSessionIds[key] = uploaded.sessionId
-    uploads.value.push({ name: uploaded.name, path: uploaded.path, size: uploaded.size })
+    uploads.value.push({ name: uploaded.name, path: uploaded.path, size: uploaded.size, field:input.dataset.field })
   } catch (exc) {
     toast(exc instanceof Error ? exc.message : '上传失败')
   } finally {
@@ -180,22 +177,30 @@ function removeUpload(path: string) {
 /* 内置演示附件（一键测试）：仅测试环境（PLAZA_ENV=test），后端就绪且附件区为空时自动上传一次 */
 watch([apiState, () => skill.value.slug], () => {
   if (!isTestEnv() || apiState.value !== 'ready' || demoTried.value) return
-  const demoKey = config.value.uploads?.find(u => u.demoFile)?.demoFile
-  const demo = demoKey ? DEMO_FILES[demoKey] : undefined
-  if (!demo || uploads.value.length) return
+  const demos = (config.value.uploads ?? []).flatMap(field => {
+    const demo = field.demoFile && DEMO_FILES[field.demoFile]
+    return demo ? [{ field:field.id, demo }] : []
+  })
+  if (!demos.length || uploads.value.length) return
   demoTried.value = true
   const key = sessionKey(skill.value.slug)
   const revision = uploadRevision
   uploading.value = true
-  void uploadDemoFile(demo.filename, demo.content, uploadSessionIds[key])
-    .then(uploaded => {
-      if (revision !== uploadRevision) return
-      uploadSessionIds[key] = uploaded.sessionId
-      uploads.value.push({ name: uploaded.name, path: uploaded.path, size: uploaded.size })
-      toast(`已附带${uploaded.name}，可移除后换自己的文件`)
-    })
-    .catch(() => { /* 演示附件上传失败可通过应用模板重试 */ })
-    .finally(() => { uploading.value = false })
+  void (async () => {
+    const group: UploadItem[] = []
+    try {
+      for (const {field,demo} of demos) {
+        const uploaded = await uploadDemoFile(demo.filename, demo.content, uploadSessionIds[key])
+        if (revision !== uploadRevision) return
+        uploadSessionIds[key] = uploaded.sessionId
+        group.push({...uploaded,field})
+      }
+      uploads.value = group
+      toast(`已附带 ${group.length} 份演示材料，可移除后换自己的文件`)
+    } catch {
+      if (revision === uploadRevision) toast('演示材料上传未完成，请手动选择文件')
+    } finally { if (revision === uploadRevision) uploading.value = false }
+  })()
 })
 
 /** 先上传到新沙箱，成功后一起替换表单与附件；失败保留当前输入。 */
@@ -215,7 +220,7 @@ async function applyTestTemplate() {
     }
     uploadSessionIds[key] = uploaded.sessionId
     applyExample()
-    uploads.value = [{ name: uploaded.name, path: uploaded.path, size: uploaded.size }]
+    uploads.value = [{ name: uploaded.name, path: uploaded.path, size: uploaded.size, field: 'resume' }]
     demoTried.value = true
     toast(`已应用「${template.label}」，表单与附件已替换`)
   } catch (error) {
@@ -407,11 +412,11 @@ const statusText = computed(() => {
                     <label class="use-upload-btn" :class="{ 'is-busy': uploading }">
                       <Icon name="paperclip" :size="15" />
                       <span>{{ uploading ? '上传中…' : '选择文件' }}</span>
-                      <input type="file" hidden :accept="uf.accept"
+                      <input type="file" hidden :data-field="uf.id" :accept="uf.accept"
                         :disabled="apiState !== 'ready' || uploading" @change="onPickFile" />
                     </label>
-                    <div v-if="uploads.length" class="use-upload-files">
-                      <span v-for="f in uploads" :key="f.path" class="use-file-chip">
+                    <div v-if="uploads.some(f => f.field === uf.id)" class="use-upload-files">
+                      <span v-for="f in uploads.filter(item => item.field === uf.id)" :key="f.path" class="use-file-chip">
                         <Icon name="file" :size="12" />{{ f.name }} · {{ formatSize(f.size) }}
                         <button type="button" class="use-file-del" :aria-label="`移除 ${f.name}`"
                           @click="removeUpload(f.path)"><Icon name="x" :size="11" /></button>

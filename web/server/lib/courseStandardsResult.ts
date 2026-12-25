@@ -8,7 +8,7 @@ assessment数组每项仅name/weight/final，名称非空，0<weight<100，总�
 const keys=(v:any,allowed:string[],required=allowed)=>{need(v&&typeof v==='object'&&!Array.isArray(v),'object');need(Object.keys(v).every(k=>allowed.includes(k))&&required.every(k=>Object.hasOwn(v,k)),'unexpected/missing fields')}
 const text=(v:any,name:string,empty=false)=>{need(typeof v==='string'&&v.length<=12000&&(empty||v.trim().length>0),name);return v.trim()}
 const lines=(v:any,name:string,min:number,max:number)=>{const str=text(v,name),ls=str.split(/\r?\n/);need(ls.every(l=>l.trim())&&ls.length>=min&&ls.length<=max,name);return str}
-export function compileCourseStandards(raw:any,courses:any[],now=new Date(),namespace=randomUUID()){
+export function compileCourseStandards(raw:any,courses:any[],now=new Date(),namespace:string=randomUUID()){
  keys(raw,['standards']);need(Array.isArray(raw.standards)&&raw.standards.length===courses.length,'course count')
  const courseMap=new Map(courses.map(c=>[c.id,c])),seen=new Set<string>(),edges=new Map<string,string[]>(),semesters=new Map<string,number>()
  const result=raw.standards.map((s:any)=>{

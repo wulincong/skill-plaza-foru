@@ -66,6 +66,8 @@ def parse_int_range(text: str) -> list[int] | None:
             lo, hi = int(m.group(1)), int(m.group(2))
             if lo > hi:
                 return None
+            if hi - lo > 1000:
+                return None
             values.extend(range(lo, hi + 1))
         elif part.isdigit():
             values.append(int(part))
@@ -247,7 +249,7 @@ class Problem:
 
     def _load_classes(self, rows: list):
         self.classes: dict[str, dict] = {}
-        self.class_by_name: dict[str, str] = {}
+        self.class_by_name: dict[str, str | None] = {}
         for row in rows:
             cid = str(row.get('id') or row.get('name') or '').strip()
             if not cid:
@@ -266,11 +268,12 @@ class Problem:
                 'id': cid, 'name': str(row.get('name') or cid), 'size': size,
                 'program': str(row.get('program') or ''),
             }
-            self.class_by_name[self.classes[cid]['name']] = cid
+            name = self.classes[cid]['name']
+            self.class_by_name[name] = None if name in self.class_by_name else cid
 
     def _load_teachers(self, rows: list):
         self.teachers: dict[str, dict] = {}
-        self.teacher_by_name: dict[str, str] = {}
+        self.teacher_by_name: dict[str, str | None] = {}
         for row in rows:
             tid = str(row.get('id') or row.get('name') or '').strip()
             if not tid:
@@ -287,7 +290,8 @@ class Problem:
                 'id': tid, 'name': str(row.get('name') or tid),
                 'preference': pref or 'balanced',
             }
-            self.teacher_by_name[self.teachers[tid]['name']] = tid
+            name = self.teachers[tid]['name']
+            self.teacher_by_name[name] = None if name in self.teacher_by_name else tid
 
     def _load_rooms(self, rows: list):
         self.rooms: dict[str, dict] = {}
@@ -319,6 +323,18 @@ class Problem:
             }
             self.room_by_name[rid] = rid
 
+    def _task_members(self, tid, value, label, resolve) -> list[str]:
+        members = []
+        for ref in split_ids(str(value or '')):
+            member = resolve(ref)
+            if not member:
+                self.errors.append(f'任务 {tid} 的{label}“{ref}”不存在或重名，请核对并填写唯一 ID。')
+            elif member not in members:
+                members.append(member)
+        if not members:
+            self.errors.append(f'任务 {tid} 未关联任何有效{label}。')
+        return members
+
     def _load_tasks(self, rows: list):
         """加载教学任务；重复调用为追加（增量模式新增任务），不清空已有任务。"""
         for row in rows:
@@ -332,14 +348,8 @@ class Problem:
             course = str(row.get('course') or '').strip()
             if not course:
                 self.errors.append(f'任务 {tid} 缺少课程名称。')
-            classes = [self._resolve_class(c) for c in split_ids(str(row.get('classes') or ''))]
-            classes = [c for c in classes if c]
-            if not classes:
-                self.errors.append(f'任务 {tid} 未关联任何有效班级。')
-            teachers = [self._resolve_teacher(t) for t in split_ids(str(row.get('teachers') or ''))]
-            teachers = [t for t in teachers if t]
-            if not teachers:
-                self.errors.append(f'任务 {tid} 未关联任何有效教师。')
+            classes = self._task_members(tid, row.get('classes'), '班级', self._resolve_class)
+            teachers = self._task_members(tid, row.get('teachers'), '教师', self._resolve_teacher)
             try:
                 hours = int(row.get('hoursPerWeek') or 0)
             except (TypeError, ValueError):
@@ -412,16 +422,21 @@ class Problem:
             weeks = row.get('weeks')
             if weeks is not None and not isinstance(weeks, list):
                 weeks = parse_int_range(str(weeks))
+                if not weeks:
+                    self.errors.append(f'占用约束 {bid} 周次格式错误。')
             days = row.get('days')
             if days is not None and not isinstance(days, list):
-                days = [normalize_day(d, self.days) for d in split_ids(str(days))]
-                days = [d for d in days if d] or None
+                days = split_ids(str(days))
             if isinstance(days, list):
                 days = [normalize_day(d, self.days) for d in days]
+                if None in days:
+                    self.errors.append(f'占用约束 {bid} 包含无效星期。')
                 days = [d for d in days if d]
             periods = row.get('periods')
             if periods is not None and not isinstance(periods, list):
                 periods = parse_int_range(str(periods))
+                if not periods:
+                    self.errors.append(f'占用约束 {bid} 节次格式错误。')
             if isinstance(periods, list):
                 bad = [p for p in periods if p not in self.period_by_id]
                 if bad:
@@ -506,18 +521,19 @@ class Problem:
         for day in self.days:
             for group in by_session.values():
                 for i in range(len(group) - length + 1):
-                    result.append((day, group[i].id))
+                    if group[i + length - 1].id == group[i].id + length - 1:
+                        result.append((day, group[i].id))
         return result
 
     def class_size(self, class_ids: list[str]) -> int:
         return sum(self.classes[c]['size'] for c in class_ids if c in self.classes)
 
     def candidate_rooms(self, task: Task) -> list[str]:
-        if task.fixed_room:
-            return [task.fixed_room] if task.fixed_room in self.rooms else []
         need_size = max(task.min_capacity, self.class_size(task.classes))
         result = []
         for rid, room in self.rooms.items():
+            if task.fixed_room and rid != task.fixed_room:
+                continue
             if task.room_type and room['type'] != task.room_type:
                 continue
             if room['capacity'] < need_size:
@@ -527,7 +543,7 @@ class Problem:
                     continue
                 if task.min_sets and room['sets'] < task.min_sets:
                     continue
-            elif task.min_sets and room['sets'] and room['sets'] < task.min_sets:
+            elif task.min_sets and room['sets'] < task.min_sets:
                 continue
             result.append(rid)
         return result
@@ -595,3 +611,24 @@ def load_problem(path) -> Problem:
         data = dict(data)
         data.setdefault('schema', SCHEMA)
     return Problem(data)
+
+
+def blocking_events(problem: Problem, placement: Placement):
+    """该次课被部分周事件挡住的周次。"""
+    task = problem.tasks[placement.task_id]
+    for event in problem.calendar_events():
+        if event['days'] and placement.day not in event['days']:
+            continue
+        if event['periods'] and not (set(event['periods']) & set(placement.periods())):
+            continue
+        hit = False
+        if event['kind'] == 'global':
+            hit = True
+        elif event['kind'] == 'class':
+            hit = bool(set(event['ids']) & set(task.classes))
+        elif event['kind'] == 'teacher':
+            hit = bool(set(event['ids']) & set(task.teachers))
+        elif event['kind'] == 'room':
+            hit = placement.room in event['ids']
+        if hit:
+            yield event

@@ -10,6 +10,14 @@ export function publicToolPurpose(value: unknown): string | undefined {
   return /^\p{Script=Han}{4,24}$/u.test(phrase) ? phrase : undefined
 }
 
+// Public, user-facing narration only. Drop code, paths and protocol fragments;
+// never derive a note from tool arguments, output, or the reasoning block.
+function publicNote(text: string) {
+  const note = extractSidecar(text).cleanText.trim()
+  if (!note || note.length > 360 || /[`{}<>]|(?:https?:|file:|sandbox:)?\/\w|[A-Za-z]:\\|\b(?:SELECT|INSERT|UPDATE|DELETE)\b.*\b(?:FROM|INTO|SET)\b|\b(?:bearer|password|api[_-]?key|authorization)\b|\bsk-[\w-]+|\b1\d{10}\b|\S+@\S+\.\S+/i.test(note)) return
+  return note
+}
+
 /** Group timing, public narration, tool names and purposes by assistant message.
  * Never copy raw RPC payloads into the execution timeline. */
 export class ExecutionTracker {
@@ -55,7 +63,7 @@ export class ExecutionTracker {
         const step = this.currentStep()
         for (const call of calls) this.calls.set(call.id, step)
         const text = parts.filter((p: any) => p.type === 'text').map((p: any) => p.text).join('')
-        step.note = extractSidecar(text).cleanText.trim() || undefined
+        step.note = publicNote(text)
       }
       return this.step
     }
@@ -88,6 +96,10 @@ export async function readLegacyExecution(file: string) {
   const stream = createReadStream(file, { encoding: 'utf8' })
   try {
     for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+      if (line.includes('"sandboxExecution":')) {
+        const saved = JSON.parse(line)
+        if (saved.kind === 'note' && Array.isArray(saved.sandboxExecution)) return saved.sandboxExecution as ExecutionStep[]
+      }
       if (!line.includes('"dir":"in"') || !/"type":"(?:message_start|message_end|thinking_start|thinking_end|tool_execution_start|tool_execution_end)"/.test(line)) continue
       const frame = JSON.parse(line)
       const at = Date.parse(frame.t)

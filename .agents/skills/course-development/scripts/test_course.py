@@ -149,6 +149,27 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(computed['knowledgePoints'], 3)
         self.assertTrue(any('安全' in w for w in warnings))
 
+    def test_coverage_weights_and_unit_weeks_are_independent_checks(self):
+        d = fixture()
+        forms = d['assessmentPlan']['forms']
+        forms[0]['weight'], forms[1]['weight'] = -5, 105
+        forms[0]['points'].remove('K2')
+        d['learningUnits'][0]['weeks'][-1] = 5
+        with patch.object(course, 'inspect_source', fake_inspect):
+            _, errors, _, _ = run(d)
+        for cause in ('考核形式权重', 'K2 未纳入课程考核', '单元周次'):
+            self.assertTrue(any(cause in e for e in errors), errors)
+
+    def test_other_course_capability_is_not_evidence(self):
+        package = t05_package()
+        package['tasks'].append(dict(package['tasks'][0], courseId='CS2', capabilityRefs=[{'capabilityId':'OTHER','level':'M'}]))
+        Path('uploads/t05-package.json').write_text(json.dumps(package), encoding='utf-8')
+        d = fixture()
+        d['knowledgePoints'][0]['capabilityId'] = 'OTHER'
+        with patch.object(course, 'inspect_source', fake_inspect):
+            _, errors, _, _ = run(d)
+        self.assertTrue(any('能力项不在任务包' in e for e in errors), errors)
+
     def test_binding_backfills_value(self):
         d = fixture()
         with patch.object(course, 'inspect_source', fake_inspect):

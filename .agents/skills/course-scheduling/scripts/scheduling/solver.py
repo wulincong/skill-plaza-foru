@@ -500,8 +500,8 @@ def verify_plan(problem: Problem, placements: list[Placement]) -> list[str]:
         if task.equipment:
             if room['equipment'] != task.equipment:
                 violations.append(f'{task.id} 教室 {placement.room} 设备不符。')
-            elif task.min_sets and room['sets'] < task.min_sets:
-                violations.append(f'{task.id} 教室 {placement.room} 台套数不足。')
+        if task.min_sets and room['sets'] < task.min_sets:
+            violations.append(f'{task.id} 教室 {placement.room} 台套数不足。')
         for period in placement.periods():
             for cid in task.classes:
                 key = (cid, placement.day, period)

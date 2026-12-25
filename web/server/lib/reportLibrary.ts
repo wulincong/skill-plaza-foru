@@ -1,6 +1,6 @@
 /** Deterministic report-library calls. No model-produced paths or URLs are executed. */
 import { spawn } from 'node:child_process'
-import { createHmac } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { DeliveryLinks } from './delivery.ts'
@@ -8,6 +8,23 @@ import type { ChatQuestion } from '../../shared/chatQuestion.ts'
 
 const script = fileURLToPath(new URL('../../../scripts/report_library.py', import.meta.url))
 const secretFile = fileURLToPath(new URL('../report-library/bridge.key', import.meta.url))
+
+// Separate purpose and signed bytes from the outbound draft bridge.
+export const wechatChannel = 'wechat-channel'
+const seenRequests = new Map<string, number>()
+export function verifyReportRequest(timestamp: unknown, signature: unknown, body: Buffer) {
+  if (typeof timestamp !== 'string' || !/^\d{10}$/.test(timestamp) ||
+      typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature)) return false
+  const now = Math.floor(Date.now()/1000)
+  if (Math.abs(now - Number(timestamp)) > 60 || seenRequests.has(signature)) return false
+  try {
+    const expected = createHmac('sha256', readFileSync(secretFile)).update('report-agent-v1\n'+timestamp+'\n').update(body).digest()
+    if (!timingSafeEqual(expected, Buffer.from(signature, 'hex'))) return false
+    for (const [key, expires] of seenRequests) if (expires < now) seenRequests.delete(key)
+    seenRequests.set(signature, Number(timestamp) + 60)
+    return true
+  } catch { return false }
+}
 
 export interface CatalogReport extends DeliveryLinks {
   id: string; title: string; region: string; industry: string; dataAt: string; pageCount: number;
@@ -44,6 +61,7 @@ export function reviewDelivery(report:CatalogReport,kind='review',message?:strin
 }
 
 export async function saveDraft(sessionId: string, reportId: string): Promise<{state:string;message:string}> {
+  if (process.env.PLAZA_DISABLE_DRAFTS === '1') throw Error('测试环境未开启草稿投递')
   const timestamp=String(Math.floor(Date.now()/1000))
   const body=JSON.stringify({sessionId,reportId})
   const signature=createHmac('sha256',readFileSync(secretFile)).update(timestamp+'\n'+body).digest('hex')
@@ -56,7 +74,7 @@ export async function saveDraft(sessionId: string, reportId: string): Promise<{s
   return result
 }
 
-export async function localReportReply(sessionId: string, skill: string, text: string, attachments=false): Promise<LocalReportReply | undefined> {
+export async function localReportReply(sessionId: string, skill: string, text: string, attachments=false, accountScope?:string): Promise<LocalReportReply | undefined> {
   if(!['wechat-report','general'].includes(skill) || attachments)return
   let consent: CatalogResult
   try {consent=await catalog('consent',{sessionId,text})}
@@ -77,14 +95,14 @@ export async function localReportReply(sessionId: string, skill: string, text: s
       return {content:'草稿尚未保存：'+(error instanceof Error?error.message:'公众号接口暂不可用')+'。报告成品仍然保留，可稍后重试。',reportId:consent.reportId,kind:'draft-failed'}
     }
   }
-  if (/草稿/.test(text)) return {content:'请先在当前对话生成或打开需要保存的报告，再明确回复“保存到草稿箱”。确认后会将文字总结放在前面、报告图片放在后面存入公众号草稿箱。',kind:'draft-guidance'}
-  const found=await catalog('lookup',{sessionId,text})
+  if (/草稿/.test(text) && !/(不要|别|暂不|无需|不必|不需要).{0,12}草稿/.test(text)) return {content:'请先在当前对话生成或打开需要保存的报告，再明确回复“保存到草稿箱”。确认后会将文字总结放在前面、报告图片放在后面存入公众号草稿箱。',kind:'draft-guidance'}
+  const found=await catalog('lookup',{sessionId,text,accountScope})
   if(found.status!=='hit' || !found.report)return
   const report=found.report
   return reviewDelivery(report,'cache')
 }
 
-export async function registerReport(input: {workspace:string;sessionId:string;runId:string} & DeliveryLinks): Promise<CatalogReport | undefined> {
+export async function registerReport(input: {workspace:string;sessionId:string;runId:string;accountScope:string} & DeliveryLinks): Promise<CatalogReport | undefined> {
   const result=await catalog('register',input)
   if(result.status!=='ready'||!result.report)throw new Error('当前报告仍待复核，尚未进入可交付成品库')
   return result.report

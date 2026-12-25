@@ -641,7 +641,11 @@ def validate(d):
     for sem in semesters if isinstance(semesters, list) else []:
         fields(sem, ['no', 'weeks', 'activities'], 'semester')
         semester_numbers.append(sem.get('no'))
-        activities_total = sum(a.get('weeks', 0) for a in sem.get('activities', []))
+        durations = [a.get('weeks') for a in sem.get('activities', [])]
+        if not durations or not all(type(n) in (int, float) and n > 0 for n in durations):
+            errors.append(f'第{sem.get("no")}学期活动周数必须为正数')
+            continue
+        activities_total = sum(durations)
         check(activities_total == sem.get('weeks'),
               f'第{sem.get("no")}学期: 活动周数 {activities_total} 与学期周数 {sem.get("weeks")} 不一致')
     check(sorted(x for x in semester_numbers if isinstance(x, int)) == list(range(1, (years or 3) * 2 + 1)),
@@ -651,6 +655,14 @@ def validate(d):
           'schedule.internship.weeks required')
     internship_courses = [c for c in courses if c.get('category') == 'internship']
     check(bool(internship_courses), '课程表须包含岗位实习（internship）课程')
+
+    offered = {n for c in internship_courses for n in c.get('semesters', [])}
+    available = sum(s['weeks'] for s in semesters or [] if s.get('no') in offered and type(s.get('weeks')) is int)
+    if type(internship.get('weeks')) is int:
+        check(internship['weeks'] <= available, f'实习周数超过开设实习学期的校历容量（{available} 周）')
+    for c in courses:
+        terms = c.get('semesters') or []
+        check(len(terms) == len(set(terms)), f'{c.get("id")} 开课学期重复')
 
     # assurance：supported 须引用用户材料且说明有实质内容
     assurance = d.get('assurance') or {}
@@ -1194,11 +1206,13 @@ def build_t05(d):
         })
     used_metrics = {m for t in tasks for m in t['evidenceRefs']['metricIds']}
     used_sources = {s for t in tasks for s in t['evidenceRefs']['sourceIds']}
+    used_sources.update(s for m in d['metrics'] if m['id'] in used_metrics for s in m['source_ids'])
     package = {
         'schema': 't05-course-development/1',
         'program': {'majorName': d['meta']['majorName'], 'majorCode': d['meta']['majorCode'],
                     'version': d['meta']['version'], 'asOf': d['as_of'], 'status': d['status']},
         'tasks': tasks,
+        'capabilityIndex': capability_index(d),
         'evidenceIndex': {
             'metrics': {m['id']: {k: m[k] for k in ('label', 'value', 'unit', 'source_ids')}
                         for m in d['metrics'] if m['id'] in used_metrics},

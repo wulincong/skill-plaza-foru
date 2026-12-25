@@ -363,6 +363,18 @@ class ProgramTests(unittest.TestCase):
         self.assertGreaterEqual(computed['publicRatio'], 0.25)
         self.assertGreaterEqual(computed['electiveRatio'], 0.10)
 
+    def test_internship_fits_only_terms_that_offer_it(self):
+        course = next(c for c in self.d['curriculum']['courses'] if c['id'] == 'I1')
+        course['semesters'] = [6, 6]
+        errors = self.validate(self.d)['errors']
+        self.assertTrue(any('校历容量' in e for e in errors))
+        self.assertTrue(any('开课学期重复' in e for e in errors))
+
+    def test_negative_activity_cannot_offset_excess_weeks(self):
+        activities = self.d['schedule']['semesters'][0]['activities']
+        activities[0]['weeks'], activities[1]['weeks'] = 21, -1
+        self.assertTrue(any('活动周数必须为正数' in e for e in self.validate(self.d)['errors']))
+
     def test_binding_fills_and_verifies(self):
         result = self.validate(self.d)
         self.assertEqual(result['errors'], [])

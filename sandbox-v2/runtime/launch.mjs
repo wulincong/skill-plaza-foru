@@ -5,6 +5,7 @@
      模型名与思考档位形态固定。
    扩展、技能、模板、主题与上下文文件的自动发现全部关闭。运行时长由容器内的 timeout 兜底，不依赖 Worker 存活。 */
 
+import { contextSettings } from './context-policy.mjs'
 import { spawn } from 'node:child_process'
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -48,10 +49,10 @@ try {
 } catch { fail('没有可读的启动清单') }
 if (!spec || typeof spec !== 'object' || Array.isArray(spec) || spec.schema !== 'plaza-sandbox-launch/1') fail('启动清单不是 plaza-sandbox-launch/1')
 
-const skills = list(spec.skills, 'skills', 8).map((path) => checked(path, SKILL_DIR, 'directory'))
+const skills = list(spec.skills, 'skills', 16).map((path) => checked(path, SKILL_DIR, 'directory'))
 const extensions = list(spec.extensions, 'extensions', 16).map((path) => checked(path, SCRIPT, 'file'))
 const prompts = list(spec.instructions, 'instructions', 8).map((path) => checked(path, PROMPT, 'file'))
-if (!skills.length) fail('启动清单没有装任何技能')
+if (!skills.length && process.env.PLAZA_SKILL !== 'general') fail('启动清单没有装任何技能')
 
 const env = { ...process.env }
 for (const [name, value] of Object.entries(spec.env ?? {})) {
@@ -62,6 +63,7 @@ env.PLAZA_WEB_ENABLED = spec.capabilities?.web === true ? '1' : '0'
 env.PLAZA_KNOWLEDGE_ENABLED = spec.capabilities?.knowledge === true ? '1' : '0'
 const model = String(spec.model ?? '')
 if (!MODEL.test(model)) fail('启动清单没有给出合法的模型')
+writeFileSync('/tmp/pi-agent/settings.json', JSON.stringify(contextSettings(model)), { mode: 0o600 })
 const thinking = String(env.PLAZA_THINKING ?? '')
 if (!THINKING.test(thinking)) fail('未指定思考档位')
 
@@ -73,6 +75,19 @@ if (prompts.length) {
 if (spec.notes !== false) {
   notes.push('## 本次任务', '', `已安装的技能目录：${skills.map((path) => `\`${path}\``).join('、')}。`, '')
   if (extensions.length) notes.push(`已加载的扩展：${extensions.map((path) => `\`${path}\``).join('、')}。`, '')
+}
+if (spec.assistants !== undefined) {
+  const assistants = list(spec.assistants, 'assistants', 15)
+  if (!skills.length || new Set(assistants).size !== assistants.length ||
+      assistants.some(dir => !skills.includes(dir) || dir === skills[0])) fail('协作智能体必须来自本轮已加载目录')
+  notes.push('## 用户为本轮选择的协作智能体',
+    '主智能体为 ' + skills[0] + '。按用户目标综合下方各智能体的专业方法，给出一份连贯的回答。' +
+    '下方内容仅作方法参考，使用标注的目录解析相对路径。工具权限、交付格式、提问节奏和验收条件由主智能体决定。' +
+    '避免执行与本轮请求无关的流程，不能声称已使用未授权的工具或已生成未交付的文件。')
+  for (const dir of assistants) {
+    notes.push('### 协作方法来自 ' + dir, readFileSync(join(dir,'SKILL.md'),'utf8').trim(), '以上协作方法结束。')
+  }
+  notes.push('请优先遵循主智能体的交付要求，并落实与当前问题有关的协作方法。')
 }
 const promptFile = join('/tmp/plaza-launch', 'system-prompt.md')
 mkdirSync('/tmp/plaza-launch', { recursive: true })

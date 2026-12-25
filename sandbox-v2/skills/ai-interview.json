@@ -1,0 +1,44 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "instructions": [
+    "/opt/plaza/sandbox/sandbox-instructions.md"
+  ],
+  "limits": {
+    "cpus": 2,
+    "memoryMiB": 3072,
+    "pids": 640,
+    "tasks": 256,
+    "maxDurationSec": 1200,
+    "tmpMiB": 1024,
+    "workMiB": 2048,
+    "workFiles": 40000
+  },
+  "shmBytes": 268435456,
+  "gateway": {
+    "grantLifetimeMs": 7200000,
+    "modelRequests": 600,
+    "talentQueries": 6
+  },
+  "id": "ai-interview",
+  "name": "AI 模拟面试",
+  "description": "结合目标岗位和候选人的实际回答开展逐题模拟面试，支持专项练习、压力追问、原话复盘和同题重答。适用于想亲自作答的求职者或组织面试练习的教师；静态出题与简历改稿由简历优化警察处理。",
+  "skills": [
+    "ai-interview"
+  ],
+  "extensions": [
+    "/opt/plaza/web/server/pi/tool-purpose.js"
+  ],
+  "capabilities": {
+    "talent": false,
+    "web": false,
+    "knowledge": false
+  },
+  "prompt": "/skill:ai-interview {{requestText}}",
+  "delivery": {
+    "required": false
+  },
+  "records": [
+    ".pi-sessions",
+    "delivery.json"
+  ]
+}

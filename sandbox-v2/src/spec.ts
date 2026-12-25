@@ -243,7 +243,7 @@ export async function resolveInputs(inputs: SandboxInput[], inputsRoot: string):
   const resolved: ResolvedInput[] = []
   const targets = new Set<string>()
   for (const input of inputs) {
-    const turnInput = input?.target === TURN_INPUT_TARGET || WORK_INPUT_TARGET.test(input?.target ?? '')
+    const turnInput = input?.target === '/work/.learning-request.json' || input?.target === TURN_INPUT_TARGET || WORK_INPUT_TARGET.test(input?.target ?? '')
     if (!input || (!turnInput && !TARGET_PATTERN.test(input.target ?? ''))) {
       throw new SandboxError('INVALID_SPEC', `输入目标路径只能是 /input/<名称>：${String(input?.target)}`)
     }

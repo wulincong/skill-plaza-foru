@@ -1,0 +1,16 @@
+[Unit]
+Description=Skill Plaza isolated PDF and XeLaTeX service
+
+[Service]
+Type=exec
+WorkingDirectory=%h/project/skill-plaza-foru
+Environment=PATH=/opt/plaza-runtime/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/plaza-runtime/bin/node sandbox-v2/bin/documents.ts
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

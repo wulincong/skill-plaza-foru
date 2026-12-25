@@ -7,16 +7,20 @@
    规定的 JSONL 协议和三层 trace 留痕。
    ============================================================ */
 
+import { MAX_UPLOADS, MAX_ATTACHMENT_BYTES, UPLOAD_EXTENSIONS } from '../shared/uploadPolicy.ts'
 import { createHash } from 'node:crypto'
+import { bindLegacyHistory } from './lib/legacyHistory.ts'
 import { createUnifiedAuth } from './lib/unifiedAuth.ts'
-import { catalog, localReportReply, registerReport, reviewDelivery } from './lib/reportLibrary.ts'
+import { catalog, localReportReply, registerReport, reviewDelivery, wechatChannel, verifyReportRequest } from './lib/reportLibrary.ts'
 import { needsReportFollowThrough,reportTurnIntent,reportRevisionRequested,reportScopeQuestion,continuationMarker,sumUsage,reportRuntimeHint } from './lib/reportFollowThrough.ts'
 import { readWechatDelivery } from './lib/wechatDelivery.ts'
 import { courseCatalog, learningPageCheck, learningReply, type LearningRequest } from './lib/learningPlan.ts'
 import { handleLearningMaterial } from './lib/weknora.ts'
 import { AdminStore, models, skillEnabled } from './lib/adminStore.ts'
 import { handleAdmin } from './lib/adminApi.ts'
-import { historyPrefix, browserSessionPattern, validSessionId, conversationItem } from './lib/browserHistory.ts'
+import type { BackgroundChat } from '../shared/backgroundChat.ts'
+import { createUnifiedIdentity, tokenOf } from '../../sandbox-v2/src/identity.ts'
+import { accountScope, privateSessionId, ownsRun, ownsDelivery, conversationItem } from './lib/browserHistory.ts'
 import { createServer } from 'node:http'
 import { createTaskApiProxy } from './lib/taskApiProxy.ts'
 import { homedir } from 'node:os'
@@ -33,7 +37,7 @@ import {createCourseGraphTasks,courseGraphTaskPath} from './lib/courseGraphTasks
 import {resolveGraphSnapshot} from './lib/courseGraphSnapshot.ts'
 import {buildCourseGraph} from './lib/courseGraphResult.ts'
 import {resolveOverviewSnapshot} from './lib/courseOverviewSnapshot.ts'
-import { chmodSync, mkdirSync, existsSync, readFileSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
+import { readdirSync, realpathSync, chmodSync, mkdirSync, existsSync, readFileSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
 import { join, dirname, basename, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -77,8 +81,10 @@ import {
   type SidecarExtract,
 } from './lib/reportMeta.ts'
 import { PiRunner, resolvePiCli, piModelRef, type PiModelRef } from './lib/piRunner.ts'
+import { attachmentRetry, chatAvailable, chatHistoryIds, queuedChat, sandboxHistory, sandboxHealth, sandboxEnabled } from './lib/sandboxChat.ts'
 import { pdfDownloadFilename, readWorkspacePdfReport, workspacePdfFingerprint } from './lib/pdfReport.ts'
 import type { EngineName, RunnerEvent } from './lib/runner.ts'
+import { ExecutionFeed } from './lib/executionFeed.ts'
 import { ExecutionTracker, readLegacyExecution } from './lib/execution.ts'
 import type { ExecutionStep } from '../shared/execution.ts'
 import { projectQuestion, projectIndustryReply, QUESTION_INSTRUCTION } from './lib/chatQuestion.ts'
@@ -92,6 +98,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 loadLocalEnv()
 
 const PORT = Number(process.env.PORT || 8767)
+const WORKSPACES = resolve(process.env.PLAZA_WORKSPACE_ROOT || join(__dirname, 'workspace'))
 const DELIVERIES_DIR = process.env.DELIVERIES_DIR || join(__dirname, 'deliveries')
 const HEARTBEAT_MS = 15_000
 /** openai 流式工具 active 帧压帧时长：亚秒级工具只发终态帧，长任务超时才发 active */
@@ -100,8 +107,8 @@ const MAX_BODY_BYTES = 512_000
 /* 附件上传：文件落会话沙箱 workspace/<sessionId>/uploads/；
    base64 膨胀 4/3，6MB 文件 ≈ 8MB body，上限放宽到 10MB */
 const MAX_UPLOAD_BODY_BYTES = 10_000_000
-const MAX_UPLOAD_FILE_BYTES = 6 * 1024 * 1024
-const UPLOAD_EXT_WHITELIST = new Set(['.pdf', '.docx', '.doc', '.md', '.txt', '.csv', '.xlsx', '.png', '.jpg', '.jpeg', '.webp'])
+const MAX_UPLOAD_FILE_BYTES = MAX_ATTACHMENT_BYTES
+const UPLOAD_EXT_WHITELIST = new Set(UPLOAD_EXTENSIONS)
 
 /* ------------------------------------------------------------
    Pi 引擎注册：缺少 CLI 时服务启动失败，避免页面显示无法运行的引擎。
@@ -130,12 +137,13 @@ const sessions = new Map<
   { engine: EngineName; engineSessionId: string; workspaceDir: string; runtimeRevision: number; skill: string; thinking: string }
 >()
 const activeTurns = new Set<string>()
+const savingRuns = new Map<string, RunRecord>()
 const exportingTurns = new Map<string, Promise<void>>()
 // Cover a late POST still buffered by a proxy when the user refreshes.
 const discardedRequests = new Set<string>()
 const requestIdPattern = /^[a-f0-9]{32}$/
 // Keep the request registered through trace export so refresh cannot race the history index.
-const browserTurns = new Map<string, { requestId: string; interrupt: () => void }>()
+const browserTurns = new Map<string, { requestId: string; interrupt: () => void; owner?: string; background?: BackgroundChat; feed?: ExecutionFeed }>()
 
 /* ------------------------------------------------------------
    沙箱 AGENTS.md：会话工作目录的服务端说明。pi 以 --no-context-files
@@ -210,17 +218,8 @@ function sandboxAgentsMd(skill?: string): string {
   return lines.join('\n') + '\n'
 }
 
-/** Shared history always refers to the original workspace, including older sessions
- * without a web prefix. Only a new provisional browser ID needs a namespace. */
-function browserSessionId(raw: unknown, prefix?: string) {
-  if (!validSessionId(raw)) return null
-  if (!prefix || browserSessionPattern.test(raw) || existsSync(join(__dirname, 'workspace', raw))) return raw
-  if (readIndex().some(r => (r.clientSessionId || r.runId) === raw)) return raw
-  return prefix + raw
-}
-
 function workspaceDirFor(clientSessionId: string, skill?: string): string {
-  const dir = join(__dirname, 'workspace', clientSessionId)
+  const dir = join(WORKSPACES, clientSessionId)
   mkdirSync(dir, { recursive: true })
   /* 078：pi 可能以低权用户运行（PI_SANDBOX_USER），会话目录须组可写。
      组由 workspace 根的 setgid 继承（plaza-run）；显式 chmod 而非依赖
@@ -301,14 +300,42 @@ function readBody(req: any, limit: number = MAX_BODY_BYTES): Promise<Buffer> {
   })
 }
 
-const handleAuth = createUnifiedAuth({
+const platformOptions = {
+  onProfile: bindLegacyHistory,
   env: process.env.PLAZA_ENV,
   appId: process.env.PLAZA_AUTH_APP_ID,
   platformUrl: process.env.PLAZA_AUTH_PLATFORM_URL,
   gatewayUrl: process.env.PLAZA_AUTH_GATEWAY_URL,
   centerUrl: process.env.PLAZA_AUTH_CENTER_URL,
   originAllowed,
-})
+}
+const handleAuth = createUnifiedAuth(platformOptions)
+const identity = createUnifiedIdentity(platformOptions)
+// Only coalesce simultaneous checks. Do not reuse a successful check after revocation.
+const verifying = new Map<string, ReturnType<typeof identity.resolve>>()
+async function verifyAccount(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) {
+  const token = tokenOf(req, identity.cookieNames)
+  let pending = token && verifying.get(token)
+  if (token && !pending) {
+    pending = identity.resolve(token).finally(() => verifying.delete(token))
+    verifying.set(token, pending)
+  }
+  const verified = pending && await pending
+  if (!verified || !verified.ok) {
+    const unavailable = verified && verified.reason === 'unavailable'
+    const message = unavailable ? '暂时无法验证登录状态，请稍后重试。' : '请先登录再使用个人工作区。'
+    sendJson(res, unavailable ? 503 : 401, req.url?.startsWith('/v1/') ? openAiErrorBody(message, 'authentication_error') : { error: message })
+    return
+  }
+  const scope = accountScope(verified.identity.ownerId)
+  // The optional UI precondition prevents a stale tab from writing into a new login.
+  const expected = req.headers['x-plaza-account']
+  if (expected !== undefined && expected !== scope) {
+    sendJson(res, 412, { error: '登录账号已切换，请刷新页面。' })
+    return
+  }
+  return scope
+}
 
 /* 沙箱任务 API 的同源入口，默认关闭。配置 PLAZA_TASK_API_URL 后，/api/auth/sandbox 下的请求
    先原样转给本机的任务 API，再轮到通用的登录接口；鉴权由任务 API 自己完成。 */
@@ -376,13 +403,23 @@ const courseGraphTasks = createCourseGraphTasks(
 )
 
 const server = createServer((req, res) => {
+  void routeRequest(req, res).catch(() => {
+    if (!res.headersSent) sendJson(res, 500, { error: '请求暂时无法处理。' })
+    else res.destroy()
+  })
+})
+
+async function routeRequest(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) {
   if (taskApiProxy?.(req, res)) return
+  if (process.env.PLAZA_TEST_CHAT_ONLY === '1') {
+    const allowed = /^\/(?:api\/(?:auth\/(?:me|config|exchange|logout)|health|skills|upload|chat|conversations(?:\/active|\/[a-zA-Z0-9_-]+|\/session\/[a-zA-Z0-9_-]+(?:\/(?:(?:status|interrupt|execution)\/[a-f0-9]{32}|archive|unarchive))?)?|reports\/[a-zA-Z0-9_-]+|deliveries\/[a-f0-9]+\/files\/\d+)|v1\/chat\/completions|p\/[a-f0-9]+\/.*)$/
+    if (!allowed.test((req.url || '').split('?')[0])) { sendJson(res,404,{error:'测试站未开放此接口。'}); return }
+  }
   if (req.url?.startsWith('/api/auth/')) {
     void handleAuth(req, res)
     return
   }
   if (handleLearningMaterial(req, res)) return
-  if (handleDelivery(req, res, DELIVERIES_DIR)) return
   let path: string
   try { path = decodeURIComponent((req.url || '').split('?')[0]) }
   catch { sendJson(res, 400, { error: '无效的 URL。' }); return }
@@ -420,53 +457,82 @@ const server = createServer((req, res) => {
     const { settings } = admin.config
     const current = defaultRoute(settings.defaultModel)
     const label = current.modelId + ' (' + current.provider + ' · pi)'
-
-    sendJson(res, 200, {
-      ok: true,
+    const sandbox = sandboxHealth()
+    const ready = sandbox?.ready ?? true
+    sendJson(res, ready ? 200 : 503, {
+      ok: ready,
       model: label,
       chatModels: settings.allowModelChoice ? models : [current],
       defaultChatModel: current.id,
       runner: DEFAULT_ENGINE,
+      sandbox,
+      backgroundChat: sandboxEnabled,
       // 保留数组形状兼容旧客户端，但只公布 Pi。
-      engines: [{ id: DEFAULT_ENGINE, available: true, model: label, version: runner.envInfo().agentVersion }],
-      message: 'API 已配置',
+      engines: [{ id: DEFAULT_ENGINE, available: ready, model: label, version: runner.envInfo().agentVersion }],
+      message: ready ? 'API 已配置' : '沙箱执行服务尚未就绪',
     })
     return
   }
   if (req.method === 'GET' && path === '/api/skills') {
     /* 广场技能清单：SKILL_PROMPTS 键为可运行权威集合，名称/描述取技能文件夹 frontmatter */
     const config = admin.config
-    sendJson(res, 200, { skills: listPlazaSkills().filter(s => skillEnabled(config, s.id)) })
-    return
-  }
-  if (req.method === 'POST' && path === '/api/chat') {
-    handleChat(req, res)
-    return
-  }
-  if (req.method === 'POST' && path === '/v1/chat/completions') {
-    handleOpenAiChat(req, res)
-    return
-  }
-  if (req.method === 'POST' && path === '/api/upload') {
-    handleUpload(req, res)
-    return
-  }
-  if (req.method === 'GET' && seg[0] === 'api' && seg[1] === 'reports' && (seg.length === 3 || seg.length === 4 && seg[3] === 'download')) {
-    handleHtmlReport(req, res, seg[2], seg.length === 4)
+    sendJson(res, 200, { skills: listPlazaSkills().filter(s => skillEnabled(config, s.id) && chatAvailable(s.id)) })
     return
   }
   if (seg[0] === 'api' && seg[1] === 'runs') {
     sendJson(res, 401, { error: '全站记录已迁入管理后台' })
     return
   }
+  const delivery = /^\/(p|api\/deliveries)\/([a-f0-9]{32})\//.exec(path)
+  if (!delivery && path !== '/v1/chat/completions' &&
+      !(seg[0] === 'api' && ['chat','upload','reports','conversations'].includes(seg[1]))) {
+    sendJson(res, 404, { error: '接口不存在。' })
+    return
+  }
+  if (!['GET','HEAD'].includes(req.method || '') && (req.headers.origin && !sameOrigin(req) ||
+      req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
+    sendJson(res, 403, { error: '来源未获准访问' })
+    return
+  }
+  // Only intentionally published WeChat *pages* can be read without a platform account.
+  if (delivery?.[1] === 'p' && /^\/p\/[a-f0-9]{32}\/0(?:\/(?:index\.html|assets\/(?:page_\d+|share-cover)\.png)?)?$/.test(path) &&
+      existsSync(join(process.env.REPORT_LIBRARY_ROOT || join(__dirname,'report-library'), 'published-pages', delivery[2])) &&
+      handleDelivery(req, res, DELIVERIES_DIR, 'images-only', true)) return
+  if (path === '/v1/chat/completions' && req.method === 'POST' && req.headers['x-report-signature']) {
+    if (process.env.PLAZA_TEST_CHAT_ONLY === '1' || req.headers.origin || req.headers.host !== '127.0.0.1:8767') {
+      sendJson(res, 403, { error:'请求未获准访问。' }); return
+    }
+    return handleOpenAiChat(req, res, wechatChannel)
+  }
+  const scope = await verifyAccount(req, res)
+  if (!scope) return
+  if (delivery) {
+    const owner = [...savingRuns.values(), ...readIndex()].find(r => ownsDelivery(r, scope, delivery[2], delivery[1] === 'p'))
+    if (owner && handleDelivery(req, res, DELIVERIES_DIR, owner.skill === 'wechat-report' ? 'images-only' : 'private-page', true)) return
+    sendJson(res, 404, { error: '交付资源不存在。' })
+    return
+  }
+  if (req.method === 'POST' && path === '/api/chat') return handleChat(req, res, scope)
+  if (req.method === 'POST' && path === '/v1/chat/completions') return handleOpenAiChat(req, res, scope)
+  if (req.method === 'POST' && path === '/api/upload') return handleUpload(req, res, scope)
+  if (req.method === 'GET' && seg[0] === 'api' && seg[1] === 'reports' && (seg.length === 3 || seg.length === 4 && seg[3] === 'download')) {
+    handleHtmlReport(req, res, scope, seg[2], seg.length === 4)
+    return
+  }
   if (seg[0] === 'api' && seg[1] === 'conversations') {
-    const prefix = historyPrefix(req)
     if (!originAllowed(req.headers.origin)) { sendJson(res, 403, { error: '来源未获准访问' }); return }
-    void handleRunsApi(req, res, seg, prefix).catch(() => sendJson(res, 500, { error: '对话读取失败' }))
+    await handleRunsApi(req, res, seg, scope)
     return
   }
   sendJson(res, 404, { error: '接口不存在。' })
-})
+}
+
+function sameOrigin(req: import('node:http').IncomingMessage) {
+  try {
+    const origin = new URL(req.headers.origin!)
+    return origin.origin === req.headers.origin && origin.host === req.headers.host?.toLowerCase() && originAllowed(origin.origin)
+  } catch { return false }
+}
 
 /** GET /api/admin/runs（列表，?archived=1 只看归档）· /api/admin/runs/:runId（详情，含 conversation 对话视图）
     · /api/admin/runs/:runId/file/:kind（下载，md 按需生成）
@@ -511,7 +577,20 @@ function readRunTrace(record: RunRecord): SessionTrace | null {
 
 async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string) {
   const publicHistory = seg[1] === 'conversations'
-  // Do not archive/delete a session while another tester is executing or saving a turn.
+  const visible = (run: RunRecord) => !publicHistory || (!!prefix && ownsRun(run, prefix))
+  if (publicHistory && !prefix) { sendJson(res, 401, {error:'请先登录。'}); return }
+  if (publicHistory && seg[2] === 'session') {
+    const session = privateSessionId(seg[3], prefix!, readIndex)
+    if (!session) { sendJson(res, 404, {error:'会话不存在。'}); return }
+    seg[3] = session
+  }
+  if (publicHistory && req.method === 'GET' && seg.length === 3 && seg[2] === 'active') {
+    const active = [...browserTurns.values()].flatMap(t => t.background && prefix && t.owner === prefix ? [t.background] : [])
+    res.setHeader('Cache-Control','private, no-store')
+    sendJson(res, 200, { active })
+    return
+  }
+  // Do not archive/delete a session while the owner is executing or saving a turn.
   if (seg[2] === 'session' && (req.method === 'DELETE' || req.method === 'POST' && seg[4] !== 'interrupt') &&
       (activeTurns.has(seg[3]) || exportingTurns.has(seg[3]) || browserTurns.has(seg[3]))) {
     sendJson(res, 409, { error: '当前会话正在运行或保存，请稍后重试。' })
@@ -522,7 +601,7 @@ async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string)
   if (seg[2] === 'session' && seg.length === 4 && req.method === 'DELETE') {
     const key = seg[3]
     const all = readIndex()
-    const kept = all.filter(r => (r.clientSessionId || r.runId) !== key)
+    const kept = all.filter(r => !visible(r) || (r.clientSessionId || r.runId) !== key)
     if (kept.length === all.length) {
       sendJson(res, 404, { error: '会话不存在。' })
       return
@@ -537,7 +616,7 @@ async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string)
     const all = readIndex()
     let changed = 0
     const next = all.map(r => {
-      if ((r.clientSessionId || r.runId) !== key || Boolean(r.archived) === archived) return r
+      if (!visible(r) || (r.clientSessionId || r.runId) !== key || Boolean(r.archived) === archived) return r
       changed++
       return { ...r, archived }
     })
@@ -550,25 +629,54 @@ async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string)
     return
   }
 
-  if (req.method === 'POST' && seg.length === 6 && seg[2] === 'session' && seg[4] === 'interrupt') {
+  const watching = req.method === 'GET' && seg[4] === 'execution'
+  const reading = watching || (req.method === 'GET' && seg[4] === 'status')
+  if (seg.length === 6 && seg[2] === 'session' && (reading || (req.method === 'POST' && seg[4] === 'interrupt'))) {
+    res.setHeader('Cache-Control', 'private, no-store')
     const requestId = seg[5]
-    const sessionId = browserSessionId(seg[3], prefix)
+    const sessionId = seg[3]
     if (!sessionId || !requestIdPattern.test(requestId)) {
       sendJson(res, 400, { error: '任务标识无效。' })
       return
     }
     const turn = browserTurns.get(sessionId)
+    if (watching) {
+      if (!publicHistory || !prefix || turn?.requestId !== requestId || turn.owner !== prefix || !turn.feed) {
+        sendJson(res, 404, { error:'任务不存在。' })
+        return
+      }
+      turn.feed.subscribe(res)
+      return
+    }
     if (turn?.requestId === requestId) {
+      if (turn.background && (!prefix || prefix !== turn.owner)) {
+        sendJson(res, 403, { error: '请使用提交任务的账号。' })
+        return
+      }
+      if (reading) {
+        sendJson(res, 200, turn.background ? { state: 'active', task: turn.background, execution: turn.feed?.steps } : { state: 'settling' })
+        return
+      }
+      if (turn.background?.state === 'saving') {
+        sendJson(res, 409, { error:'任务已执行完毕，正在保存结果。' })
+        return
+      }
+      if (turn.background) turn.background.state = 'stopping'
       turn.interrupt()
       sendJson(res, 202, { state: 'settling' })
       return
     }
-    const runs = readIndex().filter(run => (run.clientSessionId || run.runId) === sessionId).map(currentDeliveryLinks)
+    const runs = readIndex().filter(visible).filter(run => (run.clientSessionId || run.runId) === sessionId).map(currentDeliveryLinks)
     const last = runs.at(-1)
     const latest = publicHistory && last ? conversationItem(last) : last
     const retryId = createHash('sha256').update(requestId).digest('hex').slice(0, 32)
     if (runs.some(run => run.requestId === requestId || run.requestId === retryId)) {
       sendJson(res, 200, { state: 'saved', latest })
+      return
+    }
+    // A status check must never invalidate an original POST still crossing the proxy.
+    if (reading) {
+      sendJson(res, 200, { state: 'missing', latest, retryId: requestId })
       return
     }
     // A proxy may still forward the original POST after the refreshed tab gets here.
@@ -603,7 +711,7 @@ async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string)
     const archivedOnly = query.get('archived') === '1'
     const offset = Math.max(0, Math.trunc(Number(query.get('offset')) || 0))
     const search = query.get('q')?.trim().toLowerCase()
-    const runs = readIndex()
+    const runs = readIndex().filter(visible)
       .reverse()
       .filter(r => !search || [r.promptDigest, r.taskTitle, r.runId].some(v => v?.toLowerCase().includes(search)))
       .filter(r => (!skill || r.skill === skill) && (!outcome || r.outcome === outcome))
@@ -614,7 +722,7 @@ async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string)
   }
 
   const runId = seg[2]
-  const records = readIndex().map(currentDeliveryLinks)
+  const records = readIndex().filter(visible).map(currentDeliveryLinks)
   const record = records.find(r => r.runId === runId)
   if (!record) {
     sendJson(res, 404, { error: '运行记录不存在。' })
@@ -623,22 +731,17 @@ async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string)
 
   if (seg.length === 3) {
     const trace = readRunTrace(record)
-    const legacyLogs = new Map<string, string>()
+    const runsById = new Map<string, RunRecord>()
     const conversation = deriveSessionConversation(record, records, run => {
-      const snapshot = run.runId === record.runId ? trace : readRunTrace(run)
-      if (!snapshot?.execution && run.engine === 'pi' && run.files.events) legacyLogs.set(run.runId, run.files.events)
-      return snapshot
+      runsById.set(run.runId, run)
+      return run.runId === record.runId ? trace : readRunTrace(run)
     }, promptWrappers)
-    if (publicHistory && (!prefix || !record.clientSessionId?.startsWith(prefix))) {
-      // Shared collaborators receive the conversation, its published outputs and the canonical session ID.
-      const transcript = conversation.map(({ role, text, question, runId, answerTo, model, provider, webLinks, downloads }) =>
-        ({ role, text, question, runId, answerTo, model, provider, webLinks, downloads }))
-      sendJson(res, 200, { item: conversationItem(record), conversation: transcript })
-      return
-    }
     for (const turn of conversation) {
-      const log = turn.runId && legacyLogs.get(turn.runId)
-      if (log) turn.execution = await readLegacyExecution(log) ?? turn.execution
+      if (turn.role !== 'assistant') continue
+      const run = turn.runId && runsById.get(turn.runId)
+      if (!run || run.engine !== 'pi') continue
+      if (run.files.events) turn.execution = await readLegacyExecution(run.files.events) ?? turn.execution
+      if (!turn.execution && run.sandboxTaskId) turn.execution = sandboxHistory(run.clientSessionId, run.sandboxTaskId)
     }
     sendJson(res, 200, publicHistory ? { item: conversationItem(record), conversation } : { item: record, trace, conversation })
     return
@@ -686,17 +789,17 @@ async function handleRunsApi(req: any, res: any, seg: string[], prefix?: string)
 
 /** GET /api/reports/:runId：返回运行产生的独立交付物——HTML 报告（HTML_REPORT_SKILLS）
     或译文 PDF（PDF_REPORT_SKILLS，doc-translate）。inline 预览与 ?download=1 下载同路由。 */
-function handleHtmlReport(req: any, res: any, runId: string, forceDownload = false) {
-  const records = readIndex()
+function handleHtmlReport(req: any, res: any, scope: string, runId: string, forceDownload = false) {
+  const records = [...savingRuns.values(), ...readIndex()].filter(r => ownsRun(r, scope))
   const record = records.find(r => r.runId === runId)
-  /* done 事件先于异步 appendIndex 到达，直接按 runId 回退查找可避免用户点击瞬间竞态。 */
-  const htmlFile = record?.files.html ?? traceFilePath(runId, 'html')
-  const pdfFile = record?.files.pdf ?? traceFilePath(runId, 'pdf')
+  if (!record) { sendJson(res, 404, {error:'报告不存在。'}); return }
+  const htmlFile = record.files.html
+  const pdfFile = record.files.pdf
   const query = new URL(req.url || '/', 'http://localhost').searchParams
   const download = forceDownload || query.get('download') === '1'
-  const cleanTitle = (raw: string) =>
+  const cleanTitle = (raw?: string) =>
     (raw || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100)
-  if (existsSync(htmlFile)) {
+  if (htmlFile && existsSync(htmlFile)) {
     const data = readFileSync(htmlFile)
     const title = cleanTitle(record?.taskTitle || record?.promptDigest) || '就业指导报告'
     res.writeHead(200, {
@@ -712,7 +815,7 @@ function handleHtmlReport(req: any, res: any, runId: string, forceDownload = fal
     res.end(data)
     return
   }
-  if (existsSync(pdfFile)) {
+  if (pdfFile && existsSync(pdfFile)) {
     const data = readFileSync(pdfFile)
     const filename = pdfDownloadFilename(record, records)
     const encodedFilename = encodeURIComponent(filename).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
@@ -733,7 +836,7 @@ function handleHtmlReport(req: any, res: any, runId: string, forceDownload = fal
 /** POST /api/upload：{ sessionId?, filename, dataBase64 } → 文件落会话沙箱 uploads/ 目录。
     不写 sessions map——引擎会话仍由 /api/chat 首次调用创建（isFirstTurn 判定不受影响），
     workspace 目录名即 sessionId，后续 chat 天然复用同一目录。 */
-async function handleUpload(req: any, res: any) {
+async function handleUpload(req: any, res: any, scope: string) {
   if (!originAllowed(req.headers.origin)) {
     sendJson(res, 403, { error: '不允许跨站调用本地 API。' })
     return
@@ -758,8 +861,9 @@ async function handleUpload(req: any, res: any) {
     .trim()
   const dot = cleaned.lastIndexOf('.')
   const ext = dot >= 0 ? cleaned.slice(dot).toLowerCase() : ''
-  if (!cleaned || cleaned === '.' || cleaned === '..' || !UPLOAD_EXT_WHITELIST.has(ext)) {
-    sendJson(res, 400, { error: '仅支持 pdf / docx / doc / md / txt / csv / xlsx / png / jpg / webp 文件。' })
+  if (cleaned.startsWith('.') || dot > 130 || Buffer.byteLength(cleaned) > 240) { sendJson(res,400,{error:'请缩短文件名并去掉开头的点。'}); return }
+  if (!cleaned || !UPLOAD_EXT_WHITELIST.has(ext)) {
+    sendJson(res, 400, { error: '仅支持 pdf / json / docx / doc / md / txt / csv / xlsx / png / jpg / webp 文件。' })
     return
   }
   let data: Buffer
@@ -786,17 +890,21 @@ async function handleUpload(req: any, res: any) {
     sendJson(res, 400, { error: '文件超过 6MB 上限。' })
     return
   }
-  const clientSessionId = browserSessionId(sessionId || newRunId('sess-'), historyPrefix(req))
+  const clientSessionId = privateSessionId(sessionId ?? newRunId('sess-'), scope, readIndex)
   if (!clientSessionId) { sendJson(res, 400, { error: '会话标识无效' }); return }
-  const uploadsDir = join(workspaceDirFor(clientSessionId), 'uploads')
-  mkdirSync(uploadsDir, { recursive: true })
+  const uploadsDir = join(sandboxEnabled ? join(WORKSPACES,clientSessionId) : workspaceDirFor(clientSessionId), 'uploads')
+  const sessionDir = dirname(uploadsDir)
+  mkdirSync(sessionDir, { recursive:true, mode:0o700 })
+  if (realpathSync(sessionDir) !== sessionDir) { sendJson(res,400,{error:'会话目录无效'}); return }
+  mkdirSync(uploadsDir, { recursive:true, mode:0o700 })
+  if (realpathSync(uploadsDir) !== uploadsDir) { sendJson(res,400,{error:'附件目录无效'}); return }
   /* 同名不覆盖：追加 -1 / -2 序号 */
   let target = join(uploadsDir, cleaned)
   for (let i = 1; existsSync(target); i++) {
     const stem = dot > 0 ? cleaned.slice(0, dot) : cleaned
     target = join(uploadsDir, `${stem}-${i}${ext}`)
   }
-  writeFileSync(target, data)
+  writeFileSync(target, data, {flag:'wx'})
   sendJson(res, 200, {
     sessionId: clientSessionId,
     name: basename(target),
@@ -818,6 +926,9 @@ async function handleUpload(req: any, res: any) {
 type ChatProtocol = 'plaza' | 'openai'
 
 interface TurnParams {
+  scope: string
+  skills?: string[]
+  backgroundOwner?: string
   interactive?: boolean
   answerTo?: string
   requestId?: string
@@ -829,7 +940,7 @@ interface TurnParams {
   skill: string
   /** 最后一条必须是 user；历史是否注入由引擎恢复状态决定。 */
   messages: any[]
-  sessionId?: unknown
+  sessionId: string
   taskTitle: string
   attachments?: any[]
 }
@@ -842,7 +953,7 @@ function openAiErrorBody(message: string, type: string, code?: string) {
 function openAiUsage(u?: UsageSummary | null) {
   if (!u) return undefined
   const v: Record<string, number> = {
-    prompt_tokens: u.inputTokens ?? 0,
+    prompt_tokens: u.totalTokens ? Math.max(0,u.totalTokens - (u.outputTokens ?? 0)) : (u.inputTokens ?? 0),
     completion_tokens: u.outputTokens ?? 0,
     total_tokens: u.totalTokens ?? 0,
   }
@@ -851,14 +962,22 @@ function openAiUsage(u?: UsageSummary | null) {
 }
 
 /** POST /v1/chat/completions：model=技能 id；流式输出标准 chunk（reasoning_content/content）与 [DONE]。 */
-async function handleOpenAiChat(req: any, res: any) {
+async function handleOpenAiChat(req: any, res: any, scope: string) {
   let body: any
   try {
     if (!originAllowed(req.headers.origin)) {
       sendJson(res, 403, openAiErrorBody('不允许跨站调用本地 API。', 'invalid_request_error'))
       return
     }
-    body = JSON.parse((await readBody(req)).toString('utf8'))
+    const raw = await readBody(req)
+    if (scope === wechatChannel && !verifyReportRequest(req.headers['x-report-time'], req.headers['x-report-signature'], raw)) {
+      sendJson(res,401,openAiErrorBody('报告服务身份无效。','authentication_error')); return
+    }
+    body = JSON.parse(raw.toString('utf8'))
+    if (scope === wechatChannel && (body?.skill !== 'wechat-report' || body.attachments !== undefined ||
+        typeof body.sessionId !== 'string' || !/^bot-wxr-[a-f0-9]{32}$/.test(body.sessionId))) {
+      sendJson(res,403,openAiErrorBody('报告服务仅支持公众号任务。','permission_error')); return
+    }
   } catch (exc: any) {
     sendJson(res, 400, openAiErrorBody(exc?.message || '请求格式不正确。', 'invalid_request_error'))
     return
@@ -866,12 +985,13 @@ async function handleOpenAiChat(req: any, res: any) {
   /* 技能走独立 skill 字段；model 字段彻底释放（忽略不校验，
      预留给将来按请求选模型的扩展）。 */
   const config = admin.config
-  const { skill: skillRaw, messages, sessionId } = body || {}
-  if (sessionId != null && !validSessionId(sessionId)) { sendJson(res, 400, openAiErrorBody('会话标识无效', 'invalid_request_error')); return }
+  const { skill: skillRaw, messages } = body || {}
+  const sessionId = scope === wechatChannel ? body.sessionId : privateSessionId(body?.sessionId ?? newRunId('sess-'), scope, readIndex)
+  if (!sessionId) { sendJson(res, 400, openAiErrorBody('会话标识无效', 'invalid_request_error')); return }
   const skill = typeof skillRaw === 'string' ? skillRaw.trim() : ''
-  if (!skillEnabled(config, skill)) {
+  if (!skillEnabled(config, skill) || !chatAvailable(skill)) {
     sendJson(res, 400, openAiErrorBody(
-      `智能体标识缺失或当前不可用。可用标识：${Object.keys(SKILL_PROMPTS).filter(id => skillEnabled(config, id)).join('、')}。`,
+      `智能体标识缺失或当前不可用。可用标识：${Object.keys(SKILL_PROMPTS).filter(id => skillEnabled(config, id) && chatAvailable(id)).join('、')}。`,
       'invalid_request_error',
       'unknown_skill',
     ))
@@ -893,6 +1013,7 @@ async function handleOpenAiChat(req: any, res: any) {
     ? body.taskTitle.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
     : ''
   await runChatTurn(req, res, {
+    scope,
     protocol: 'openai',
     stream: body.stream === true,
     skill,
@@ -919,7 +1040,7 @@ function hasChatQuestion(run: RunRecord): boolean {
 }
 
 /** POST /api/chat：广场前端入口（plaza 协议，帧格式见 plaza wire）。 */
-async function handleChat(req: any, res: any) {
+async function handleChat(req: any, res: any, scope: string) {
   let body: any
   try {
     if (!originAllowed(req.headers.origin)) {
@@ -933,8 +1054,15 @@ async function handleChat(req: any, res: any) {
   }
 
   const config = admin.config
-  const { skill, messages, model } = body || {}
-  const sessionId = browserSessionId(body?.sessionId || newRunId('sess-'), historyPrefix(req))
+  const { messages, model, skills } = body || {}
+  const skill = body?.skill ?? skills?.[0]
+  if (skills !== undefined && (!sandboxEnabled || !Array.isArray(skills) || !skills.length ||
+      skills[0] !== skill || new Set(skills).size !== skills.length ||
+      skills.some(id => id === 'general' || !skillEnabled(config,id) || !chatAvailable(id)))) {
+    sendJson(res, 400, { error: '请选择已上架、互不重复的智能体，并将主智能体放在首位。' })
+    return
+  }
+  const sessionId = privateSessionId(body?.sessionId ?? newRunId('sess-'), scope, readIndex)
   if (!sessionId) { sendJson(res, 400, { error: '会话标识无效' }); return }
   // Existing clients may still send the original provider alias.
   const selected = model === 'deepseek'
@@ -948,7 +1076,7 @@ async function handleChat(req: any, res: any) {
   const taskTitle = typeof body?.taskTitle === 'string'
     ? body.taskTitle.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
     : ''
-  if (!skillEnabled(config, skill)) {
+  if (!skillEnabled(config, skill) || !chatAvailable(skill)) {
     sendJson(res, 400, { error: '请选择已上架的智能体。' })
     return
   }
@@ -971,12 +1099,11 @@ async function handleChat(req: any, res: any) {
   const { requestId, resumeOf, answerTo } = body
   let resumeSource: RunRecord | undefined
   if (requestId !== undefined || resumeOf !== undefined || answerTo !== undefined) {
-    if (typeof requestId !== 'string' || !requestIdPattern.test(requestId) ||
-        typeof sessionId !== 'string' || !/^[a-zA-Z0-9_-]{1,217}$/.test(sessionId)) {
+    if (typeof requestId !== 'string' || !requestIdPattern.test(requestId)) {
       sendJson(res, 400, { error: '任务标识无效。' })
       return
     }
-    const runs = readIndex().filter(run => (run.clientSessionId || run.runId) === sessionId)
+    const runs = readIndex().filter(run => ownsRun(run, scope) && run.clientSessionId === sessionId)
     if (browserTurns.has(sessionId) || discardedRequests.has(sessionId + '/' + requestId) || runs.some(run => run.requestId === requestId)) {
       sendJson(res, 409, { error: '任务正在收尾或已经提交，请重新读取任务。' })
       return
@@ -1001,8 +1128,14 @@ async function handleChat(req: any, res: any) {
       }
     }
   }
+  const backgroundOwner = body.background === true && sandboxEnabled && requestId ? scope : undefined
+  if (body.background === true && !backgroundOwner) {
+    sendJson(res, 400, { error: '后台任务需要有效的任务标识。' })
+    return
+  }
   await runChatTurn(req, res, {
-    protocol: 'plaza',
+    scope,
+    protocol: 'plaza', backgroundOwner, skills: skills?.length > 1 ? skills : undefined,
     requestId, resumeSource, answerTo, interactive: body.interactive === true,
     model: selected,
     stream: true,
@@ -1043,7 +1176,7 @@ function createChatWire(protocol: ChatProtocol, stream: boolean, interactive = f
   let model = ''
   let created = 0
 
-  const sse = (obj: any) => res.write(`data: ${JSON.stringify(obj)}\n\n`)
+  const sse = (obj: any) => { if (!res.destroyed && !res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`) }
   const sseDone = () => res.write('data: [DONE]\n\n')
   const isSse = protocol === 'plaza' || stream
 
@@ -1130,6 +1263,10 @@ function createChatWire(protocol: ChatProtocol, stream: boolean, interactive = f
       heartbeat = setInterval(() => {
         if (!res.writableEnded) res.write(': ping\n\n')
       }, HEARTBEAT_MS)
+    },
+    accepted(task: BackgroundChat) {
+      sse({ type: 'accepted', task })
+      this.finish()
     },
     executionStep(index: number, step: ExecutionStep) {
       if (protocol === 'plaza') sse({ type: 'execution', index, step })
@@ -1268,9 +1405,8 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
   const taskTitle = params.taskTitle
   const latest = messages[messages.length - 1]
 
-  /* 浏览器未带 sessionId 时新开一个：时间格式，兼作沙箱目录名（便于按时间定位 workspace） */
-  const clientSessionId: string =
-    typeof sessionId === 'string' && sessionId ? sessionId : newRunId('sess-')
+  // Both protocols have resolved the account-bound workspace before reaching this point.
+  const clientSessionId = sessionId
   // A non-streaming client may immediately submit the next turn after 'done'.
   // Do not switch or dispose the Pi process until its previous trace is saved.
   const previousExport = exportingTurns.get(clientSessionId)
@@ -1280,7 +1416,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
       finish()
       return
     }
-    if (res.destroyed) return
+    if (res.destroyed && !params.backgroundOwner) return
   }
   const existingEntry = sessions.get(clientSessionId)
   if (existingEntry && existingEntry.engine !== engine) {
@@ -1306,6 +1442,10 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     deepseekKey: config.keys.find(key => key.id === config.activeKey)?.secret,
   }
   runner.idleMs = config.settings.idleMs
+  const queued = sandboxEnabled
+  const cancelQueued = new AbortController()
+  let sandboxTaskId: string | undefined
+  let sandboxToolCount = 0
   let entry = existingEntry
   if (entry && (entry.runtimeRevision !== config.runtimeRevision || entry.skill !== skill || entry.thinking !== options.thinking)) {
     runner.disposeSession(entry.engineSessionId)
@@ -1320,8 +1460,10 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
 
 
   /* ---- trace 记录：实时流 + 终态导出 + 索引（见 lib/traceExport.ts） ---- */
-  const priorRuns = readIndex().filter(r => (r.clientSessionId || r.runId) === clientSessionId).map(currentDeliveryLinks)
+  const priorRuns = readIndex().filter(r => ownsRun(r, params.scope) && r.clientSessionId === clientSessionId).map(currentDeliveryLinks)
   const priorRun = priorRuns.at(-1)
+  const retrySource = queued && !params.resumeSource && !params.attachments?.length && params.backgroundOwner
+    ? attachmentRetry(priorRuns, clientSessionId, params.backgroundOwner, String(latest.content)) : undefined
   const runId = newRunId()
   const startedAt = Date.now()
   /* 首包立即确认在线运行已开始；不要等会话创建或模型首个 delta。 */
@@ -1342,12 +1484,12 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
      .md/.txt 直接内联内容（截断 16000 字保底），其余格式指示引擎读工作目录文件 */
   const originalUserText = params.resumeSource?.userMessage ?? String(latest.content)
   let reportRestoreError: string | undefined
-  if (skill==='wechat-report' && reportRevisionRequested(originalUserText) && !existsSync(join(workspaceDirFor(clientSessionId),'wechat-report/report_data.json'))) {
+  if (!queued && skill==='wechat-report' && reportRevisionRequested(originalUserText) && !existsSync(join(workspaceDirFor(clientSessionId),'wechat-report/report_data.json'))) {
     try { await catalog('restore',{sessionId:clientSessionId,workspace:workspaceDirFor(clientSessionId,skill)}) }
     catch(error) { reportRestoreError=error instanceof Error ? error.message : '报告修订输入暂不可用' }
   }
   const reportIntent = skill === 'wechat-report'
-    ? reportTurnIntent(originalUserText, existsSync(join(workspaceDirFor(clientSessionId),'wechat-report/report_data.json')), priorRuns, params.answerTo)
+    ? reportTurnIntent(originalUserText, existsSync(join(WORKSPACES,clientSessionId,'wechat-report/report_data.json')), priorRuns, params.answerTo)
     : {enabled:false}
   const earlierIndustryMessages = new Set<string>()
   const additionalIndustrySources: string[] = []
@@ -1372,15 +1514,18 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
   const attachments = source
     ? source.attachmentFiles ?? source.attachments?.filter(name => basename(name) === name).map(name => ({ name, path: 'uploads/' + name }))
     : params.attachments
+  let attachmentError = ''
   if (Array.isArray(attachments)) {
-    const workspaceRoot = resolve(workspaceDirFor(clientSessionId))
-    for (const item of attachments.slice(0, 5)) {
+    if (attachments.length > MAX_UPLOADS) attachmentError = `最多上传 ${MAX_UPLOADS} 个文件`
+    const workspaceRoot = resolve(WORKSPACES,clientSessionId)
+    for (const item of attachments.slice(0, MAX_UPLOADS)) {
       const rel = typeof item?.path === 'string' ? item.path : ''
       if (!rel) continue
       const abs = resolve(workspaceRoot, rel)
-      if (!abs.startsWith(workspaceRoot + sep) || !existsSync(abs)) continue
+      if (rel !== `uploads/${basename(rel)}` || !abs.startsWith(workspaceRoot + sep) || !existsSync(abs)) continue
       const name = typeof item.name === 'string' && item.name ? item.name : basename(abs)
       attachmentFiles.push({ name, path: rel })
+      if (queued) continue
       if (/\.(md|txt)$/i.test(abs)) {
         const text = readFileSync(abs, 'utf8').slice(0, 16_000)
         attachmentNotes.push(`[附件 ${name}（${rel}）内容]\n${text}${text.length >= 16_000 ? '\n（内容超长，已截断）' : ''}`)
@@ -1435,6 +1580,13 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     }
   }
   const currentTokenUsage = (): TokenUsageSnapshot => tokenUsageFrom(lastUsage, contextInfo, usageRounds)
+  const background: BackgroundChat | undefined = params.backgroundOwner && params.requestId ? {
+    sessionId:clientSessionId, requestId:params.requestId, runId, skill, skills:params.skills, startedAt,
+    title:promptDigest, previousRunId:priorRun?.runId, answerTo:params.answerTo,
+    text:digestSource + (attachmentFiles.length ? '\n[附件] '+attachmentFiles.map(f=>f.name).join('、') : ''),
+    model:models.find(m => m.modelId === target.modelId && m.provider === target.provider)?.id,
+    state:'starting', tools:0,
+  } : undefined
   let finalText = ''
   let question: ChatQuestion | undefined
   let runFinalized = false
@@ -1453,10 +1605,10 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
   let pdfReportFile: string | undefined
   let pdfReportError: string | undefined
   const previousPdfFingerprint = PDF_REPORT_SKILLS.has(skill)
-    ? workspacePdfFingerprint(entry?.workspaceDir ?? join(__dirname, 'workspace', clientSessionId))
+    ? workspacePdfFingerprint(entry?.workspaceDir ?? join(WORKSPACES, clientSessionId))
     : undefined
-  const previousDeliveryFingerprint = deliveryFingerprint(entry?.workspaceDir ?? join(__dirname, 'workspace', clientSessionId))
-  const previousHtmlFingerprint = deliveryFingerprint(entry?.workspaceDir ?? join(__dirname, 'workspace', clientSessionId), 'report.html')
+  const previousDeliveryFingerprint = deliveryFingerprint(entry?.workspaceDir ?? join(WORKSPACES, clientSessionId))
+  const previousHtmlFingerprint = deliveryFingerprint(entry?.workspaceDir ?? join(WORKSPACES, clientSessionId), 'report.html')
   let delivery: DeliveryLinks = {}
   let deliveryCaptured = false
   let waitingForIndustryEvidence = false
@@ -1575,6 +1727,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
   let durationMs: number | undefined
   const elapsed = () => durationMs ??= Date.now() - startedAt
   const execution = new ExecutionTracker()
+  const feed = queued ? new ExecutionFeed() : undefined
   const recordProtocol = (dir: 'in' | 'out', msg: any) => {
     const at = Date.now()
     recorder.proto(dir, msg)
@@ -1590,8 +1743,12 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     captureWorkspacePdfReport()
     captureDelivery()
     runFinalized = true
+    if (background && !finalText && outcome !== 'success') {
+      finalText = outcome === 'aborted' ? '任务已停止。' : outcome === 'timeout' ? '任务超时，未能完成。' : '任务执行失败，请稍后重试。'
+    }
     const durationMs = elapsed()
     const tokenUsage = currentTokenUsage()
+    if (feed?.steps.length) recorder.note({ sandboxExecution:feed.steps })
     recorder.end(outcome, {
       durationMs,
       usage: lastUsage,
@@ -1599,6 +1756,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
       usageRounds: usageRounds.slice(),
     })
     const record: RunRecord = {
+      accountScope: params.scope,
       archived: priorRun?.archived,
       runId,
       ts: new Date(startedAt).toISOString(),
@@ -1606,13 +1764,14 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
       engine,
       protocol: params.protocol,
       engineSessionId: entry?.engineSessionId,
-      skill,
+      skill, skills:params.skills,
       taskTitle: taskTitle || undefined,
       userMessage: digestSource,
       ...(additionalIndustrySources.length ? { industryUserSources: additionalIndustrySources } : {}),
       question, answerTo: params.answerTo,
       reportContinuations: reportContinuations || undefined,
-      localReply: (skill === 'industry-education-report' && sidecar && (question || finalText !== sidecar.cleanText)) ||
+      sandboxTaskId, executionOwner:params.scope, ...(queued ? { toolCallCount:sandboxToolCount } : {}),
+      localReply: queued || (skill === 'industry-education-report' && sidecar && (question || finalText !== sidecar.cleanText)) ||
         (skill === 'wechat-report' && delivery.webLinks?.length) || skill === 'student-learning' ? finalText : undefined,
       promptDigest,
       outcome,
@@ -1623,6 +1782,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
       requestId: params.requestId,
       promptNotSent: !promptDispatched || undefined,
       resumeSourceId: params.resumeSource?.runId,
+      recoveredAttachmentsFrom: retrySource?.runId,
       ...(attachmentFiles.length && !params.resumeSource ? {
         attachments: attachmentFiles.map(file => file.name), attachmentFiles,
       } : {}),
@@ -1632,6 +1792,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     if (htmlReportValidation) record.report = { ...(record.report ?? {}), html: htmlReportValidation }
     if (htmlReportFile) record.files.html = htmlReportFile
     if (pdfReportFile) record.files.pdf = pdfReportFile
+    savingRuns.set(runId, record)
     const exporting = (async () => {
       try {
         if (entry?.engineSessionId) {
@@ -1710,6 +1871,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
       recorder.note({ agentEnv })
       appendIndex(record)
     })().finally(() => {
+      savingRuns.delete(runId)
       exportingTurns.delete(clientSessionId)
       if (params.requestId && browserTurns.get(clientSessionId)?.requestId === params.requestId) {
         browserTurns.delete(clientSessionId)
@@ -1726,10 +1888,12 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     clearTimeout(timeout)
     unlisten()
     untap()
+    feed?.finish()
     activeTurns.delete(clientSessionId)
   }
 
-  timeout = setTimeout(() => {
+  const onTimeout = () => {
+    cancelQueued.abort()
     if (entry) runner.stop(entry.engineSessionId)
     const recoveredHtml = captureWorkspaceHtmlReport()
     const recoveredPdf = captureWorkspacePdfReport()
@@ -1752,13 +1916,16 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     finalizeRun('timeout')
     cleanup()
     finish()
-  }, INSTALLED_SKILLS.has(skill) ? config.settings.installedTimeoutMs : config.settings.timeoutMs)
+  }
+  const executionBudget = INSTALLED_SKILLS.has(skill) ? config.settings.installedTimeoutMs : config.settings.timeoutMs
+  timeout = setTimeout(onTimeout, executionBudget)
 
   /* SSE 断连检测：res close 且响应未正常结束 = 客户端提前断开
      （req 的 close 在 body 读完后语义不可靠，勿用） */
   const interrupt = () => {
     if (cleaned || clientGone || runFinalized) return
     clientGone = true
+    cancelQueued.abort()
     wire.stopHeartbeat()
     clearTimeout(timeout)
     unlisten()
@@ -1771,8 +1938,12 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     if (entry && promptDispatched) void runner.stop(entry.engineSessionId).then(finishAbort)
     else finishAbort()
   }
-  res.on('close', () => { if (!res.writableEnded) interrupt() })
-  if (params.requestId) browserTurns.set(clientSessionId, { requestId: params.requestId, interrupt })
+  // The POST only acknowledges a durable submission. Its socket does not own the worker.
+  res.on('close', () => {
+    wire.stopHeartbeat()
+    if (!background && !res.writableEnded) interrupt()
+  })
+  if (params.requestId) browserTurns.set(clientSessionId, { requestId: params.requestId, interrupt, owner:params.backgroundOwner, background, feed })
 
   activeTurns.add(clientSessionId)
   if (reportRestoreError) {
@@ -1781,9 +1952,9 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     finalizeRun('error');cleanup();finish();return
   }
   // Library hits and explicit draft confirmations do not need a model process.
-  if (skillEnabled(config, 'wechat-report') && ['wechat-report', 'general'].includes(skill) && !params.resumeSource) {
+  if (skillEnabled(config, 'wechat-report') && ['wechat-report', 'general'].includes(skill) && !params.resumeSource && !params.skills) {
     try {
-      const local = await localReportReply(clientSessionId, skill, String(latest.content), Boolean(attachmentFiles.length))
+      const local = await localReportReply(clientSessionId, skill, String(latest.content), Boolean(attachmentFiles.length), params.scope)
       if (cleaned || clientGone) return
       if (local) {
         runFinalized=true
@@ -1792,7 +1963,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
         const content = local.content + (params.protocol === 'openai' && local.question ? '\n是否需要存入公众号草稿箱？回复“保存草稿”或“暂不保存”。' : '')
         recorder.note({ reportLibrary: {kind:local.kind, reportId:local.reportId} })
         recorder.end(localOutcome, {durationMs, source:'report-library'})
-        appendIndex({runId, ts:new Date(startedAt).toISOString(), clientSessionId, engine, archived:priorRun?.archived,
+        appendIndex({runId, accountScope:params.scope, executionOwner:params.scope, ts:new Date(startedAt).toISOString(), clientSessionId, engine, archived:priorRun?.archived,
           protocol:params.protocol, skill, taskTitle:taskTitle || undefined, userMessage:digestSource,
           promptDigest, outcome:localOutcome, durationMs, promptNotSent:true, localReply:content,
           question:local.question, answerTo:params.answerTo, requestId:params.requestId,
@@ -1811,6 +1982,109 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
     }
   }
   if(cleaned || clientGone)return
+  if (queued) {
+    try {
+      if (attachmentError) throw Error(attachmentError)
+      if (attachments && attachmentFiles.length !== attachments.length) throw Error('部分附件无法读取，请重新上传。')
+      const historyIds = params.backgroundOwner ? chatHistoryIds(priorRuns, clientSessionId, params.backgroundOwner) : undefined
+      const parent = historyIds ? undefined : priorRuns.findLast(r=>r.skill===skill && r.outcome==='success' && r.sandboxTaskId)
+      let text = String(latest.content)
+      if (retrySource?.userMessage) {
+        text = '已重新附上同一会话中上次提交的原件。根据下方本轮要求使用，忽略先前缺少附件的提示。\n上次请求：' +
+          retrySource.userMessage.slice(0, 2000) + '\n本轮要求：' + text
+      }
+      if (!parent && !historyIds?.length) {
+        const prior = messages.slice(0,-1).filter(m=>['user','assistant'].includes(m.role) && typeof m.content==='string')
+        const history = prior.length ? prior.map(m=>[m.role,m.content]) : priorRun
+          ? deriveSessionConversation(priorRun,priorRuns,readRunTrace,promptWrappers).map(turn=>[turn.role,turn.text]) : []
+        if (history.length) text = '【对话历史】\n'+JSON.stringify(history).slice(-6000)+'\n【当前消息】\n'+text
+      }
+      wire.session(clientSessionId)
+      const completed = await queuedChat({
+        session:clientSessionId,skill,skills:params.skills,requestId:params.requestId ?? runId,text,model:target.modelId,
+        workspace:join(WORKSPACES,clientSessionId),attachments:attachmentFiles,
+        retryUpload:retrySource?.sandboxTaskId ? {taskId:retrySource.sandboxTaskId, sourceSkill:retrySource.skill} : undefined,
+        previousTaskId:parent?.sandboxTaskId,chatHistoryIds:historyIds,signal:cancelQueued.signal,deliveries:DELIVERIES_DIR,baseUrl:deliveryBaseUrl(req),
+        submitted(id) {
+          sandboxTaskId=id
+          promptDispatched=true
+          recorder.note({sandboxTaskId:id,runtime:'runsc'})
+          if (background) {
+            // Queue time is governed by the worker lease. Start the execution clock on claim.
+            clearTimeout(timeout)
+            background.state = 'queued'
+            wire.accepted(background)
+          }
+        },
+        event(event) {
+          if (background && background.state !== 'stopping') {
+            if (background.state === 'queued' && (event.kind === 'task.claimed' || event.kind === 'task.phase')) {
+              timeout = setTimeout(onTimeout, executionBudget)
+              background.state = 'running'
+            }
+            if (event.kind === 'task.tool') background.tools++
+          }
+          if (event.kind === 'task.execution') {
+            const {index, step} = event.payload as { index:number; step:ExecutionStep }
+            feed?.publish(index, step)
+            if (background) background.executionVersion = feed?.version
+            if (!background) wire.executionStep(index, step)
+            return
+          }
+          const payload = event.payload as {tool?:string; isError?:boolean;phase?:string}
+          if (event.kind==='task.tool') wire.status({phase:'tool',state:payload.isError?'failed':'completed',tool:payload.tool,id:String(event.seq)})
+          if (event.kind==='task.phase') wire.status({phase:payload.phase || 'initializing'})
+          recorder.note({sandboxEvent:event.kind,seq:event.seq,phase:payload.phase,tool:payload.tool})
+        },
+      })
+      if (cleaned || clientGone) return
+      if (background) background.state = 'saving'
+      const {result,links,usage,rounds,records} = completed
+      sandboxToolCount = result.turn.toolCalls
+      lastUsage = usage
+      usageRounds.push(...rounds)
+      delivery = links
+      finalText = result.turn.finalText.replace(/^【待补充】\s*/, '')
+      // Only links created by the trusted publisher can be used for downloads.
+      finalText = finalText.replace(/\[([^\]\n]*)\]\((?:sandbox:|file:|\/work\/)[^\n)]*\)/gi,
+        (_,label) => delivery.downloads?.length === 1 ? '['+label+']('+delivery.downloads[0].url+')' : label)
+      if (skill==='student-learning') finalText = learningReply(finalText)
+      if (HTML_REPORT_SKILLS.has(skill) && result.delivery) {
+        if (!saveHtmlReport(readFileSync(join(records,'report.html'),'utf8'),'sandbox')) throw Error('报告回读失败，请重试。')
+        finalText = '报告已生成，请点击查看。'
+      }
+      if (skill==='wechat-report' && result.delivery) {
+        const saved = await registerReport({accountScope:params.scope,workspace:records,sessionId:clientSessionId,runId,...delivery})
+        if (!saved) throw Error('公众号报告入库确认失败')
+        finalText = reviewDelivery(saved).content
+      }
+      if (!finalText && result.delivery) finalText = '已生成，请查看交付内容。'
+      if (skill==='industry-education-report') {
+        const projected=projectIndustryReply(finalText,params.interactive === true)
+        finalText=projected.text; question=projected.question
+      } else if (params.interactive) {
+        const projected=projectQuestion(finalText)
+        if (projected.question) { finalText=projected.text; question=projected.question }
+      }
+      if (cleaned || clientGone) return
+      await finalizeRun('success')
+      wire.usage(usage)
+      wire.textDelta(finalText)
+      wire.done({runId,durationMs:elapsed(),content:finalText,question,resultType:'success',usage,
+        reportUrl:htmlReportFile ? '/api/reports/'+encodeURIComponent(runId) : undefined,...delivery})
+    } catch (error) {
+      if (cleaned || clientGone) return
+      delivery = {}
+      finalText = ''
+      const reason = error instanceof Error ? error.message : ''
+      recorder.note({sandboxFailure:reason.slice(0,300)})
+      const message = /^[\u4e00-\u9fa5]/.test(reason) ? reason : '沙箱服务执行失败，请稍后重试。'
+      if (background) finalText = message
+      wire.error(message,elapsed())
+      await finalizeRun('error')
+    } finally { cleanup(); finish() }
+    return
+  }
   try {
     if (!entry) {
       const dir = workspaceDirFor(clientSessionId,skill)
@@ -1920,7 +2194,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
            避免对已交付会话的随问答疑误触发 */
         const missingPlacementSolve = skill === 'class-placement' && ev.resultType === 'success' && !question &&
           !delivery.downloads?.length &&
-          (answerTo ? true : !hasPlacementSolve(entry?.workspaceDir))
+          (params.answerTo ? true : !hasPlacementSolve(entry?.workspaceDir))
         if (ev.resultType === 'success' && entry && (retryWechat || missingPlacementSolve || (missingIndustryBuild && reportContinuations < 1))) {
           reportContinuations++
           recorder.note({reportFollowThrough:{attempt:reportContinuations,reason: missingPlacementSolve ? 'no-solver-run' : 'no-verified-report'}})
@@ -1950,7 +2224,7 @@ async function runChatTurn(req: any, res: any, params: TurnParams) {
         }
         if (skill === 'wechat-report' && delivery.webLinks?.length && !deliveryError && entry?.workspaceDir) {
           try {
-            const saved = await registerReport({workspace:entry.workspaceDir,sessionId:clientSessionId,runId,...delivery})
+            const saved = await registerReport({accountScope:params.scope,workspace:entry.workspaceDir,sessionId:clientSessionId,runId,...delivery})
             if (saved) {
               finalText = reviewDelivery(saved).content
               question = undefined

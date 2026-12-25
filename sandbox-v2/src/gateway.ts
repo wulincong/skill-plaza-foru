@@ -5,6 +5,7 @@
      数据库配置由该工具自己读取。工件原样交回，由沙箱里的离线 inspect 核验。
    - 其余路径一律 404。审计只记状态、耗时与字节，不记密钥、请求头和 SQL。 */
 
+import { processDocument } from './documents.ts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
@@ -60,7 +61,7 @@ export interface GatewayGrant {
 export interface GatewayAuditEntry {
   at: string
   runId: string
-  kind: 'model' | 'talent' | 'web' | 'knowledge' | 'access'
+  kind: 'model' | 'talent' | 'web' | 'knowledge' | 'document' | 'access'
   route: string
   status: number
   ms: number
@@ -81,7 +82,7 @@ export interface GatewayOptions {
 
 interface Grant {
   capabilities: TaskCapabilities
-  calls: { web: number; knowledge: number }
+  calls: { web: number; knowledge: number; latex:number }
   scope?: WechatScope
   cancellation: AbortController
   expiry: NodeJS.Timeout
@@ -145,7 +146,7 @@ export class Gateway {
     const token = randomBytes(32).toString('hex')
     const expiry = setTimeout(() => this.revokeToken(token), this.limits.grantLifetimeMs)
     expiry.unref()
-    this.grants.set(token, { token, runId, scope, capabilities: { ...capabilities, metrics: capabilities.metrics?.slice() }, calls: { web: 0, knowledge: 0 }, expiry, cancellation: new AbortController(), model: 0, talent: { resolve: 0, plan: 0, query: 0 } })
+    this.grants.set(token, { token, runId, scope, capabilities: { ...capabilities, metrics: capabilities.metrics?.slice() }, calls: { web: 0, knowledge: 0, latex:0 }, expiry, cancellation: new AbortController(), model: 0, talent: { resolve: 0, plan: 0, query: 0 } })
     return { token, runId }
   }
 
@@ -267,6 +268,16 @@ export class Gateway {
     const talent = /^\/talent\/(resolve|plan|query)$/.exec(path)
     try {
       if (req.method === 'POST' && path === '/v1/chat/completions') await this.forwardModel(req, res, grant, context('model'))
+      else if (req.method === 'POST' && path === '/documents/latex') {
+        const audit = context('document')
+        if (++grant.calls.latex > 4) return this.json(res, audit, 429, {error:'编译次数已达本轮上限'})
+        const body = await readAll(req, 512 * 1024)
+        audit.requestBytes = body.length
+        try {
+          const result = await processDocument('latex', body, grant.cancellation.signal)
+          this.json(res, audit, 200, result)
+        } catch (error) { this.json(res, audit, 422, {error:error instanceof Error ? error.message : '编译失败'}) }
+      }
       else if (req.method === 'POST' && talent) {
         if (!grant.capabilities.talent) this.json(res, context('talent'), 403, { ok: false, code: 'FORBIDDEN', message: '本任务未获数据库查询授权' })
         else await this.runTalent(req, res, grant, context('talent'), talent[1] as TalentCommand)

@@ -1,0 +1,52 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "instructions": [
+    "/opt/plaza/sandbox/sandbox-instructions.md"
+  ],
+  "limits": {
+    "cpus": 2,
+    "memoryMiB": 3072,
+    "pids": 640,
+    "tasks": 256,
+    "maxDurationSec": 5400,
+    "tmpMiB": 1024,
+    "workMiB": 2048,
+    "workFiles": 40000
+  },
+  "shmBytes": 268435456,
+  "gateway": {
+    "grantLifetimeMs": 7200000,
+    "modelRequests": 600,
+    "talentQueries": 6
+  },
+  "id": "tech-forecast",
+  "name": "新岗位·新技术报告",
+  "description": "新岗位·新技术报告生成：面向院校与培训机构预判新兴技术成熟度、技能演进路径、新兴岗位与新兴技能，输出证据分级的 HTML 决策报告；证据来源区分库内实测、公开来源（联网检索）、内置文档与分析推断，不编造趋势数据，不替代产业咨询结论。",
+  "skills": [
+    "tech-forecast",
+    "talent-data-query",
+    "recharts-skill"
+  ],
+  "extensions": [
+    "/opt/plaza/web/server/pi/tool-purpose.js"
+  ],
+  "capabilities": {
+    "talent": true,
+    "web": true,
+    "knowledge": false
+  },
+  "prompt": "/skill:tech-forecast {{requestText}}\n本环境用 talent_query 和 talent_inspect 代替旧岗位查询脚本，用 web_search 和 web_fetch 代替联网脚本。完整报告仍写 /work/report.html，由平台登记网页。",
+  "delivery": {
+    "required": true
+  },
+  "records": [
+    ".pi-sessions",
+    "delivery.json",
+    "report.html",
+    "data/tq-*/result.json",
+    "data/tq-*/manifest.json",
+    "data/tq-*/summary.md",
+    "data/tq-*/evidence.json"
+  ],
+  "hooks": "./html-report.ts"
+}

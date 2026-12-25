@@ -42,6 +42,18 @@ class CatalogTests(unittest.TestCase):
    self.assertEqual(lib.describe({'url':url})['status'],'miss')
    self.assertEqual(lib.consent({'sessionId':'s1','text':'确认报告质量 '+url})['status'],'review-stale')
 
+ def test_private_web_cache_never_crosses_accounts(self):
+  first,other='usr-'+'a'*32+'-', 'usr-'+'b'*32+'-'
+  args={'sessionId':first+'chat','text':'广东人工智能报告','accountScope':first}
+  self.assertEqual(lib.lookup(args)['status'],'miss')
+  self.meta['accountScope']=first
+  with lib.database() as db:
+   db.execute('UPDATE reports SET metadata=?',(json.dumps(self.meta),))
+  self.assertEqual(lib.lookup(args)['status'],'hit')
+  self.assertEqual(lib.lookup(dict(args,accountScope=other))['status'],'miss')
+  self.assertEqual(lib.lookup({'text':args['text']})['status'],'miss')
+  self.assertEqual(lib.describe({'url':self.meta['webLinks'][0]['url']})['status'],'miss')
+
  def test_natural_request_hits_same_scope(self):
   self.assertEqual(lib.parse_brief('帮我生成一份广东省人工智能行业的人才需求报告'),('广东省','人工智能'))
   self.assertEqual(lib.lookup({'text':'广东人工智能人才需求报告','sessionId':'s1','maxAgeSeconds':30*86400})['status'],'hit')

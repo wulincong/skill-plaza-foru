@@ -97,7 +97,10 @@ export async function collectDelivery(
   const staging = await mkdtemp(join(store, '.staging-'))
   try {
     const budget = { bytes: 0, count: 0, limit: MAX_TOTAL_BYTES }
-    for (const item of declared.web ?? []) await extract(handle, staging, declaredPath(item.directory), budget)
+    for (const item of declared.web ?? []) {
+      declaredPath((item as {entry?:unknown}).entry)
+      await extract(handle, staging, declaredPath(item.directory), budget)
+    }
     for (const item of declared.files ?? []) await extract(handle, staging, declaredPath(item.path), budget)
     if (verifyStaging) await verifyStaging(staging)
     const links = publishDelivery(staging, manifest as never, store, 'http://127.0.0.1')

@@ -1,0 +1,21 @@
+[Unit]
+Description=Skill Plaza isolated test authenticated sandbox task API
+
+[Service]
+Type=exec
+WorkingDirectory=%h/project/skill-plaza-foru
+Environment=PLAZA_TASK_STATE_DIR=%h/.local/state/plaza-sandbox-v2/test-queue
+Environment=PLAZA_TASK_API_PORT=8791
+Environment=PLAZA_TASK_TEST_IDENTITIES=%h/.local/state/plaza-sandbox-v2/test-queue/identities.json
+Environment=PLAZA_TASK_INVITED_OWNERS=test:review,test:second
+Environment=PATH=/opt/plaza-runtime/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/opt/plaza-runtime/bin/node sandbox-v2/bin/init-test.mjs
+ExecStart=/opt/plaza-runtime/bin/node sandbox-v2/bin/task-api.ts
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

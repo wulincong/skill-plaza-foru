@@ -147,12 +147,17 @@ export interface AgentEnvInfo {
 export type RunOutcome = 'success' | 'timeout' | 'error' | 'aborted' | 'historical'
 
 export interface RunRecord {
+  skills?: string[]
+  sandboxTaskId?: string
+  /** Verified account namespace. Absent on shared historical records. */
+  accountScope?: string
+  executionOwner?: string
   reportContinuations?: number
   /** Trusted local/report-library answer; no model prompt was needed for cache hits. */
   localReply?: string
   question?: import('../../shared/chatQuestion.ts').ChatQuestion
   answerTo?: string
-  /** 索引与文件名共用的运行标识：YYYYMMDD-HHMMSS-xxxx */
+  /** 索引与文件名共用的运行标识：YYYYMMDD-HHMMSS-随机后缀 */
   runId: string
   ts: string
   clientSessionId: string
@@ -171,6 +176,7 @@ export interface RunRecord {
   promptNotSent?: boolean
   requestId?: string
   resumeSourceId?: string
+  recoveredAttachmentsFrom?: string
   attachmentFiles?: Array<{ name: string; path: string }>
   promptDigest: string
   outcome: RunOutcome
@@ -229,11 +235,11 @@ export interface RunRecord {
   files: { events?: string; trace?: string; report?: string; html?: string; pdf?: string }
 }
 
-/** 时间可读 id：YYYYMMDD-HHMMSS-xxxx；prefix 用于区分用途（runId 无前缀，会话 id 传 'sess-'） */
+/** 时间可读 id：YYYYMMDD-HHMMSS-随机后缀；prefix 用于区分用途（runId 无前缀，会话 id 传 'sess-'） */
 export function newRunId(prefix = ''): string {
   const d = new Date()
   const p = (n: number) => String(n).padStart(2, '0')
-  const rand = Math.random().toString(36).slice(2, 6)
+  const rand = crypto.randomUUID().replaceAll('-', '').slice(0, 16)
   return `${prefix}${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${rand}`
 }
 

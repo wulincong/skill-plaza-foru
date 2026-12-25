@@ -17,6 +17,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from report_request import region_request,scope_matches,normalize,filter_intent_problems,INDUSTRIES as REQUEST_INDUSTRIES,classify
 
 REPO = Path(__file__).resolve().parent.parent
+WORKSPACES = Path(os.environ.get('PLAZA_WORKSPACE_ROOT', str(REPO/'web/server/workspace'))).resolve()
 STORE = Path(os.environ.get('REPORT_LIBRARY_ROOT', str(REPO/'web/server/report-library'))).resolve()
 ORIGINS = json.loads((REPO/'web/shared/publicOrigins.json').read_text('utf-8'))
 POLICY = 'wechat-report-library/1'
@@ -67,7 +68,7 @@ def scope_key(filters, profile=PUBLIC_PROFILE):
 
 
 def checked_session(value):
-    if not isinstance(value,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}',value):
+    if not isinstance(value,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,217}',value):
         raise ValueError('会话标识无效')
     return value
 
@@ -163,7 +164,7 @@ def complete_default_profile(data,binding=None):
 
 def register(args):
     workspace=Path(args['workspace']).resolve(strict=True)
-    allowed=(REPO/'web/server/workspace').resolve()
+    allowed=WORKSPACES
     if not workspace.is_relative_to(allowed):
         raise ValueError('仅登记服务端会话工作区中的报告')
     base=workspace/'wechat-report'
@@ -211,9 +212,13 @@ def register(args):
     standard=standard_scope(data,binding)
     if not standard or not complete_default_profile(data,binding): profile='custom-scope'
     key=scope_key(filters,profile)
+    account=args.get('accountScope') or ''
+    if account:
+        if account!='wechat-channel' and not re.fullmatch(r'usr-[a-f0-9]{32}-',account):raise ValueError('账号范围无效')
+        key=digest((account+key).encode())
     image_hashes=[digest(p.read_bytes()) for p in files]
     report_id=stable_report_id(key,binding['source']['contentHash'],quality['outline_sha256'],image_hashes) if modern else digest((key+binding['source']['contentHash']+quality['outline_sha256']+quality['manifest_sha256']).encode())[:32]
-    meta={'id':report_id,'title':outline['title'],'region':data['meta']['region'],'industry':data['meta']['industry'],
+    meta={'accountScope':account,'id':report_id,'title':outline['title'],'region':data['meta']['region'],'industry':data['meta']['industry'],
           'dataAt':data['meta']['generated_at'],'webLinks':links,'downloads':downloads,'pageCount':len(files),
           'contentHash':binding['source']['contentHash'],'filters':filters,'profile':profile,
           'analysis':outline['analysis'],'screens':outline['screens'],'positions':data['total']['positions'],
@@ -247,7 +252,12 @@ def register(args):
         db.execute('INSERT OR REPLACE INTO sessions VALUES(?,?,1,?)',(session,report_id,time.time()))
         db.execute('DELETE FROM report_reviews WHERE session_id=?',(session,))
         row=db.execute('SELECT * FROM reports WHERE id=?',(report_id,)).fetchone()
-        return {'status':row['state'],'report':public_record(row)}
+    if account=='wechat-channel' and row['state']=='ready':
+        page=re.fullmatch(r'/p/([a-f0-9]{32})/0/',urlsplit(links[0]['url']).path)
+        if not page:raise ValueError('公众号成品链接无效')
+        (STORE/'published-pages').mkdir(mode=0o700,exist_ok=True)
+        (STORE/'published-pages'/page[1]).touch(mode=0o600)
+    return {'status':row['state'],'report':public_record(row)}
 
 
 PROVINCES=['广东省','山东省','浙江省','江苏省','河南省','河北省','四川省','湖北省','湖南省','福建省','安徽省','陕西省','北京市','上海市','重庆市','天津市']
@@ -283,8 +293,8 @@ def lookup(args):
     age=min(max(float(args.get('maxAgeSeconds',30*86400)),0),30*86400)
     with database() as db:
         cutoff=datetime.fromtimestamp(time.time()-age,timezone.utc).isoformat().replace('+00:00','Z')
-        row=db.execute("SELECT * FROM reports WHERE region=? AND industry=? AND profile=? AND state='ready' AND data_at>=? ORDER BY data_at DESC,created_at DESC LIMIT 1",
-                       (*brief,PUBLIC_PROFILE,cutoff)).fetchone()
+        row=db.execute("SELECT * FROM reports WHERE region=? AND industry=? AND profile=? AND state='ready' AND data_at>=? AND coalesce(json_extract(metadata,'$.accountScope'),'')=? ORDER BY data_at DESC,created_at DESC LIMIT 1",
+                       (*brief,PUBLIC_PROFILE,cutoff,args.get('accountScope') or '')).fetchone()
         if not row: return {'status':'miss','reason':'no_matching_report'}
         report=public_record(row)
         if args.get('sessionId'):
@@ -301,7 +311,7 @@ def describe(args):
     url = current_url(url)
     previous = ORIGINS['retired'] + url[len(ORIGINS['current']):] if url.startswith(ORIGINS['current'] + '/') else url
     with database() as db:
-        row=db.execute("SELECT * FROM reports WHERE state='ready' AND json_extract(metadata,'$.webLinks[0].url') IN (?,?) ORDER BY created_at DESC LIMIT 1",(url,previous)).fetchone()
+        row=db.execute("SELECT * FROM reports WHERE state='ready' AND coalesce(json_extract(metadata,'$.accountScope'),'') IN ('','wechat-channel') AND json_extract(metadata,'$.webLinks[0].url') IN (?,?) ORDER BY created_at DESC LIMIT 1",(url,previous)).fetchone()
         return {'status':'hit','report':public_record(row)} if row else {'status':'miss'}
 
 
@@ -358,7 +368,7 @@ def consent(args):
 def restore(args):
     """Hydrate only bound report inputs into a cache-only session for revision."""
     session=checked_session(args['sessionId'])
-    root=(REPO/'web/server/workspace').resolve()
+    root=WORKSPACES
     destination=Path(args['workspace']).resolve()
     if destination!=root/session:raise ValueError('修订工作区与当前会话不一致')
     target=destination/'wechat-report'
@@ -424,7 +434,7 @@ def main():
     action=parser.parse_args().action
     args=json.loads(sys.stdin.read(1024*1024) or '{}')
     if action=='list':
-        with database() as db: result={'reports':[public_record(r) for r in db.execute("SELECT * FROM reports WHERE state='ready' ORDER BY created_at DESC LIMIT 100")]}
+        with database() as db: result={'reports':[public_record(r) for r in db.execute("SELECT * FROM reports WHERE state='ready' AND coalesce(json_extract(metadata,'$.accountScope'),'')='' ORDER BY created_at DESC LIMIT 100")]}
     else: result=globals()[action](args)
     print(json.dumps(result,ensure_ascii=False))
 

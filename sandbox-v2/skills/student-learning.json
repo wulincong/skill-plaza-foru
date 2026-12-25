@@ -1,0 +1,48 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "instructions": [
+    "/opt/plaza/sandbox/sandbox-instructions.md"
+  ],
+  "limits": {
+    "cpus": 2,
+    "memoryMiB": 3072,
+    "pids": 640,
+    "tasks": 256,
+    "maxDurationSec": 1200,
+    "tmpMiB": 1024,
+    "workMiB": 2048,
+    "workFiles": 40000
+  },
+  "shmBytes": 268435456,
+  "gateway": {
+    "grantLifetimeMs": 7200000,
+    "modelRequests": 600,
+    "talentQueries": 6
+  },
+  "id": "student-learning",
+  "name": "学生个性化学习规划",
+  "description": "从目标岗位的工作任务和能力要求出发，结合学习者基础与可用时间设计个性化岗位课程包，生成包含学习路径图、能力对照、周计划、每日任务与推荐课程的网页。适合理论进阶、研究准备、求职、转岗和实践学习。",
+  "skills": [
+    "student-learning"
+  ],
+  "extensions": [
+    "/opt/plaza/web/server/pi/tool-purpose.js"
+  ],
+  "capabilities": {
+    "talent": false,
+    "web": false,
+    "knowledge": false
+  },
+  "prompt": "/skill:student-learning {{requestText}}",
+  "delivery": {
+    "required": true
+  },
+  "records": [
+    ".pi-sessions",
+    "delivery.json",
+    "learning-plan.json"
+  ],
+  "resources": [
+    ".agents/skills/zero4-ui/assets/tokens.css"
+  ]
+}

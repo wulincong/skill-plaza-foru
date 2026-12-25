@@ -1,0 +1,15 @@
+{
+  "schema": "plaza-sandbox-skill/1",
+  "id": "general",
+  "hidden": true,
+  "name": "通用对话",
+  "description": "通用问答与文件处理",
+  "skills": [],
+  "extensions": ["/opt/plaza/web/server/pi/tool-purpose.js"],
+  "instructions": ["/opt/plaza/sandbox/sandbox-instructions.md"],
+  "limits": { "maxDurationSec": 1200 },
+  "capabilities": { "talent": false, "web": true, "knowledge": false },
+  "prompt": "{{requestText}}",
+  "delivery": { "required": false },
+  "records": [".pi-sessions"]
+}

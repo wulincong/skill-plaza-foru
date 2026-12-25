@@ -22,7 +22,7 @@ export async function openModelRelay(secret: string) {
       const response = await fetch(upstream, {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
-        body: req,
+        body: Readable.toWeb(req) as BodyInit,
         duplex: 'half',
         redirect: 'error',
         signal: controller.signal,
@@ -36,7 +36,7 @@ export async function openModelRelay(secret: string) {
       res.writeHead(response.status, {
         'Content-Type': response.headers.get('content-type') || 'application/json',
       })
-      await pipeline(Readable.fromWeb(response.body), res)
+      await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), res)
     } catch {
       if (!res.headersSent) res.writeHead(502)
       res.end()

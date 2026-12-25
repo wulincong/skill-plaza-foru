@@ -13,6 +13,8 @@ export interface ConversationTool {
 }
 
 export interface ConversationTurn {
+  skills?: string[]
+  skill?: string
   question?: ChatQuestion
   answerTo?: string
   role: 'user' | 'assistant'
@@ -84,7 +86,11 @@ export function deriveSessionConversation(
     // A missing trace must not remove a saved user message or its published files.
     for (const run of group.runs.slice(group.captured)) {
       turns.push({ role: 'user', runId: run.runId, text: (run.userMessage ?? run.promptDigest) + (run.attachments?.length ? `\n[附件] ${run.attachments.join('、')}` : '') })
-      if (run.question) turns.push({ role: 'assistant', runId: run.runId, text: '', question: run.question, webLinks: run.webLinks, downloads: run.downloads })
+      if (run.localReply !== undefined) {
+        turns.push({ role: 'assistant', runId:run.runId, text:run.localReply, question:run.question,
+          durationMs:run.durationMs, model:run.tokenUsage?.model ?? undefined, provider:run.tokenUsage?.provider ?? undefined,
+          webLinks:run.webLinks, downloads:run.downloads })
+      } else if (run.question) turns.push({ role: 'assistant', runId: run.runId, text: '', question: run.question, webLinks: run.webLinks, downloads: run.downloads })
       else if (run.webLinks?.length || run.downloads?.length) turns.push({ role: 'assistant', text: '', webLinks: run.webLinks, downloads: run.downloads })
     }
     return turns
@@ -104,7 +110,11 @@ export function deriveSessionConversation(
   for (const [i, turn] of conversation.entries()) {
     const run = turn.runId && byRun.get(turn.runId)
     if (!run) continue
-    if (turn.role === 'assistant' && run.localReply !== undefined) turn.text = run.localReply
+    if (turn.role === 'assistant') {
+      if (run.skill) turn.skill = run.skill
+      if (run.skills) turn.skills = run.skills
+      if (run.localReply !== undefined) turn.text = run.localReply
+    }
     if (turn.role === 'user') {
       if (run.answerTo) turn.answerTo = run.answerTo
     } else if (run.question || (run.protocol !== 'openai' && run.engine === 'pi' && run.outcome === 'success')) {
